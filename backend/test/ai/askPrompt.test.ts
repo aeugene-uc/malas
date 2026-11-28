@@ -57,3 +57,8 @@ test("distinguishesOverallTotalsFromNamedCategorySpending", () => {
   assert.match(ASK_SYSTEM_PROMPT, /overall money in, money out or profit/);
   assert.match(ASK_SYSTEM_PROMPT, /bahan baku/);
 });
+
+test("tellsTheModelThatTerjualMeansSalesInAndStaysOutOfItemName", () => {
+  assert.match(ASK_SYSTEM_PROMPT, /terjual.*IN/);
+  assert.match(ASK_SYSTEM_PROMPT, /without verbs like jual, terjual, dijual, laku, beli or belanja/);
+});
