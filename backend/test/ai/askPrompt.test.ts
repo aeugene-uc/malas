@@ -20,7 +20,8 @@ test("rejectsRepliesOutsideTheContract", () => {
     null,
     { function: "forecast" },
     { function: "totals", period: "dekade" },
-    { function: "totals", periodOffset: 1 },
+    { function: "totals", periodOffset: -51 },
+    { function: "totals", periodOffset: 1.5 },
     { function: "totals", periodOffset: -1.5 },
     { function: "totals", direction: "MASUK" },
     { function: "openBalances", balance: "SEMUA" },
@@ -61,4 +62,18 @@ test("distinguishesOverallTotalsFromNamedCategorySpending", () => {
 test("tellsTheModelThatTerjualMeansSalesInAndStaysOutOfItemName", () => {
   assert.match(ASK_SYSTEM_PROMPT, /terjual.*IN/);
   assert.match(ASK_SYSTEM_PROMPT, /without verbs like jual, terjual, dijual, laku, beli or belanja/);
+});
+
+test("turnsAFuturePeriodOffsetIntoNoneSoTanyaSaysDatanyaBelumAda", () => {
+  const expectedNone = {
+    function: "none",
+    period: "bulan",
+    periodOffset: 0,
+    comparePeriodOffset: null,
+    direction: null,
+    name: null,
+    balance: null,
+  };
+  assert.deepEqual(validateAskIntent({ function: "totals", period: "bulan", periodOffset: 1 }), expectedNone);
+  assert.deepEqual(validateAskIntent({ function: "compare", period: "bulan", periodOffset: 0, comparePeriodOffset: 1 }), expectedNone);
 });
