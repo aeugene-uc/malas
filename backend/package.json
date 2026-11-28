@@ -12,6 +12,7 @@
     "test:db": "node --env-file=.env --import tsx --test test/db/*.ts",
     "eval:ai": "node --env-file=.env --import tsx test/ai-set/run.ts",
     "eval:tanya": "node --env-file=.env --import tsx test/ai-set/runTanya.ts",
+    "eval:photo": "node --env-file=.env --import tsx test/ai-set/runPhoto.ts",
     "prisma": "prisma"
   },
   "dependencies": {

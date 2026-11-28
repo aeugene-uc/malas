@@ -2,8 +2,9 @@ import { savedItemKey, type Draft, type DraftLine, type SavedRecords } from "../
 import { normaliseName } from "../../src/services/normaliseName.js";
 import type { Unit } from "../../src/services/numberWords.js";
 
-// S15's scoring (#15): spec §2's bar is at least 90% of lines fully correct
-// (item, quantity, amount).
+// Scoring shared by S15's voice and photo sets (#15), so both are held to spec
+// §2's bar the same way: at least 90% of lines fully correct (item, quantity,
+// amount).
 
 export type Direction = "IN" | "OUT";
 export type ExpectedLine = { names: string[] | null; quantity: string | null; lineTotal: number | null };
@@ -13,6 +14,8 @@ export type ExpectedDraft = {
   person?: string;
   businessDate?: string;
   dueDate?: string;
+  // A receipt's printed grand total, which wins over the sum of its lines.
+  total?: number;
   lines: ExpectedLine[];
 };
 export type SavedSeed = { items: { direction: Direction; name: string; price: number; unit?: Unit }[]; people?: string[] };
@@ -54,7 +57,7 @@ export class SetTally {
     console.log("");
     console.log(`Lines fully correct: ${this.total.correctLines}/${this.total.lineCount} (${(lineShare * 100).toFixed(1)}%), spec §2 needs ${SPEC_TARGET * 100}%`);
     console.log(`Extra lines: ${this.total.extraLines}`);
-    console.log(`Draft fields (paid, person, date, due date): ${this.total.passedDraftChecks}/${this.total.draftChecks}`);
+    console.log(`Draft fields (paid, person, date, due date, printed total): ${this.total.passedDraftChecks}/${this.total.draftChecks}`);
     console.log(`Failed reads: ${this.failedReads} of ${this.secondsPerRead.length}`);
     console.log(`Seconds per read: median ${(sortedSeconds[Math.floor(sortedSeconds.length / 2)] ?? 0).toFixed(1)}, slowest ${(sortedSeconds.at(-1) ?? 0).toFixed(1)}`);
   }
@@ -137,9 +140,10 @@ function compareLine(expected: ExpectedLine, actual: DraftLine): string[] {
 }
 
 // Paid is always checked; person, business date and due date when the case
-// names them. A case without businessDate expects today, which is left out.
+// names them. A case without businessDate expects today, which is left out. A
+// printed total is checked when the case gives one.
 function countDraftChecks(expected: ExpectedDraft): number {
-  return 3 + (expected.dueDate === undefined ? 0 : 1);
+  return 3 + (expected.dueDate === undefined ? 0 : 1) + (expected.total === undefined ? 0 : 1);
 }
 
 function compareDraft(expected: ExpectedDraft, actual: Draft): string[] {
@@ -159,6 +163,9 @@ function compareDraft(expected: ExpectedDraft, actual: Draft): string[] {
   }
   if (expected.dueDate !== undefined && actual.dueDate !== expected.dueDate) {
     problems.push(`due ${actual.dueDate}, expected ${expected.dueDate}`);
+  }
+  if (expected.total !== undefined && actual.total !== expected.total) {
+    problems.push(`total ${actual.total}, expected ${expected.total}`);
   }
   return problems;
 }
