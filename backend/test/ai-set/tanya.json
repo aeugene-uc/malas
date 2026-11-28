@@ -1,0 +1,146 @@
+{
+  "cases": [
+    {
+      "id": "T01",
+      "note": "income this month with informal abbreviation",
+      "question": "pemasukan bulan ini brp?",
+      "expected": { "function": "totals", "period": "bulan", "periodOffset": 0, "direction": "IN" }
+    },
+    {
+      "id": "T02",
+      "note": "profit this week requires direction null so Untung is shown",
+      "question": "untung minggu ini berapa?",
+      "expected": { "function": "totals", "period": "minggu", "periodOffset": 0, "direction": null }
+    },
+    {
+      "id": "T03",
+      "note": "spending yesterday",
+      "question": "pengeluaran kemarin berapa?",
+      "expected": { "function": "totals", "period": "hari", "periodOffset": -1, "direction": "OUT" }
+    },
+    {
+      "id": "T04",
+      "note": "single-day profit still routes to totals hari 0 direction null (code hides profit)",
+      "question": "hari ini untung berapa?",
+      "expected": { "function": "totals", "period": "hari", "periodOffset": 0, "direction": null }
+    },
+    {
+      "id": "T05",
+      "note": "best sellers this week",
+      "question": "apa yang paling laku minggu ini?",
+      "expected": { "function": "byItem", "period": "minggu", "periodOffset": 0, "direction": "IN", "name": null }
+    },
+    {
+      "id": "T06",
+      "note": "single sold item today",
+      "question": "nasi goreng terjual berapa hari ini?",
+      "expected": { "function": "byItem", "period": "hari", "periodOffset": 0, "direction": "IN", "name": "nasi goreng" }
+    },
+    {
+      "id": "T07",
+      "note": "single sold item last month",
+      "question": "kopi susu laku brp bulan lalu?",
+      "expected": { "function": "byItem", "period": "bulan", "periodOffset": -1, "direction": "IN", "name": "kopi susu" }
+    },
+    {
+      "id": "T08",
+      "note": "spending on a named expense this month",
+      "question": "berapa habis untuk bensin bulan ini?",
+      "expected": { "function": "byCategory", "period": "bulan", "periodOffset": 0, "direction": "OUT", "name": "bensin" }
+    },
+    {
+      "id": "T09",
+      "note": "biggest spending category this week",
+      "question": "keluar paling banyak buat apa minggu ini?",
+      "expected": { "function": "byCategory", "period": "minggu", "periodOffset": 0, "direction": "OUT", "name": null }
+    },
+    {
+      "id": "T10",
+      "note": "spending on a named category last month",
+      "question": "belanja bahan baku bulan lalu habis berapa?",
+      "expected": { "function": "byCategory", "period": "bulan", "periodOffset": -1, "direction": "OUT", "name": "bahan baku" }
+    },
+    {
+      "id": "T11",
+      "note": "compare this month with last month",
+      "question": "bulan ini dibanding bulan lalu gimana?",
+      "expected": { "function": "compare", "period": "bulan", "periodOffset": 0, "comparePeriodOffset": -1, "direction": null }
+    },
+    {
+      "id": "T12",
+      "note": "compare income this week vs last week",
+      "question": "pemasukan minggu ini dibanding minggu lalu gimana?",
+      "expected": { "function": "compare", "period": "minggu", "periodOffset": 0, "comparePeriodOffset": -1, "direction": "IN" }
+    },
+    {
+      "id": "T13",
+      "note": "compare two past months (non-zero offset)",
+      "question": "bulan lalu dibanding dua bulan lalu gimana?",
+      "expected": { "function": "compare", "period": "bulan", "periodOffset": -1, "comparePeriodOffset": -2, "direction": null }
+    },
+    {
+      "id": "T14",
+      "note": "customers who owe money (Piutang with colloquial bon/utang pelanggan)",
+      "question": "siapa pelanggan yang masih bon belum bayar?",
+      "expected": { "function": "openBalances", "balance": "PIUTANG" }
+    },
+    {
+      "id": "T15",
+      "note": "owner debts to suppliers (Utang)",
+      "question": "utang saya ke siapa aja?",
+      "expected": { "function": "openBalances", "balance": "UTANG" }
+    },
+    {
+      "id": "T16",
+      "note": "both Piutang and Utang",
+      "question": "total piutang sama utang berapa sekarang?",
+      "expected": { "function": "openBalances", "balance": "BOTH" }
+    },
+    {
+      "id": "T17",
+      "note": "follow-up changing period while keeping direction",
+      "previousQuestion": "pemasukan bln ini brp?",
+      "question": "klo thn kmrn?",
+      "expected": { "function": "totals", "period": "tahun", "periodOffset": -1, "direction": "IN" }
+    },
+    {
+      "id": "T18",
+      "note": "follow-up changing period while keeping item query",
+      "previousQuestion": "kopi susu terjual berapa hari ini?",
+      "question": "kalo kemarin?",
+      "expected": { "function": "byItem", "period": "hari", "periodOffset": -1, "direction": "IN", "name": "kopi susu" }
+    },
+    {
+      "id": "T19",
+      "note": "follow-up changing direction while keeping period",
+      "previousQuestion": "pemasukan minggu ini berapa?",
+      "question": "kalo pengeluarannya?",
+      "expected": { "function": "totals", "period": "minggu", "periodOffset": 0, "direction": "OUT" }
+    },
+    {
+      "id": "T20",
+      "note": "standalone question ignores previousQuestion",
+      "previousQuestion": "pemasukan bln ini brp?",
+      "question": "siapa yang belum bayar?",
+      "expected": { "function": "openBalances", "balance": "PIUTANG" }
+    },
+    {
+      "id": "T21",
+      "note": "out-of-scope cause question",
+      "question": "kenapa omzet minggu ini sepi banget?",
+      "expected": { "function": "none" }
+    },
+    {
+      "id": "T22",
+      "note": "out-of-scope pricing advice",
+      "question": "harga nasi goreng sebaiknya dinaikkan gak?",
+      "expected": { "function": "none" }
+    },
+    {
+      "id": "T23",
+      "note": "out-of-scope future forecast",
+      "question": "bulan depan kira-kira omzet berapa?",
+      "expected": { "function": "none" }
+    }
+  ]
+}
