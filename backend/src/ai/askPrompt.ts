@@ -48,25 +48,40 @@ Fields:
 
 A message may include the previous question. Use it only to fill in what the new question leaves out: after "pemasukan bln ini brp?", the question "klo thn kmrn?" means totals, direction IN, tahun -1. If the new question stands on its own, ignore the previous one.`;
 
+const NONE_INTENT: AskIntent = {
+  function: "none",
+  period: "bulan",
+  periodOffset: 0,
+  comparePeriodOffset: null,
+  direction: null,
+  name: null,
+  balance: null,
+};
+
 // The model's reply is a trust boundary (CLAUDE.md), so every field is checked
 // and anything outside the contract throws. callModel then retries once.
 export function validateAskIntent(value: unknown): AskIntent {
   const reply = (value ?? {}) as Record<string, unknown>;
   const fn = pickFrom(FUNCTIONS, reply.function, "function");
-  // Out-of-scope questions (such as future forecasts like "bulan depan") ignore
-  // every other field, so a positive periodOffset must not fail the read.
+  // Out-of-scope questions ignore every other field.
   if (fn === "none") {
-    return { function: "none", period: "bulan", periodOffset: 0, comparePeriodOffset: null, direction: null, name: null, balance: null };
+    return { ...NONE_INTENT };
   }
   const direction = reply.direction ?? null;
   if (direction !== null && direction !== "IN" && direction !== "OUT") {
     throw new Error("direction must be IN, OUT or null");
   }
+  const periodOffset = readOffset(reply.periodOffset ?? 0, "periodOffset");
+  const comparePeriodOffset = reply.comparePeriodOffset == null ? null : readOffset(reply.comparePeriodOffset, "comparePeriodOffset");
+  // A future period has no records, so answer "Datanya belum ada." instead of 503.
+  if (periodOffset > 0 || (comparePeriodOffset !== null && comparePeriodOffset > 0)) {
+    return { ...NONE_INTENT };
+  }
   return {
     function: fn,
     period: reply.period == null ? "bulan" : pickFrom(PERIODS, reply.period, "period"),
-    periodOffset: readOffset(reply.periodOffset ?? 0, "periodOffset"),
-    comparePeriodOffset: reply.comparePeriodOffset == null ? null : readOffset(reply.comparePeriodOffset, "comparePeriodOffset"),
+    periodOffset,
+    comparePeriodOffset,
     direction,
     name: readText(reply.name, "name"),
     balance: reply.balance == null ? null : pickFrom(BALANCES, reply.balance, "balance"),
@@ -81,10 +96,11 @@ function pickFrom<T extends string>(allowed: T[], value: unknown, path: string):
   return match;
 }
 
-// Only the past and the present can be asked about.
+// Positive whole numbers pass here so validateAskIntent can turn future periods
+// into `none`, while non-integers and far-past offsets still fail validation.
 function readOffset(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value > 0 || value < -50) {
-    throw new Error(`${path} must be a whole number from -50 to 0`);
+  if (typeof value !== "number" || !Number.isInteger(value) || value < -50) {
+    throw new Error(`${path} must be a whole number of at least -50`);
   }
   return value;
 }
