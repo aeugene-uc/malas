@@ -1,0 +1,88 @@
+{
+  "today": "2026-11-28",
+  "cases": [
+    {
+      "id": "P01",
+      "note": "printed supplier receipt, 7 items, with TUNAI and KEMBALI below the total",
+      "file": "receipt7.jpg",
+      "source": "PHOTO",
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "person": "Toko Sumber Rejeki",
+          "businessDate": "2026-11-26",
+          "total": 271000,
+          "lines": [
+            { "names": ["minyak goreng"], "quantity": "2", "lineTotal": 68000 },
+            { "names": ["gula pasir", "gula"], "quantity": "3", "lineTotal": 52500 },
+            { "names": ["telur ayam", "telur"], "quantity": "2", "lineTotal": 56000 },
+            { "names": ["tepung terigu", "tepung"], "quantity": "4", "lineTotal": 48000 },
+            { "names": ["kecap manis", "kecap"], "quantity": "1", "lineTotal": 23500 },
+            { "names": ["garam"], "quantity": "2", "lineTotal": 8000 },
+            { "names": ["kopi sachet", "kopi"], "quantity": "10", "lineTotal": 15000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "note": "dense printed receipt, 12 items, sizes in the names (5kg, 1L, 600ml)",
+      "file": "receipt12.jpg",
+      "source": "PHOTO",
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "person": "UD Makmur Jaya",
+          "businessDate": "2026-11-26",
+          "total": 859500,
+          "lines": [
+            { "names": ["beras"], "quantity": "2", "lineTotal": 144000 },
+            { "names": ["minyak goreng"], "quantity": "6", "lineTotal": 108000 },
+            { "names": ["gula pasir", "gula"], "quantity": "5", "lineTotal": 87500 },
+            { "names": ["telur ayam", "telur"], "quantity": "3", "lineTotal": 84000 },
+            { "names": ["mie instan", "mie"], "quantity": "40", "lineTotal": 128000 },
+            { "names": ["teh celup", "teh"], "quantity": "4", "lineTotal": 30000 },
+            { "names": ["susu kental", "susu"], "quantity": "6", "lineTotal": 75000 },
+            { "names": ["sabun cuci", "sabun"], "quantity": "3", "lineTotal": 27000 },
+            { "names": ["air mineral"], "quantity": "24", "lineTotal": 72000 },
+            { "names": ["kerupuk"], "quantity": "5", "lineTotal": 40000 },
+            { "names": ["sambal botol", "sambal"], "quantity": "2", "lineTotal": 31000 },
+            { "names": ["plastik kresek", "plastik", "kresek"], "quantity": "3", "lineTotal": 33000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "note": "handwritten notebook page, jual and beli rows, amounts as rb and with dots",
+      "file": "notebook8.jpg",
+      "source": "NOTEBOOK",
+      "drafts": [
+        {
+          "direction": "IN",
+          "paid": "full",
+          "businessDate": "2026-11-27",
+          "lines": [
+            { "names": ["nasi goreng"], "quantity": "5", "lineTotal": 75000 },
+            { "names": ["es teh"], "quantity": "12", "lineTotal": 60000 },
+            { "names": ["mie ayam"], "quantity": "8", "lineTotal": 96000 },
+            { "names": ["kopi"], "quantity": "6", "lineTotal": 30000 },
+            { "names": ["gorengan"], "quantity": "20", "lineTotal": 40000 }
+          ]
+        },
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "businessDate": "2026-11-27",
+          "lines": [
+            { "names": ["gas elpiji", "gas"], "quantity": null, "lineTotal": 22000 },
+            { "names": ["sayur"], "quantity": null, "lineTotal": 35000 },
+            { "names": ["es batu"], "quantity": null, "lineTotal": 10000 }
+          ]
+        }
+      ]
+    }
+  ]
+}
