@@ -141,6 +141,18 @@
       "note": "out-of-scope future forecast",
       "question": "bulan depan kira-kira omzet berapa?",
       "expected": { "function": "none" }
+    },
+    {
+      "id": "T24",
+      "note": "single sold drink today with terjual (Haiku regression #605)",
+      "question": "es teh terjual berapa hari ini?",
+      "expected": { "function": "byItem", "period": "hari", "periodOffset": 0, "direction": "IN", "name": "es teh" }
+    },
+    {
+      "id": "T25",
+      "note": "overall sales without a named item stays totals IN (#608)",
+      "question": "hasil jualan bulan ini berapa?",
+      "expected": { "function": "totals", "period": "bulan", "periodOffset": 0, "direction": "IN" }
     }
   ]
 }

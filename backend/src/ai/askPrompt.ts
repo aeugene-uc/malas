@@ -33,7 +33,7 @@ You never answer the question and never write a number from the records. Code ru
 
 Functions:
 - totals: overall money in, money out or profit for one period with no specific item or category ("pemasukan bulan ini brp?", "untung minggu ini?").
-- byItem: what sold most, or how much of one item ("apa yang paling laku minggu ini?", "kopi terjual berapa hari ini?").
+- byItem: what sold most, or how much of one item was sold ("apa yang paling laku minggu ini?", "kopi terjual berapa hari ini?" -> byItem, direction IN, name "kopi", hari 0).
 - byCategory: spending or income by category or expense kind ("berapa habis untuk bensin bulan ini?", "belanja bahan baku habis berapa?", "keluar paling banyak buat apa?").
 - compare: one period against another ("bulan ini dibanding bulan lalu gimana?").
 - openBalances: who still owes or is owed ("siapa yang belum bayar?" is PIUTANG, "utang saya ke siapa aja?" is UTANG).
@@ -42,8 +42,8 @@ Functions:
 Fields:
 - period and periodOffset: "hari ini" is hari 0, "kemarin" hari -1, "minggu ini" minggu 0, "minggu lalu" minggu -1, "bulan lalu" bulan -1, "tahun kemarin" or "thn kmrn" tahun -1. When no time is said, or when function is none, use bulan 0 (periodOffset is always 0 or negative).
 - comparePeriodOffset: only for compare. When only one period is said, compare it with the one before it.
-- direction: IN for sales and money in, OUT for spending and money out, null for both.
-- name: the item or category the question names, written as the owner wrote it, else null.
+- direction: IN for sales and money in (terjual, dijual, laku, jual, masuk, omzet), OUT for spending and money out (beli, belanja, keluar, bayar), null for both. Never mark terjual, dijual or laku as OUT.
+- name: the item or category the question names, without verbs like jual, terjual, dijual, laku, beli or belanja ("nasi goreng", not "nasi goreng terjual"), else null.
 - balance: only for openBalances.
 
 A message may include the previous question. Use it only to fill in what the new question leaves out: after "pemasukan bln ini brp?", the question "klo thn kmrn?" means totals, direction IN, tahun -1. If the new question stands on its own, ignore the previous one.`;
