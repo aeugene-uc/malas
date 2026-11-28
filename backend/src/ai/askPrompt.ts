@@ -32,15 +32,15 @@ export const ASK_SYSTEM_PROMPT = `You route a small-business owner's question, i
 You never answer the question and never write a number from the records. Code runs the query and writes the answer.
 
 Functions:
-- totals: money in, money out or profit for one period ("pemasukan bulan ini brp?", "untung minggu ini?").
+- totals: overall money in, money out or profit for one period with no specific item or category ("pemasukan bulan ini brp?", "untung minggu ini?").
 - byItem: what sold most, or how much of one item ("apa yang paling laku minggu ini?", "kopi terjual berapa hari ini?").
-- byCategory: spending or income by kind ("berapa habis untuk bensin bulan ini?", "keluar paling banyak buat apa?").
+- byCategory: spending or income by category or expense kind ("berapa habis untuk bensin bulan ini?", "belanja bahan baku habis berapa?", "keluar paling banyak buat apa?").
 - compare: one period against another ("bulan ini dibanding bulan lalu gimana?").
 - openBalances: who still owes or is owed ("siapa yang belum bayar?" is PIUTANG, "utang saya ke siapa aja?" is UTANG).
 - none: anything else, including causes ("kenapa sepi?"), advice, the future, or questions about other businesses.
 
 Fields:
-- period and periodOffset: "hari ini" is hari 0, "kemarin" hari -1, "minggu ini" minggu 0, "minggu lalu" minggu -1, "bulan lalu" bulan -1, "tahun kemarin" or "thn kmrn" tahun -1. When no time is said, use bulan 0.
+- period and periodOffset: "hari ini" is hari 0, "kemarin" hari -1, "minggu ini" minggu 0, "minggu lalu" minggu -1, "bulan lalu" bulan -1, "tahun kemarin" or "thn kmrn" tahun -1. When no time is said, or when function is none, use bulan 0 (periodOffset is always 0 or negative).
 - comparePeriodOffset: only for compare. When only one period is said, compare it with the one before it.
 - direction: IN for sales and money in, OUT for spending and money out, null for both.
 - name: the item or category the question names, written as the owner wrote it, else null.
@@ -53,6 +53,11 @@ A message may include the previous question. Use it only to fill in what the new
 export function validateAskIntent(value: unknown): AskIntent {
   const reply = (value ?? {}) as Record<string, unknown>;
   const fn = pickFrom(FUNCTIONS, reply.function, "function");
+  // Out-of-scope questions (such as future forecasts like "bulan depan") ignore
+  // every other field, so a positive periodOffset must not fail the read.
+  if (fn === "none") {
+    return { function: "none", period: "bulan", periodOffset: 0, comparePeriodOffset: null, direction: null, name: null, balance: null };
+  }
   const direction = reply.direction ?? null;
   if (direction !== null && direction !== "IN" && direction !== "OUT") {
     throw new Error("direction must be IN, OUT or null");

@@ -35,3 +35,25 @@ test("tellsTheModelNotToAnswerAndHowToUseThePreviousQuestion", () => {
   assert.match(ASK_SYSTEM_PROMPT, /"klo thn kmrn\?" means totals, direction IN, tahun -1/);
   assert.match(ASK_SYSTEM_PROMPT, /causes \("kenapa sepi\?"\)/);
 });
+
+test("acceptsNoneEvenWhenTheModelIncludedAFuturePeriodOffset", () => {
+  const intent = validateAskIntent({ function: "none", period: "bulan", periodOffset: 1, direction: "IN" });
+  assert.deepEqual(intent, {
+    function: "none",
+    period: "bulan",
+    periodOffset: 0,
+    comparePeriodOffset: null,
+    direction: null,
+    name: null,
+    balance: null,
+  });
+});
+
+test("tellsTheModelThatPeriodOffsetIsNeverPositive", () => {
+  assert.match(ASK_SYSTEM_PROMPT, /periodOffset is always 0 or negative/);
+});
+
+test("distinguishesOverallTotalsFromNamedCategorySpending", () => {
+  assert.match(ASK_SYSTEM_PROMPT, /overall money in, money out or profit/);
+  assert.match(ASK_SYSTEM_PROMPT, /bahan baku/);
+});
