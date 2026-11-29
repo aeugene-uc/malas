@@ -203,11 +203,11 @@ function tokenize(text: string): string[] {
     .flatMap((word) => wordsBySePrefixed[word] ?? [word]);
 }
 
-// Speech-to-text and printed unit abbreviations often end a word with a dot or
-// comma ("25 ribu.", "500 gr.", "goceng."). Numeric tokens like "12.500,-" stay
-// untouched.
+// Speech-to-text and printed abbreviations often end a token with a dot or
+// comma ("25 ribu.", "500 gr.", "goceng.", "25.000."). Printed endings like
+// "12.500,-" end with "-", so they stay untouched.
 function stripWordPunctuation(word: string): string {
-  return /^[a-z]+[.,]+$/.test(word) ? word.replace(/[.,]+$/, "") : word;
+  return /^[a-z0-9.,]+[.,]$/.test(word) ? word.replace(/[.,]+$/, "") : word;
 }
 
 // Builds the number left to right: "dua ratus lima puluh ribu" is 250 x 1000.

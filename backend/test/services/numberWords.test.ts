@@ -110,6 +110,8 @@ test("readsRupiahWithTrailingWordPunctuationAndHalfAfterMultiplier", () => {
   assert.equal(parseRupiah("500 rupiah"), 500);
   assert.equal(parseRupiah("25 ribu."), 25_000);
   assert.equal(parseRupiah("goceng."), 5_000);
+  assert.equal(parseRupiah("25.000."), 25_000);
+  assert.equal(parseRupiah("25.000,"), 25_000);
   assert.equal(parseRupiah("sejuta setengah"), 1_500_000);
   assert.equal(parseRupiah("2 juta setengah"), 2_500_000);
   assert.equal(parseRupiah("15 ribu setengah"), 15_500);
