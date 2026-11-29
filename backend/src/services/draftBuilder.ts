@@ -177,7 +177,8 @@ function startDraft(
 function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: SavedRecords }): { line: DraftLine; unclearFields: string[] } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
-  const heardTexts = moveMoneyToAmount(heard);
+  const quantityWithUnit = combineQuantityAndUnit(heard.quantityText, heard.unit);
+  const heardTexts = moveMoneyToAmount({ quantityText: quantityWithUnit, amountText: heard.amountText });
   const { quantityText, amountText } = isPrinted ? heardTexts : moveBareNumberToQuantity(heardTexts);
 
   const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
@@ -215,6 +216,16 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
 }
 
 type LineTexts = { quantityText: string | null; amountText: string | null };
+
+// When the model puts a unit like "ons", "gram" or "ml" in `unit` instead of
+// inside `quantityText`, combine them so `parseQuantity` converts it via
+// `unitByWord` and `moveMoneyToAmount` does not treat "1.000" as Rp 1.000.
+function combineQuantityAndUnit(quantityText: string | null, unit: string | null): string | null {
+  if (quantityText === null || unit === null) {
+    return quantityText;
+  }
+  return parseQuantity(quantityText)?.unit === null ? `${quantityText} ${unit}` : quantityText;
+}
 
 // The model sometimes puts "goban" in quantityText. Text with ribu, juta, Rp or
 // slang is money, never a count, so it becomes the line's amount (#45). Only
