@@ -148,7 +148,7 @@
       "id": "V22",
       "note": "driver payout",
       "transcript": "dapat dari Grab hari ini 245 ribu",
-      "drafts": [{ "direction": "IN", "paid": "full", "lines": [{ "names": null, "quantity": null, "lineTotal": 245000 }] }]
+      "drafts": [{ "direction": "IN", "paid": "full", "person": "Grab", "lines": [{ "names": null, "quantity": null, "lineTotal": 245000 }] }]
     },
     {
       "id": "V23",
