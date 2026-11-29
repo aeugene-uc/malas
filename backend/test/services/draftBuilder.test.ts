@@ -291,3 +291,20 @@ test("ignoresAndFlagsAFutureVoiceDateOffsetAndSkipsDocumentWarningWhenNoDrafts",
   const empty = buildPrinted([], { seller: null, date: "2026-12-01", totalText: "lunas" });
   assert.deepEqual([empty.drafts, empty.warnings], [[], []]);
 });
+
+test("convertsSeparateHeardUnitAliasesLikeOnsGramAndMlWithQuantityText", () => {
+  const { drafts, warnings } = build([
+    heard({ direction: "OUT", name: "daging", quantityText: "5", unit: "ons", amountText: "70 ribu" }),
+    heard({ direction: "OUT", name: "telur", quantityText: "1.000", unit: "gram", unitPriceText: "28 ribu" }),
+    heard({ direction: "OUT", name: "susu", quantityText: "500", unit: "ml", amountText: "10 ribu" }),
+  ]);
+  assert.deepEqual(
+    drafts[0]?.lines.map((line) => [line.itemName, line.quantity, line.unit, line.lineTotal]),
+    [
+      ["daging", "0.5", "kg", 70_000],
+      ["telur", "1", "kg", 28_000],
+      ["susu", "0.5", "liter", 10_000],
+    ],
+  );
+  assert.deepEqual(warnings, []);
+});
