@@ -97,10 +97,33 @@ test("returnsNullForZeroOrUnknownQuantity", () => {
 });
 
 test("tellsMoneyFromABareNumberByItsMarker", () => {
-  for (const text of ["25 ribu", "25rb", "15k", "1,2 juta", "Rp 12", "ceban", "25.000", "48,000", "IDR 500", "Rp. 12", "500,-"]) {
+  for (const text of ["25 ribu", "25rb", "15k", "1,2 juta", "Rp 12", "ceban", "25.000", "48,000", "IDR 500", "Rp. 12", "500,-", "500 rupiah"]) {
     assert.equal(hasMoneyMarker(text), true, text);
   }
   for (const text of ["selawe", "12", "setengah", "tiga"]) {
     assert.equal(hasMoneyMarker(text), false, text);
   }
+});
+
+test("readsRupiahWithTrailingWordPunctuationAndHalfAfterMultiplier", () => {
+  assert.equal(parseRupiah("25 ribu rupiah"), 25_000);
+  assert.equal(parseRupiah("500 rupiah"), 500);
+  assert.equal(parseRupiah("25 ribu."), 25_000);
+  assert.equal(parseRupiah("goceng."), 5_000);
+  assert.equal(parseRupiah("sejuta setengah"), 1_500_000);
+  assert.equal(parseRupiah("2 juta setengah"), 2_500_000);
+  assert.equal(parseRupiah("15 ribu setengah"), 15_500);
+  assert.equal(parseRupiah("2 juta seperempat"), 2_250_000);
+});
+
+test("readsAbbreviatedUnitsWithTrailingDotMoreAliasesAndPostUnitFractions", () => {
+  assert.deepEqual(parseQuantity("500 gr."), { quantity: "0.5", unit: "kg" });
+  assert.deepEqual(parseQuantity("250 ml."), { quantity: "0.25", unit: "liter" });
+  assert.deepEqual(parseQuantity("2 lusin."), { quantity: "24", unit: "pcs" });
+  assert.deepEqual(parseQuantity("2 ltr"), { quantity: "2", unit: "liter" });
+  assert.deepEqual(parseQuantity("2 kilogram"), { quantity: "2", unit: "kg" });
+  assert.deepEqual(parseQuantity("500 mililiter"), { quantity: "0.5", unit: "liter" });
+  assert.deepEqual(parseQuantity("3 pc"), { quantity: "3", unit: "pcs" });
+  assert.deepEqual(parseQuantity("1 kilo setengah"), { quantity: "1.5", unit: "kg" });
+  assert.deepEqual(parseQuantity("dua liter seperempat"), { quantity: "2.25", unit: "liter" });
 });
