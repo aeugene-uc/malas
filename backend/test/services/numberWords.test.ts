@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasMoneyMarker, parseQuantity, parseRupiah } from "../../src/services/numberWords.js";
+import { hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah } from "../../src/services/numberWords.js";
 
 test("readsSlangAmountsFromTheFixedList", () => {
   assert.equal(parseRupiah("goceng"), 5_000);
@@ -128,4 +128,19 @@ test("readsAbbreviatedUnitsWithTrailingDotMoreAliasesAndPostUnitFractions", () =
   assert.deepEqual(parseQuantity("3 pc"), { quantity: "3", unit: "pcs" });
   assert.deepEqual(parseQuantity("1 kilo setengah"), { quantity: "1.5", unit: "kg" });
   assert.deepEqual(parseQuantity("dua liter seperempat"), { quantity: "2.25", unit: "liter" });
+});
+
+test("distinguishesMoneyWordsFromBareGroupedDigitsAndIdentifiesUnitAliases", () => {
+  for (const text of ["25 ribu", "25rb", "15k", "1,2 juta", "Rp 12", "ceban", "500 rupiah", "500,-"]) {
+    assert.equal(hasMoneyWord(text), true, text);
+  }
+  for (const text of ["1.000", "25.000", "48,000", "12", "selawe"]) {
+    assert.equal(hasMoneyWord(text), false, text);
+  }
+  for (const unit of ["ons", "gram", "gr.", "ml", "lusin", "kilo", "biji"]) {
+    assert.equal(isUnitAlias(unit), true, unit);
+  }
+  for (const unit of ["kg", "liter", "pcs", "porsi", "bungkus", "2 ons"]) {
+    assert.equal(isUnitAlias(unit), false, unit);
+  }
 });

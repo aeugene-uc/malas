@@ -308,3 +308,24 @@ test("convertsSeparateHeardUnitAliasesLikeOnsGramAndMlWithQuantityText", () => {
   );
   assert.deepEqual(warnings, []);
 });
+
+test("stillMovesMoneyInQuantityTextToAmountEvenWhenHeardUnitIsSet", () => {
+  const { drafts, warnings } = build([
+    heard({ direction: "OUT", name: "beras", quantityText: "25 ribu", unit: "kg" }),
+    heard({ direction: "OUT", name: "gula", quantityText: "25.000", unit: "kg" }),
+    heard({ direction: "OUT", name: "minyak", quantityText: "25 ribu", unit: "gram" }),
+    heard({ direction: "OUT", name: "telur", quantityText: "1.000", unit: "gram", amountText: "28 ribu" }),
+    heard({ direction: "OUT", name: "tepung", quantityText: "seribu", unit: "gram", amountText: "15 ribu" }),
+  ]);
+  assert.deepEqual(
+    drafts[0]?.lines.map((line) => [line.itemName, line.quantity, line.unit, line.lineTotal]),
+    [
+      ["beras", null, "kg", 25_000],
+      ["gula", null, "kg", 25_000],
+      ["minyak", null, null, 25_000],
+      ["telur", "1", "kg", 28_000],
+      ["tepung", "1", "kg", 15_000],
+    ],
+  );
+  assert.deepEqual(warnings, []);
+});

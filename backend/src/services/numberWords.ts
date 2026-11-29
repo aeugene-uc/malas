@@ -88,19 +88,36 @@ const unitByWord: Record<string, { unit: Unit; factor: number }> = {
   paket: { unit: "paket", factor: 1_000 },
 };
 
-// True when the text carries a sign that it is money: ribu, juta, Rp, rupiah,
-// slang like goceng, or digits grouped as 25.000. A bare number or number word
-// after an item ("es teh selawe") has none of these and is a quantity (spec §7.3).
-export function hasMoneyMarker(text: string): boolean {
+// True when the text carries a money word or currency/receipt marker (ribu,
+// juta, Rp, rupiah, slang like goceng, or ",-"/“,00”), excluding bare grouped
+// digits like "1.000" that can still be a gram or ml count.
+export function hasMoneyWord(text: string): boolean {
   return tokenize(text).some(
     (word) =>
       word === "rupiah" ||
       CURRENCY_PREFIX.test(word) ||
       PRINTED_ENDING.test(word) ||
       Object.hasOwn(rupiahBySlang, word) ||
-      Object.hasOwn(multiplierByWord, word) ||
-      /^\d{1,3}([.,]\d{3})+$/.test(word),
+      Object.hasOwn(multiplierByWord, word),
   );
+}
+
+// True when the text carries any sign that it is money: ribu, juta, Rp, rupiah,
+// slang like goceng, or digits grouped as 25.000. A bare number or number word
+// after an item ("es teh selawe") has none of these and is a quantity (spec §7.3).
+export function hasMoneyMarker(text: string): boolean {
+  return hasMoneyWord(text) || tokenize(text).some((word) => /^\d{1,3}([.,]\d{3})+$/.test(word));
+}
+
+// True when the text is a convertible unit alias in unitByWord (e.g. "ons",
+// "gram", "gr", "ml", "lusin", "kilo") that is not already a canonical Unit.
+export function isUnitAlias(text: string): boolean {
+  const words = tokenize(text);
+  if (words.length !== 1) {
+    return false;
+  }
+  const word = words[0] as string;
+  return Object.hasOwn(unitByWord, word) && !(UNITS as readonly string[]).includes(word);
 }
 
 // "Rp", "Rp." and "IDR", alone or stuck to the digits ("rp.12.500").

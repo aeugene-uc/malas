@@ -1,7 +1,7 @@
 import type { HeardLine, PaymentLabel } from "../ai/readPrompt.js";
 import { buildWarning, type Warning } from "../warnings.js";
 import { normaliseName } from "./normaliseName.js";
-import { UNITS, hasMoneyMarker, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
+import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -177,7 +177,7 @@ function startDraft(
 function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: SavedRecords }): { line: DraftLine; unclearFields: string[] } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
-  const quantityWithUnit = combineQuantityAndUnit(heard.quantityText, heard.unit);
+  const quantityWithUnit = combineQuantityAndUnit(heard.quantityText, heard.unit, heard.amountText);
   const heardTexts = moveMoneyToAmount({ quantityText: quantityWithUnit, amountText: heard.amountText });
   const { quantityText, amountText } = isPrinted ? heardTexts : moveBareNumberToQuantity(heardTexts);
 
@@ -217,11 +217,21 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
 
 type LineTexts = { quantityText: string | null; amountText: string | null };
 
-// When the model puts a unit like "ons", "gram" or "ml" in `unit` instead of
-// inside `quantityText`, combine them so `parseQuantity` converts it via
-// `unitByWord` and `moveMoneyToAmount` does not treat "1.000" as Rp 1.000.
-function combineQuantityAndUnit(quantityText: string | null, unit: string | null): string | null {
-  if (quantityText === null || unit === null) {
+// When the model puts a convertible unit alias like "ons", "gram" or "ml" in
+// `unit` instead of inside `quantityText`, combine them so `parseQuantity`
+// converts it via `unitByWord` and `moveMoneyToAmount` does not treat "1.000"
+// as Rp 1.000. Skip canonical units (already handled by `readUnit`) and skip
+// explicit money words when `amountText` is null so `#45` still moves money
+// like "25 ribu" or "25.000" + "kg" to `amountText`.
+function combineQuantityAndUnit(
+  quantityText: string | null,
+  unit: string | null,
+  amountText: string | null,
+): string | null {
+  if (quantityText === null || unit === null || !isUnitAlias(unit)) {
+    return quantityText;
+  }
+  if (amountText === null && hasMoneyWord(quantityText)) {
     return quantityText;
   }
   return parseQuantity(quantityText)?.unit === null ? `${quantityText} ${unit}` : quantityText;
