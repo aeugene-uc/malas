@@ -170,6 +170,14 @@
         { "direction": "OUT", "paid": "full", "businessDate": "2026-11-15", "lines": [{ "names": ["gas"], "quantity": "3", "lineTotal": 66000 }] },
         { "direction": "IN", "paid": "full", "lines": [{ "names": ["nasi uduk"], "quantity": "30", "lineTotal": 240000 }] }
       ]
+    },
+    {
+      "id": "V26",
+      "note": "partial payment without spoken amount stays unpaid so Piutang is not lost (#674)",
+      "transcript": "jual nasi goreng ke Bu Ani 30 ribu, dibayar sebagian",
+      "drafts": [
+        { "direction": "IN", "paid": 0, "person": "Bu Ani", "lines": [{ "names": ["nasi goreng"], "quantity": null, "lineTotal": 30000 }] }
+      ]
     }
   ]
 }

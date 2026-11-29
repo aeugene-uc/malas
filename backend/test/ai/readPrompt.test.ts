@@ -46,3 +46,14 @@ test("tellsTheModelThatAShopOrSupplierCountsAsPerson", () => {
   assert.match(VOICE_SYSTEM_PROMPT, /a person, shop or supplier named for the line/);
   assert.match(VOICE_SYSTEM_PROMPT, /"di Toko Makmur" gives "Toko Makmur"/);
 });
+
+test("tellsTheModelToReturnSebagianForAPartPaymentWithoutAnAmount", () => {
+  assert.match(VOICE_SYSTEM_PROMPT, /"sebagian"/);
+  assert.match(VOICE_SYSTEM_PROMPT, /dibayar sebagian/);
+  assert.match(VOICE_SYSTEM_PROMPT, /baru DP/);
+});
+
+test("tellsTheModelToKeepSubUnitsLikeOnsGramAndMlInsideQuantityText", () => {
+  assert.match(VOICE_SYSTEM_PROMPT, /"5 ons"/);
+  assert.match(VOICE_SYSTEM_PROMPT, /"1\.000 gram"/);
+});
