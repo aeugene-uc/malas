@@ -33,6 +33,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Ketik is reached by holding the nav mic (DESIGN.md §4.1).
+    await tester.longPress(find.bySemanticsLabel('Bicara').first);
+    await settle(tester);
     await tester.tap(find.text('Ketik'));
     await settle(tester);
     await tester.enterText(find.byType(TextField), '7777');
@@ -46,12 +49,12 @@ void main() {
         .read<AppShellViewModel>()
         .selectTab(AppTab.catatan);
     await settle(tester);
-    expect(find.text('+Rp 7.777'), findsOneWidget);
+    expect(find.bySemanticsLabel('+Rp 7.777'), findsWidgets);
 
     await tester.tap(find.text('Batal'));
     await settle(tester);
 
-    expect(find.text('+Rp 7.777'), findsNothing);
+    expect(find.bySemanticsLabel('+Rp 7.777'), findsNothing);
   });
 }
 
