@@ -57,3 +57,8 @@ test("tellsTheModelToKeepSubUnitsLikeOnsGramAndMlInsideQuantityText", () => {
   assert.match(VOICE_SYSTEM_PROMPT, /"5 ons"/);
   assert.match(VOICE_SYSTEM_PROMPT, /"1\.000 gram"/);
 });
+
+test("tellsTheModelThatAPayoutPlatformCountsAsPerson", () => {
+  assert.match(VOICE_SYSTEM_PROMPT, /payout platform/);
+  assert.match(VOICE_SYSTEM_PROMPT, /"dari Grab" gives "Grab"/);
+});
