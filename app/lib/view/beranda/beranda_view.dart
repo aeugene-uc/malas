@@ -74,9 +74,10 @@ class _BerandaScreenState extends State<_BerandaScreen> {
     final isGuidedEntryDue = session?.isGuidedEntryDue ?? false;
     final home = viewModel.home;
     if (home != null) _reopenUnsentDrafts(context, viewModel, home);
-    // Any save ends the guided entry, whichever button made it.
+    // Any save ends the guided entry, whichever button made it. The tab
+    // shown loads again, which after a Batal may no longer be Beranda.
     void onChanged() {
-      viewModel.load();
+      _appShell.reportEntriesChanged();
       session?.finishGuidedEntry();
     }
 
