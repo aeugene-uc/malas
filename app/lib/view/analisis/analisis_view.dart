@@ -7,6 +7,7 @@ import '../../data/api_client.dart';
 import '../../model/analytics.dart';
 import '../../model/transaction_filter.dart';
 import '../../viewmodel/analisis_view_model.dart';
+import '../../viewmodel/app_shell_view_model.dart';
 import '../../viewmodel/session_view_model.dart';
 import '../catatan/catatan_view.dart';
 import '../format.dart';
@@ -24,9 +25,46 @@ class AnalisisView extends StatelessWidget {
         analyticsRepository: AnalyticsRepository(context.read<ApiClient>()),
         today: DateTime.now,
       )..load(),
-      child: const _AnalisisScreen(),
+      child: const _ReloadWhenOpened(child: _AnalisisScreen()),
     );
   }
+}
+
+/// The tab stays alive in the shell's IndexedStack, so an entry saved on
+/// Beranda only counts here once Analisis loads again on opening.
+class _ReloadWhenOpened extends StatefulWidget {
+  const _ReloadWhenOpened({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ReloadWhenOpened> createState() => _ReloadWhenOpenedState();
+}
+
+class _ReloadWhenOpenedState extends State<_ReloadWhenOpened> {
+  late final AppShellViewModel _appShell;
+
+  @override
+  void initState() {
+    super.initState();
+    _appShell = context.read<AppShellViewModel>()
+      ..addListener(_reloadWhenOpened);
+  }
+
+  @override
+  void dispose() {
+    _appShell.removeListener(_reloadWhenOpened);
+    super.dispose();
+  }
+
+  void _reloadWhenOpened() {
+    if (_appShell.selectedTab == AppTab.analisis) {
+      context.read<AnalisisViewModel>().load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _AnalisisScreen extends StatelessWidget {
