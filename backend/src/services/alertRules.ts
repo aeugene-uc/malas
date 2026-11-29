@@ -8,6 +8,8 @@ import { addDays } from "./analytics.js";
 // purchase".
 
 export type AlertRule = "PRICE_RISE" | "DUE_TODAY";
+export const MUTED_ITEM_RULE = "MUTED_ITEM" as const;
+export type StoredAlertRule = AlertRule | typeof MUTED_ITEM_RULE;
 
 export type PurchaseLine = {
   transactionId: string;

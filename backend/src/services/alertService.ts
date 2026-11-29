@@ -107,7 +107,7 @@ async function loadDueToday(storeId: string, today: string): Promise<alertRules.
 async function loadRecentAlerts(store: Store): Promise<alertRules.RecentAlert[]> {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
   const alerts = await prisma.alert.findMany({
-    where: { storeId: store.id, createdAt: { gte: since } },
+    where: { storeId: store.id, createdAt: { gte: since }, rule: { not: alertRules.MUTED_ITEM_RULE } },
     select: { rule: true, itemId: true, entryId: true, createdAt: true },
   });
   return alerts.map((alert) => ({
@@ -140,7 +140,7 @@ export async function muteItem(storeId: string, itemId: string): Promise<{ itemI
   await prisma.alert.updateMany({ where: { storeId, itemId, muted: false }, data: { muted: true } });
   const hasMuted = await prisma.alert.findFirst({ where: { storeId, itemId, muted: true }, select: { id: true } });
   if (hasMuted === null) {
-    await prisma.alert.create({ data: { storeId, rule: "MUTED_ITEM", itemId, seen: true, muted: true } });
+    await prisma.alert.create({ data: { storeId, rule: alertRules.MUTED_ITEM_RULE, itemId, seen: true, muted: true } });
   }
   return { itemId, muted: true };
 }
