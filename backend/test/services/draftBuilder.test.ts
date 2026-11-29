@@ -255,3 +255,39 @@ test("doesNotFlagAPrintedLineForDifferingFromTheSavedPrice", () => {
   });
   assert.deepEqual(warnings, []);
 });
+
+test("keepsThousandsSeparatedGramOrMlQuantityOutOfAmount", () => {
+  const { drafts, warnings } = buildPrinted(
+    [heard({ direction: "OUT", name: "beras", quantityText: "1.000 gram", unitPriceText: "14000" })],
+    { seller: null, date: null, totalText: null },
+  );
+  const line = drafts[0]?.lines[0];
+  assert.deepEqual([line?.quantity, line?.unit, line?.lineTotal], ["1", "kg", 14_000]);
+  assert.deepEqual(warnings, []);
+});
+
+test("groupsLinesForTheSamePersonRegardlessOfCaseOrExtraSpaces", () => {
+  const { drafts } = build([
+    heard({ person: "Pak Budi", name: "kopi", amountText: "10 ribu", paidText: "0" }),
+    heard({ person: "pak  budi", name: "teh", amountText: "5 ribu", paidText: "0" }),
+  ]);
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0]?.total, 15_000);
+});
+
+test("flagsAnUnreadablePaidTextInsteadOfSilentlyLeavingUnpaid", () => {
+  const { drafts, warnings } = build([
+    heard({ person: "Bu Ani", name: "kue", amountText: "100 ribu", paidText: "sebagian" }),
+  ]);
+  assert.deepEqual(drafts[0]?.payments, []);
+  assert.deepEqual(warnings.map((warning) => warning.code), ["UNCLEAR_READ"]);
+});
+
+test("ignoresAndFlagsAFutureVoiceDateOffsetAndSkipsDocumentWarningWhenNoDrafts", () => {
+  const { drafts, warnings } = build([heard({ name: "kue", amountText: "50 ribu", dateOffset: 2 })]);
+  assert.equal(drafts[0]?.businessDate, undefined);
+  assert.deepEqual(warnings.map((warning) => warning.code), ["UNCLEAR_READ"]);
+
+  const empty = buildPrinted([], { seller: null, date: "2026-12-01", totalText: "lunas" });
+  assert.deepEqual([empty.drafts, empty.warnings], [[], []]);
+});

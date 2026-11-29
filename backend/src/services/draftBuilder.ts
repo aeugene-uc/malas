@@ -92,7 +92,8 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     const draft = drafts[draftIndex] as Draft;
     const { line, unclearFields } = buildLine(heard, { isPrinted, saved });
     draft.lines.push(line);
-    if (unclearFields.length > 0 || heard.confidence < LOW_CONFIDENCE) {
+    const hasFutureDateOffset = documentDate === null && heard.dateOffset > 0;
+    if (unclearFields.length > 0 || heard.confidence < LOW_CONFIDENCE || hasFutureDateOffset) {
       warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: draft.lines.length - 1 });
     }
   }
@@ -101,10 +102,10 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     draft.total = draft.lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0);
   }
   const hasUnclearDocument = applyPrintedTotal(drafts, document?.totalText ?? null);
-  if (hasUnclearDocument || (document?.date != null && documentDate === null)) {
+  if (drafts.length > 0 && (hasUnclearDocument || (document?.date != null && documentDate === null))) {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
-  addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate);
+  addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
   return { drafts, warnings };
 }
 
@@ -140,14 +141,18 @@ function isRealDate(date: string): boolean {
 // Lines from one sale or one purchase belong to one transaction (spec §4.1),
 // so lines that differ in direction, person, date or how they were paid do not.
 function groupKey(heard: HeardLine): string {
-  return [heard.direction, heard.person, heard.dueInDays, heard.dateOffset, heard.paidText, heard.paymentLabel].join("|");
+  const person = heard.person === null ? "" : normaliseName(heard.person);
+  const dateOffset = heard.dateOffset > 0 ? 0 : heard.dateOffset;
+  return [heard.direction, person, heard.dueInDays, dateOffset, heard.paidText, heard.paymentLabel].join("|");
 }
 
 function startDraft(
   heard: HeardLine,
   context: { source: InputSource; inputId: string | null; todayBusinessDate: string; documentDate: string | null; saved: SavedRecords },
 ): Draft {
-  const businessDate = context.documentDate ?? addDays(context.todayBusinessDate, heard.dateOffset);
+  // Future business dates are rejected on save, so positive offsets clamp to today.
+  const safeOffset = heard.dateOffset > 0 ? 0 : heard.dateOffset;
+  const businessDate = context.documentDate ?? addDays(context.todayBusinessDate, safeOffset);
   const draft: Draft = {
     direction: heard.direction,
     total: 0,
@@ -212,10 +217,11 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
 type LineTexts = { quantityText: string | null; amountText: string | null };
 
 // The model sometimes puts "goban" in quantityText. Text with ribu, juta, Rp or
-// slang is money, never a count, so it becomes the line's amount (#45).
+// slang is money, never a count, so it becomes the line's amount (#45). Only
+// move text that parses as rupiah so quantities like "1.000 gram" stay intact.
 function moveMoneyToAmount(heard: LineTexts): LineTexts {
   const { quantityText, amountText } = heard;
-  if (amountText !== null || quantityText === null || !hasMoneyMarker(quantityText)) {
+  if (amountText !== null || quantityText === null || !hasMoneyMarker(quantityText) || parseRupiah(quantityText) === null) {
     return { quantityText, amountText };
   }
   return { quantityText: null, amountText: quantityText };
@@ -278,14 +284,20 @@ function addPayments(
   heardLines: HeardLine[],
   draftIndexByKey: Map<string, number>,
   todayBusinessDate: string,
+  warnings: DraftWarning[],
 ): void {
+  const handledDrafts = new Set<number>();
   for (const heard of heardLines) {
-    const draft = drafts[draftIndexByKey.get(groupKey(heard)) as number] as Draft;
-    if (draft.payments.length > 0 || draft.total === 0) {
+    const draftIndex = draftIndexByKey.get(groupKey(heard)) as number;
+    const draft = drafts[draftIndex] as Draft;
+    if (handledDrafts.has(draftIndex) || draft.total === 0) {
       continue;
     }
+    handledDrafts.add(draftIndex);
     const paid = heard.paidText === null ? draft.total : parseRupiah(heard.paidText);
-    if (paid !== null && paid > 0) {
+    if (paid === null) {
+      warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: 0 });
+    } else if (paid > 0) {
       draft.payments.push({
         date: draft.businessDate ?? todayBusinessDate,
         amount: paid,
