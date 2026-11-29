@@ -22,4 +22,8 @@ class AppShellViewModel extends ChangeNotifier {
     _selectedTab = tab;
     notifyListeners();
   }
+
+  /// A save or its Batal changed the entries, maybe while the owner was on
+  /// another tab. Each tab listens and loads again when it is the one shown.
+  void reportEntriesChanged() => notifyListeners();
 }
