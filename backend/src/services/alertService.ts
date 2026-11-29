@@ -1,8 +1,21 @@
-import type { Store } from "@prisma/client";
+import type { Alert, Store } from "@prisma/client";
 import { prisma } from "../db.js";
+import { ApiError } from "../errors.js";
 import * as alertRules from "./alertRules.js";
 import { addDays } from "./analytics.js";
 import { resolveBusinessDate } from "./businessDate.js";
+
+export type AlertChanges = Partial<{ seen: boolean; muted: boolean }>;
+
+export type AlertDetailJson = {
+  id: string;
+  rule: string;
+  itemId: string | null;
+  entryId: string | null;
+  message: string;
+  seen: boolean;
+  muted: boolean;
+};
 
 // Spec §12: alerts run when the app opens, since phones kill background jobs.
 // Beranda and the alert list call this before reading, and the rules write any
@@ -106,9 +119,47 @@ async function loadRecentAlerts(store: Store): Promise<alertRules.RecentAlert[]>
 }
 
 // "Jangan ingatkan" mutes one alert, and with it every later alert on its item.
+export async function updateAlert(storeId: string, alertId: string, changes: AlertChanges): Promise<AlertDetailJson> {
+  const existing = await prisma.alert.findFirst({ where: { id: alertId, storeId } });
+  if (existing === null) {
+    throw new ApiError({ code: "NOT_FOUND", message: "Peringatan tidak ditemukan" });
+  }
+  if (changes.seen === undefined && changes.muted === undefined) {
+    return toAlertDetail(existing);
+  }
+  const updated = await prisma.alert.update({ where: { id: existing.id }, data: changes });
+  return toAlertDetail(updated);
+}
+
+// Mutes all existing alerts for an item and ensures future alerts for it stay quiet.
+export async function muteItem(storeId: string, itemId: string): Promise<{ itemId: string; muted: boolean }> {
+  const item = await prisma.item.findFirst({ where: { id: itemId, storeId }, select: { id: true } });
+  if (item === null) {
+    throw new ApiError({ code: "NOT_FOUND", message: "Barang tidak ditemukan" });
+  }
+  await prisma.alert.updateMany({ where: { storeId, itemId, muted: false }, data: { muted: true } });
+  const hasMuted = await prisma.alert.findFirst({ where: { storeId, itemId, muted: true }, select: { id: true } });
+  if (hasMuted === null) {
+    await prisma.alert.create({ data: { storeId, rule: "MUTED_ITEM", itemId, seen: true, muted: true } });
+  }
+  return { itemId, muted: true };
+}
+
 async function loadMutedItemIds(storeId: string): Promise<Set<string>> {
   const muted = await prisma.alert.findMany({ where: { storeId, muted: true, itemId: { not: null } }, select: { itemId: true }, distinct: ["itemId"] });
   return new Set(muted.map((alert) => alert.itemId).filter((id): id is string => id !== null));
+}
+
+function toAlertDetail(alert: Alert): AlertDetailJson {
+  return {
+    id: alert.id,
+    rule: alert.rule,
+    itemId: alert.itemId,
+    entryId: alert.entryId,
+    message: alert.value ?? alert.rule,
+    seen: alert.seen,
+    muted: alert.muted,
+  };
 }
 
 function toDate(date: string): Date {
