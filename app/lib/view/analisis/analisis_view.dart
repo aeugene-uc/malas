@@ -78,81 +78,96 @@ class _AnalisisScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<AnalisisViewModel>();
     final summary = viewModel.summary;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: viewModel.load,
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            BrandHeader(
-              title: 'Analisis',
-              height: _analisisHeaderHeight,
-              actions: [
-                IconButton(
-                  tooltip: 'Ekspor',
-                  color: MalasColors.textOnBrand,
-                  disabledColor: MalasColors.decoTerang,
-                  icon: const Icon(MalasIcons.shareNetwork),
-                  onPressed: summary == null
-                      ? null
-                      : () => _showExportChoices(context),
+            Stack(
+              children: [
+                BrandHeader(
+                  title: 'Analisis',
+                  height: _analisisHeaderHeight,
+                  actions: [
+                    IconButton(
+                      tooltip: 'Ekspor',
+                      color: MalasColors.textOnBrand,
+                      disabledColor: MalasColors.decoTerang,
+                      icon: const Icon(MalasIcons.shareNetwork),
+                      onPressed: summary == null
+                          ? null
+                          : () => _showExportChoices(context),
+                    ),
+                  ],
+                  controls: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SegmentedSelector(
+                        isOnBrand: true,
+                        labels: [
+                          for (final period in AnalyticsPeriod.values)
+                            period.label,
+                        ],
+                        selectedIndex: viewModel.range.period.index,
+                        onSelected: (index) => viewModel.selectPeriod(
+                          AnalyticsPeriod.values[index],
+                        ),
+                      ),
+                      const SizedBox(height: MalasSpace.s8),
+                      _PeriodStepper(viewModel: viewModel),
+                    ],
+                  ),
                 ),
-              ],
-              controls: SegmentedSelector(
-                isOnBrand: true,
-                labels: [
-                  for (final period in AnalyticsPeriod.values) period.label,
-                ],
-                selectedIndex: viewModel.range.period.index,
-                onSelected: (index) =>
-                    viewModel.selectPeriod(AnalyticsPeriod.values[index]),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                sidePaddingFor(MediaQuery.sizeOf(context).width),
-                MalasSpace.s8,
-                sidePaddingFor(MediaQuery.sizeOf(context).width),
-                MalasSpace.s24,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _PeriodStepper(viewModel: viewModel),
-                  const SizedBox(height: MalasSpace.s16),
-                  if (viewModel.errorMessage case final message?)
-                    _LoadFailed(message: message, onRetry: viewModel.load)
-                  else if (summary == null)
-                    const _AnalisisSkeleton()
-                  else ...[
-                    _SummarySection(summary: summary),
-                    if (viewModel.masukRows.isNotEmpty) ...[
-                      const SizedBox(height: MalasSpace.s24),
-                      _RankedList(
-                        title: 'Masuk per barang',
-                        rows: viewModel.masukRows,
-                        isMasuk: true,
-                      ),
-                    ],
-                    if (viewModel.keluarRows.isNotEmpty) ...[
-                      const SizedBox(height: MalasSpace.s24),
-                      _RankedList(
-                        title: 'Keluar per kategori',
-                        rows: viewModel.keluarRows,
-                        isMasuk: false,
-                      ),
-                    ],
-                    if (viewModel.alerts.isNotEmpty) ...[
-                      const SizedBox(height: MalasSpace.s24),
-                      const SectionHeader(title: 'Peringatan'),
-                      for (final (index, alert) in viewModel.alerts.indexed) ...[
-                        if (index > 0) const SizedBox(height: MalasSpace.s12),
-                        _AlertCard(message: alert.message),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    sidePadding,
+                    topInset + _analisisHeaderHeight - _headerOverlap,
+                    sidePadding,
+                    MalasSpace.s24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (viewModel.errorMessage case final message?)
+                        _LoadFailed(message: message, onRetry: viewModel.load)
+                      else if (summary == null)
+                        const _AnalisisSkeleton()
+                      else ...[
+                        _SummarySection(summary: summary),
+                        if (viewModel.masukRows.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          _RankedList(
+                            title: 'Masuk per barang',
+                            rows: viewModel.masukRows,
+                            isMasuk: true,
+                          ),
+                        ],
+                        if (viewModel.keluarRows.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          _RankedList(
+                            title: 'Keluar per kategori',
+                            rows: viewModel.keluarRows,
+                            isMasuk: false,
+                          ),
+                        ],
+                        if (viewModel.alerts.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          const SectionHeader(title: 'Peringatan'),
+                          for (final (index, alert)
+                              in viewModel.alerts.indexed) ...[
+                            if (index > 0)
+                              const SizedBox(height: MalasSpace.s12),
+                            _AlertCard(message: alert.message),
+                          ],
+                        ],
                       ],
                     ],
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -305,7 +320,7 @@ class _PeriodStepper extends StatelessWidget {
           height: MalasSize.touch,
           child: IconButton(
             tooltip: 'Sebelumnya',
-            color: MalasColors.textPrimary,
+            color: MalasColors.textOnBrand,
             icon: const Icon(MalasIcons.caretLeft, size: _iconSize),
             onPressed: viewModel.showPrevious,
           ),
@@ -316,7 +331,7 @@ class _PeriodStepper extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: MalasText.titleSection,
+            style: MalasText.titleItem.copyWith(color: MalasColors.textOnBrand),
           ),
         ),
         SizedBox(
@@ -324,8 +339,8 @@ class _PeriodStepper extends StatelessWidget {
           height: MalasSize.touch,
           child: IconButton(
             tooltip: 'Berikutnya',
-            color: MalasColors.textPrimary,
-            disabledColor: MalasColors.textDisabled,
+            color: MalasColors.textOnBrand,
+            disabledColor: MalasColors.decoTerang,
             icon: const Icon(MalasIcons.caretRight, size: _iconSize),
             onPressed: viewModel.hasNext ? viewModel.showNext : null,
           ),
@@ -422,7 +437,7 @@ class _SummarySection extends StatelessWidget {
   }
 }
 
-/// Flat bg/brand-soft hero card (no border) with Untung + MoneyText hero.
+/// White lifted card overlapping the brand header bottom, Gojek style.
 class _UntungHeroCard extends StatelessWidget {
   const _UntungHeroCard({required this.untung, required this.change});
 
@@ -434,10 +449,7 @@ class _UntungHeroCard extends StatelessWidget {
     final changeValue = change;
     return Container(
       padding: const EdgeInsets.all(MalasSpace.s24),
-      decoration: BoxDecoration(
-        color: MalasColors.bgBrandSoft,
-        borderRadius: BorderRadius.circular(MalasRadius.lg),
-      ),
+      decoration: MalasDecor.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -480,28 +492,76 @@ class _FlowStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final changeValue = change;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(MalasSpace.s16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: MalasText.bodySecondary),
+    final badgeColor = isMasuk ? MalasColors.masuk : MalasColors.textError;
+    final badgeIcon = isMasuk ? MalasIcons.plus : MalasIcons.minus;
+    final amountColor = isMasuk ? MalasColors.textMasuk : MalasColors.textError;
+    return Container(
+      padding: const EdgeInsets.all(MalasSpace.s16),
+      decoration: BoxDecoration(
+        color: isMasuk ? MalasColors.bgMasukSoft : MalasColors.bgErrorSoft,
+        borderRadius: const BorderRadius.all(Radius.circular(MalasRadius.lg)),
+        boxShadow: const [
+          BoxShadow(
+            color: MalasColors.shadowCard,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: _statBadgeSize,
+                height: _statBadgeSize,
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  badgeIcon,
+                  size: _statBadgeIconSize,
+                  color: MalasColors.iconOnInk,
+                ),
+              ),
+              const SizedBox(width: MalasSpace.s8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MalasText.bodyStrong.copyWith(color: amountColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: MalasSpace.s12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
+              amount.abs(),
+              sign: isMasuk ? MoneySign.masuk : MoneySign.keluar,
+              size: MoneySize.large,
+              color: amountColor,
+            ),
+          ),
+          if (changeValue != null) ...[
             const SizedBox(height: MalasSpace.s8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: MoneyText(
-                amount.abs(),
-                sign: isMasuk ? MoneySign.masuk : MoneySign.keluar,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: MalasColors.bgSurface,
+                borderRadius: BorderRadius.circular(MalasRadius.xs),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: _ChangeTag(change: changeValue, isHigherBetter: isMasuk),
               ),
             ),
-            if (changeValue != null) ...[
-              const SizedBox(height: MalasSpace.s8),
-              _ChangeTag(change: changeValue, isHigherBetter: isMasuk),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -533,28 +593,33 @@ class _DaysRecordedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = total > 0 ? (recorded / total).clamp(0.0, 1.0) : 0.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(MalasSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Text('Hari dicatat', style: MalasText.bodySecondary),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Hari dicatat', style: MalasText.bodySecondary),
+                ),
+                Text('$recorded dari $total', style: MalasText.bodyStrong),
+              ],
             ),
-            Text('$recorded dari $total', style: MalasText.bodyStrong),
+            const SizedBox(height: MalasSpace.s12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(MalasRadius.sm),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: _daysBarHeight,
+                backgroundColor: MalasColors.bgBrandSoft,
+                valueColor: const AlwaysStoppedAnimation(MalasColors.bgBrand),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: MalasSpace.s8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(MalasRadius.xs),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: MalasSpace.s8,
-            backgroundColor: MalasColors.bgSecondary,
-            valueColor: const AlwaysStoppedAnimation(MalasColors.bgBrand),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -635,10 +700,8 @@ class _RankedRowTile extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: row.share.clamp(0.0, 1.0),
                         minHeight: MalasSpace.s8,
-                        backgroundColor: MalasColors.bgSecondary,
-                        valueColor: AlwaysStoppedAnimation(
-                          isMasuk ? MalasColors.masuk : tone.base,
-                        ),
+                        backgroundColor: tone.soft,
+                        valueColor: AlwaysStoppedAnimation(tone.base),
                       ),
                     ),
                   ],
@@ -707,8 +770,9 @@ class _LoadFailed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: MalasSpace.s24),
+    return Container(
+      padding: const EdgeInsets.all(MalasSpace.s24),
+      decoration: MalasDecor.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -733,10 +797,7 @@ class _AnalisisSkeleton extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.all(MalasSpace.s24),
-            decoration: BoxDecoration(
-              color: MalasColors.bgBrandSoft,
-              borderRadius: BorderRadius.circular(MalasRadius.lg),
-            ),
+            decoration: MalasDecor.card,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -814,7 +875,11 @@ class _AnalisisSkeleton extends StatelessWidget {
   return (CategoryTone.lainnya, MalasIcons.receiptFill);
 }
 
-const _analisisHeaderHeight = 192.0;
+const _analisisHeaderHeight = 244.0;
+const _headerOverlap = MalasSpace.s40;
+const _statBadgeSize = 28.0;
+const _statBadgeIconSize = 16.0;
+const _daysBarHeight = 10.0;
 const _iconSize = 20.0;
 const _handleWidth = 40.0;
 const _handleHeight = 5.0;
