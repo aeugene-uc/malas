@@ -186,9 +186,8 @@ class _CatatanScreenState extends State<_CatatanScreen> {
                       icon: MalasIcons.usersThreeFill,
                       variant: LipVariant.secondary,
                       isSmall: true,
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push(PiutangUtangView.route()),
+                      onPressed: () =>
+                          Navigator.of(context).push(PiutangUtangView.route()),
                     ),
                     if (viewModel.errorMessage case final message?
                         when viewModel.transactions.isNotEmpty) ...[
@@ -214,10 +213,7 @@ class _CatatanScreenState extends State<_CatatanScreen> {
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: listWidthFor(screenWidth),
-            child: list,
-          ),
+          SizedBox(width: listWidthFor(screenWidth), child: list),
           const VerticalDivider(
             width: MalasSize.cardStroke,
             thickness: MalasSize.cardStroke,
@@ -226,7 +222,10 @@ class _CatatanScreenState extends State<_CatatanScreen> {
           Expanded(
             child: selected == null
                 ? const SizedBox.shrink()
-                : SafeArea(child: EntryDetailPane(transaction: selected)),
+                : SafeArea(
+                    top: false,
+                    child: EntryDetailPane(transaction: selected),
+                  ),
           ),
         ],
       ),
@@ -704,7 +703,8 @@ class _DateGroup {
 List<_DateGroup> _groupByDate(List<Transaction> transactions) {
   final groups = <_DateGroup>[];
   for (final transaction in transactions) {
-    if (groups.isEmpty || groups.last.businessDate != transaction.businessDate) {
+    if (groups.isEmpty ||
+        groups.last.businessDate != transaction.businessDate) {
       groups.add(
         _DateGroup(businessDate: transaction.businessDate, entries: []),
       );

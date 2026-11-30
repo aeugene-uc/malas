@@ -50,6 +50,27 @@ void main() {
     expect(isHighlighted(tester, 'Nasi goreng, Es teh'), isTrue);
   });
 
+  testWidgets('theStatusBarAboveThePaneTakesTheBandToneNotWhite', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(top: 24 * 2);
+    await openAt(tester, width: 673);
+    await openTab(tester, AppTab.catatan);
+
+    final strip = find
+        .descendant(
+          of: find.byType(EntryDetailPane),
+          matching: find.byType(ColoredBox),
+        )
+        .first;
+    expect(tester.getRect(strip).top, 0);
+    expect(tester.getSize(strip).height, 24);
+    expect(
+      tester.widget<ColoredBox>(strip).color,
+      isNot(MalasColors.bgSurface),
+    );
+  });
+
   testWidgets('tappingARowOnAWideScreenShowsItInThePaneNotASheet', (
     tester,
   ) async {

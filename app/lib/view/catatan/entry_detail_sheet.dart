@@ -46,10 +46,24 @@ class EntryDetailPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _EntryDetail(
-      key: ValueKey(transaction.id),
-      transaction: transaction,
-      isInSheet: false,
+    final (tone, _) = toneFor(transaction);
+    // The band's tone runs up under the status bar, as Catatan's purple
+    // does beside it, instead of leaving a white strip.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ColoredBox(
+          color: tone.soft,
+          child: SizedBox(height: MediaQuery.paddingOf(context).top),
+        ),
+        Expanded(
+          child: _EntryDetail(
+            key: ValueKey(transaction.id),
+            transaction: transaction,
+            isInSheet: false,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -181,8 +195,7 @@ class _EntryDetail extends StatelessWidget {
                         label: 'Ulangi',
                         variant: LipVariant.secondary,
                         isSmall: true,
-                        onPressed: () =>
-                            _choose(context, _DraftChoice.ulangi),
+                        onPressed: () => _choose(context, _DraftChoice.ulangi),
                       ),
                     ),
                     if (_isReturnable(transaction)) ...[
@@ -192,8 +205,7 @@ class _EntryDetail extends StatelessWidget {
                           label: 'Retur',
                           variant: LipVariant.secondary,
                           isSmall: true,
-                          onPressed: () =>
-                              _choose(context, _DraftChoice.retur),
+                          onPressed: () => _choose(context, _DraftChoice.retur),
                         ),
                       ),
                     ],
@@ -263,8 +275,7 @@ class _EntryDetail extends StatelessWidget {
                   ),
                   child: RowsCard(
                     rows: [
-                      for (final record in history)
-                        _HistoryRow(record: record),
+                      for (final record in history) _HistoryRow(record: record),
                     ],
                   ),
                 ),
@@ -484,10 +495,7 @@ class _DetailsCard extends StatelessWidget {
         children: [
           for (final (index, row) in rows.indexed) ...[
             if (index > 0)
-              const Divider(
-                indent: MalasSpace.s16,
-                endIndent: MalasSpace.s16,
-              ),
+              const Divider(indent: MalasSpace.s16, endIndent: MalasSpace.s16),
             row,
           ],
         ],
@@ -504,10 +512,7 @@ class _DetailsCard extends StatelessWidget {
     }
     if (lines.length == 1) {
       return [
-        _DetailRow(
-          label: 'Total',
-          value: _buildSingleLineValue(lines.single),
-        ),
+        _DetailRow(label: 'Total', value: _buildSingleLineValue(lines.single)),
       ];
     }
     return [
@@ -608,7 +613,8 @@ class _DetailRow extends StatelessWidget {
 
 String _entryTitle(Transaction entry) {
   final names = [
-    for (final line in entry.lines) line.item?.name ?? line.category?.name ?? '',
+    for (final line in entry.lines)
+      line.item?.name ?? line.category?.name ?? '',
   ].where((name) => name.isNotEmpty);
   if (names.isNotEmpty) return names.join(', ');
   return entry.person?.name ?? 'Tanpa nama';
