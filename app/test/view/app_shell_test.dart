@@ -29,6 +29,19 @@ void main() {
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
   });
 
+  testWidgets('backOnAnotherTabReturnsToBeranda', (tester) async {
+    await _openSignedIn(tester);
+    await tester.tap(find.byKey(const ValueKey(AppTab.tanya)));
+    await tester.pumpAndSettle();
+
+    final wasHandled = await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Back is used up returning to Beranda; the app stays open.
+    expect(wasHandled, isTrue);
+    expect(_selectedTabIndex(tester), 0);
+  });
+
   testWidgets('holdingThenSlidingOntoKetikAndLettingGoOpensKetik', (
     tester,
   ) async {

@@ -18,19 +18,27 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<AppShellViewModel>();
-    return Scaffold(
-      // IndexedStack keeps each tab's scroll position and state when the
-      // owner switches away and back.
-      body: IndexedStack(
-        index: viewModel.selectedTab.index,
-        children: const [
-          BerandaView(),
-          CatatanView(),
-          AnalisisView(),
-          TanyaView(),
-        ],
+    // Back on another tab returns to Beranda; only Beranda lets the app
+    // close (the keyboard, if open, closes first on its own).
+    return PopScope(
+      canPop: viewModel.selectedTab == AppTab.beranda,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) viewModel.selectTab(AppTab.beranda);
+      },
+      child: Scaffold(
+        // IndexedStack keeps each tab's scroll position and state when the
+        // owner switches away and back.
+        body: IndexedStack(
+          index: viewModel.selectedTab.index,
+          children: const [
+            BerandaView(),
+            CatatanView(),
+            AnalisisView(),
+            TanyaView(),
+          ],
+        ),
+        bottomNavigationBar: _NavBar(viewModel: viewModel),
       ),
-      bottomNavigationBar: _NavBar(viewModel: viewModel),
     );
   }
 }
