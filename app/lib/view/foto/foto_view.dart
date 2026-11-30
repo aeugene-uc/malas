@@ -164,16 +164,8 @@ class _PhotoPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A flat card (§2): the photo is information.
     return Container(
-      decoration: BoxDecoration(
-        color: MalasColors.bgSurface,
-        borderRadius: BorderRadius.circular(MalasRadius.lg),
-        border: Border.all(
-          color: MalasColors.borderCard,
-          width: MalasSize.cardStroke,
-        ),
-      ),
+      decoration: MalasDecor.card,
       clipBehavior: Clip.antiAlias,
       child: Image.memory(imageBytes, fit: BoxFit.contain),
     );
