@@ -123,14 +123,14 @@ class _Skeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var index = 0; index < _skeletonRowCount; index++)
-          Container(
-            height: MalasSize.row,
-            margin: const EdgeInsets.only(bottom: MalasSpace.s12),
-            decoration: BoxDecoration(
-              color: MalasColors.bgSkeleton,
-              borderRadius: BorderRadius.circular(MalasRadius.lg),
+          const Padding(
+            padding: EdgeInsets.only(bottom: MalasSpace.s12),
+            child: SkeletonBlock(
+              height: MalasSize.row,
+              radius: MalasRadius.lg,
             ),
           ),
       ],

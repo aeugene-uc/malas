@@ -188,7 +188,7 @@ class _FirstLoadState extends StatelessWidget {
   Widget build(BuildContext context) {
     final errorMessage = viewModel.errorMessage;
     if (viewModel.isLoading || errorMessage == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const _BerandaSkeleton();
     }
     return Center(
       child: Column(
@@ -201,6 +201,162 @@ class _FirstLoadState extends StatelessWidget {
             child: const Text('Coba lagi'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// DESIGN.md §4.3: page-shaped skeleton matching Beranda's header, summary
+/// card, shortcuts and Hari ini rows.
+class _BerandaSkeleton extends StatelessWidget {
+  const _BerandaSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
+    return ExcludeSemantics(
+      child: ListView(
+        padding: const EdgeInsets.only(
+          bottom: MalasSize.navBar + MalasSpace.s24,
+        ),
+        children: [
+          Stack(
+            children: [
+              const BrandHeader(title: '', height: _berandaHeaderHeight),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  sidePadding,
+                  topInset + _berandaHeaderHeight - _headerOverlap,
+                  sidePadding,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      height: _skeletonCardHeight,
+                      padding: const EdgeInsets.all(MalasSpace.s20),
+                      decoration: MalasDecor.card,
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          SkeletonBlock(
+                            width: _skeletonLabelWidth,
+                            height: MalasSpace.s16,
+                            radius: MalasRadius.xs,
+                          ),
+                          SkeletonBlock(
+                            width: _skeletonHeroWidth,
+                            height: MalasSpace.s32,
+                            radius: MalasRadius.xs,
+                          ),
+                          SkeletonBlock(
+                            width: double.infinity,
+                            height: MalasSpace.s16,
+                            radius: MalasRadius.xs,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: MalasSpace.s24),
+                    Row(
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          const Expanded(
+                            child: Column(
+                              children: [
+                                SkeletonBlock(
+                                  width: _shortcutCircleSize,
+                                  height: _shortcutCircleSize,
+                                  radius: _shortcutCircleSize / 2,
+                                ),
+                                SizedBox(height: MalasSpace.s8),
+                                SkeletonBlock(
+                                  width: _skeletonShortcutLabelWidth,
+                                  height: MalasSpace.s12,
+                                  radius: MalasRadius.xs,
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: MalasSpace.s24),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: SkeletonBlock(
+                        width: _skeletonSectionTitleWidth,
+                        height: MalasSpace.s20,
+                        radius: MalasRadius.xs,
+                      ),
+                    ),
+                    const SizedBox(height: MalasSpace.s12),
+                    const RowsCard(
+                      rows: [
+                        _BerandaSkeletonRow(),
+                        _BerandaSkeletonRow(),
+                        _BerandaSkeletonRow(),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BerandaSkeletonRow extends StatelessWidget {
+  const _BerandaSkeletonRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: MalasSize.row),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: MalasSpace.s16,
+          horizontal: MalasSpace.s16,
+        ),
+        child: Row(
+          children: [
+            SkeletonBlock(
+              width: MalasSize.categoryTile,
+              height: MalasSize.categoryTile,
+              radius: MalasRadius.sm,
+            ),
+            SizedBox(width: MalasSpace.s12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBlock(
+                    width: _skeletonRowTitleWidth,
+                    height: MalasSpace.s16,
+                    radius: MalasRadius.xs,
+                  ),
+                  SizedBox(height: MalasSpace.s8),
+                  SkeletonBlock(
+                    width: _skeletonRowMetaWidth,
+                    height: MalasSpace.s12,
+                    radius: MalasRadius.xs,
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: MalasSpace.s12),
+            SkeletonBlock(
+              width: _skeletonRowAmountWidth,
+              height: MalasSpace.s16,
+              radius: MalasRadius.xs,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -225,10 +381,13 @@ class _HomeList extends StatelessWidget {
   Widget build(BuildContext context) {
     final refreshError = errorMessage;
     final cards = home.cards;
+    final attentionLines = _attentionLines(cards);
     final topInset = MediaQuery.paddingOf(context).top;
     final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
     return ListView(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.only(
+        bottom: MalasSize.navBar + MalasSpace.s24,
+      ),
       children: [
         Stack(
           children: [
@@ -238,7 +397,7 @@ class _HomeList extends StatelessWidget {
                 sidePadding,
                 topInset + _berandaHeaderHeight - _headerOverlap,
                 sidePadding,
-                MalasSpace.s24,
+                0,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,12 +422,7 @@ class _HomeList extends StatelessWidget {
                     _Shortcuts(cards: cards),
                     const SizedBox(height: MalasSpace.s24),
                   ],
-                  for (final attention in _attentionLines(cards)) ...[
-                    _AttentionCard(text: attention),
-                    const SizedBox(height: MalasSpace.s12),
-                  ],
                   if (home.entries.isNotEmpty) ...[
-                    const SizedBox(height: MalasSpace.s12),
                     SectionHeader(
                       title: 'Hari ini',
                       trailing: TextButton(
@@ -293,6 +447,12 @@ class _HomeList extends StatelessWidget {
                           EntryRowFor(entry: entry),
                       ],
                     ),
+                    if (attentionLines.isNotEmpty)
+                      const SizedBox(height: MalasSpace.s24),
+                  ],
+                  for (final attention in attentionLines) ...[
+                    _AttentionCard(text: attention),
+                    const SizedBox(height: MalasSpace.s12),
                   ],
                 ],
               ),
@@ -599,3 +759,11 @@ const _berandaHeaderHeight = 160.0;
 const _headerOverlap = MalasSpace.s40;
 const _shortcutCircleSize = 56.0;
 const _shortcutIconSize = 26.0;
+const _skeletonCardHeight = 120.0;
+const _skeletonLabelWidth = 104.0;
+const _skeletonHeroWidth = 180.0;
+const _skeletonShortcutLabelWidth = 56.0;
+const _skeletonSectionTitleWidth = 100.0;
+const _skeletonRowTitleWidth = 120.0;
+const _skeletonRowMetaWidth = 80.0;
+const _skeletonRowAmountWidth = 72.0;

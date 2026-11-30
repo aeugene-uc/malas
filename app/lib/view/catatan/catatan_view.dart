@@ -578,22 +578,17 @@ class _ListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
+    return const ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
+          SkeletonBlock(
             width: _skeletonHeaderWidth,
             height: MalasSpace.s20,
-            decoration: BoxDecoration(
-              color: MalasColors.bgSkeleton,
-              borderRadius: BorderRadius.circular(MalasRadius.xs),
-            ),
+            radius: MalasRadius.xs,
           ),
-          const SizedBox(height: MalasSpace.s12),
-          const RowsCard(
-            rows: [_SkeletonRow(), _SkeletonRow(), _SkeletonRow()],
-          ),
+          SizedBox(height: MalasSpace.s12),
+          RowsCard(rows: [_SkeletonRow(), _SkeletonRow(), _SkeletonRow()]),
         ],
       ),
     );
@@ -616,53 +611,41 @@ class _SkeletonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: MalasSize.row),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
+      child: const Padding(
+        padding: EdgeInsets.symmetric(
           vertical: MalasSpace.s16,
           horizontal: MalasSpace.s16,
         ),
         child: Row(
           children: [
-            Container(
+            SkeletonBlock(
               width: MalasSize.categoryTile,
               height: MalasSize.categoryTile,
-              decoration: BoxDecoration(
-                color: MalasColors.bgSkeleton,
-                borderRadius: BorderRadius.circular(MalasRadius.sm),
-              ),
+              radius: MalasRadius.sm,
             ),
-            const SizedBox(width: MalasSpace.s12),
+            SizedBox(width: MalasSpace.s12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
+                  SkeletonBlock(
                     width: _skeletonTitleWidth,
                     height: MalasSpace.s16,
-                    decoration: BoxDecoration(
-                      color: MalasColors.bgSkeleton,
-                      borderRadius: BorderRadius.circular(MalasRadius.xs),
-                    ),
+                    radius: MalasRadius.xs,
                   ),
-                  const SizedBox(height: MalasSpace.s8),
-                  Container(
+                  SizedBox(height: MalasSpace.s8),
+                  SkeletonBlock(
                     width: _skeletonMetaWidth,
                     height: MalasSpace.s12,
-                    decoration: BoxDecoration(
-                      color: MalasColors.bgSkeleton,
-                      borderRadius: BorderRadius.circular(MalasRadius.xs),
-                    ),
+                    radius: MalasRadius.xs,
                   ),
                 ],
               ),
             ),
-            Container(
+            SkeletonBlock(
               width: _skeletonAmountWidth,
               height: MalasSpace.s16,
-              decoration: BoxDecoration(
-                color: MalasColors.bgSkeleton,
-                borderRadius: BorderRadius.circular(MalasRadius.xs),
-              ),
+              radius: MalasRadius.xs,
             ),
           ],
         ),

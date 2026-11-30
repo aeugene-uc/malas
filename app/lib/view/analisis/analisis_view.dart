@@ -798,12 +798,20 @@ class _AnalisisSkeleton extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(MalasSpace.s24),
             decoration: MalasDecor.card,
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _skeletonBox(width: _skeletonShortWidth, height: MalasSpace.s16),
-                const SizedBox(height: MalasSpace.s8),
-                _skeletonBox(width: _skeletonWideWidth, height: MalasSpace.s24),
+                SkeletonBlock(
+                  width: _skeletonShortWidth,
+                  height: MalasSpace.s16,
+                  radius: MalasRadius.xs,
+                ),
+                SizedBox(height: MalasSpace.s8),
+                SkeletonBlock(
+                  width: _skeletonWideWidth,
+                  height: MalasSpace.s24,
+                  radius: MalasRadius.xs,
+                ),
               ],
             ),
           ),
@@ -811,20 +819,21 @@ class _AnalisisSkeleton extends StatelessWidget {
           RowsCard(
             rows: [
               for (var i = 0; i < 3; i++)
-                Padding(
-                  padding: const EdgeInsets.all(MalasSpace.s16),
+                const Padding(
+                  padding: EdgeInsets.all(MalasSpace.s16),
                   child: Row(
                     children: [
-                      _skeletonBox(
+                      SkeletonBlock(
                         width: MalasSize.categoryTile,
                         height: MalasSize.categoryTile,
                         radius: MalasRadius.sm,
                       ),
-                      const SizedBox(width: MalasSpace.s12),
+                      SizedBox(width: MalasSpace.s12),
                       Expanded(
-                        child: _skeletonBox(
+                        child: SkeletonBlock(
                           width: double.infinity,
                           height: MalasSpace.s16,
+                          radius: MalasRadius.xs,
                         ),
                       ),
                     ],
@@ -833,21 +842,6 @@ class _AnalisisSkeleton extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _skeletonBox({
-    required double width,
-    required double height,
-    double radius = MalasRadius.xs,
-  }) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: MalasColors.bgSkeleton,
-        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
