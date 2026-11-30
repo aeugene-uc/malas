@@ -523,3 +523,65 @@ class _Segment extends StatelessWidget {
     );
   }
 }
+
+/// §4.3 loading: a grey block at the real size of what is coming, with a
+/// soft pulse (still when the phone asks for less motion). Build loading
+/// states from these instead of a spinner.
+class SkeletonBlock extends StatefulWidget {
+  const SkeletonBlock({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = MalasRadius.sm,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  State<SkeletonBlock> createState() => _SkeletonBlockState();
+}
+
+class _SkeletonBlockState extends State<SkeletonBlock>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    lowerBound: 0.45,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 1;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: FadeTransition(
+        opacity: _pulse,
+        child: Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: MalasColors.bgSkeleton,
+            borderRadius: BorderRadius.circular(widget.radius),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -118,11 +118,16 @@ class LipButton extends StatelessWidget {
     this.variant = LipVariant.primary,
     this.isSmall = false,
     this.icon,
+    this.isLoading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final LipVariant variant;
+
+  /// Waiting on a save or the AI: keeps its colour, shows a spinner in
+  /// place of the icon, and ignores taps so nothing is sent twice.
+  final bool isLoading;
 
   /// Kecil (44) instead of Besar (56).
   final bool isSmall;
@@ -131,8 +136,9 @@ class LipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = this.icon;
+    final isEnabled = onPressed != null || isLoading;
     return LipPressable(
-      onPressed: onPressed,
+      onPressed: isLoading ? () {} : onPressed,
       fill: variant.fill,
       lip: variant.lip,
       borderRadius: BorderRadius.circular(MalasRadius.md),
@@ -144,7 +150,16 @@ class LipButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
+              if (isLoading) ...[
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: variant.foreground,
+                  ),
+                ),
+                const SizedBox(width: MalasSpace.s8),
+              ] else if (icon != null) ...[
                 Icon(icon, size: 20, color: variant.foreground),
                 const SizedBox(width: MalasSpace.s8),
               ],
@@ -154,9 +169,9 @@ class LipButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: MalasText.labelButton.copyWith(
-                    color: onPressed == null
-                        ? MalasColors.textDisabled
-                        : variant.foreground,
+                    color: isEnabled
+                        ? variant.foreground
+                        : MalasColors.textDisabled,
                   ),
                 ),
               ),
