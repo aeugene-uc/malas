@@ -16,13 +16,18 @@ abstract final class TerongPalette {
   static const brandSelected = Color(0xFFE6DFFD);
   static const brandLight = Color(0xFFB6A5F7);
   static const scrimInk = Color(0x80120D33);
+
+  /// The soft brand-tinted shadow under cards, so white cards lift off the
+  /// tinted page.
+  static const shadowInk = Color(0x1F33207F);
 }
 
 /// DESIGN.md §1.1 roles. Brand roles come from [ActivePalette]; neutrals,
 /// money and status colours stay the same in every palette. No widget
 /// writes a colour itself (guarded by test/view/theme_colors_test.dart).
 abstract final class MalasColors {
-  static const bgGround = Color(0xFFFFFFFF);
+  /// A faint brand tint, so white cards stand off the page (Gojek, Grab).
+  static const bgGround = Color(0xFFF5F3FB);
   static const bgSurface = Color(0xFFFFFFFF);
   static const bgSecondary = Color(0xFFECEEF4);
   static const bgSecondaryPressed = Color(0xFFD9DCE6);
@@ -53,6 +58,10 @@ abstract final class MalasColors {
   static const iconOnInk = Color(0xFFFFFFFF);
 
   static const borderCard = Color(0xFFD9DCE6);
+
+  /// The hairline round a lifted card; dividers keep [borderCard].
+  static const borderCardSoft = Color(0xFFE9E6F5);
+  static const shadowCard = ActivePalette.shadowInk;
   static const borderLip = ActivePalette.brandLip;
   static const borderLipSekunder = Color(0xFFC3C7D6);
   static const borderAttention = Color(0xFFFFDC6B);
@@ -68,6 +77,25 @@ abstract final class MalasColors {
 
   /// §4.2: the one colour with alpha.
   static const scrim = ActivePalette.scrimInk;
+}
+
+/// A lifted card for widgets that draw their own box instead of a [Card]:
+/// white, a hairline and the soft brand shadow.
+abstract final class MalasDecor {
+  static const card = BoxDecoration(
+    color: MalasColors.bgSurface,
+    borderRadius: BorderRadius.all(Radius.circular(MalasRadius.lg)),
+    border: Border.fromBorderSide(
+      BorderSide(color: MalasColors.borderCardSoft),
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: MalasColors.shadowCard,
+        blurRadius: 12,
+        offset: Offset(0, 4),
+      ),
+    ],
+  );
 }
 
 /// §1.1 category tones: base fills the tile, lip sits under it, soft fills
