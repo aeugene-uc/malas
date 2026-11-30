@@ -59,8 +59,20 @@ void main() {
     expect(find.text('3 menunggu dibaca'), findsOneWidget);
     // Item names as the title; the quantity goes in the meta (DESIGN.md §3).
     expect(find.text('Nasi goreng, Es teh'), findsOneWidget);
-    // The row and the Hari ini total, since it is today's only Masuk.
-    expect(find.bySemanticsLabel('+Rp 42.000'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('+Rp 42.000'), findsOneWidget);
+    expect(find.text('Lihat semua'), findsOneWidget);
+  });
+
+  testWidgets('lihatSemuaOpensTheCatatanTab', (tester) async {
+    final appShell = AppShellViewModel();
+    await _pumpBeranda(tester, mockBodiesByRoute, appShell: appShell);
+
+    await tester.scrollUntilVisible(find.text('Lihat semua'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat semua'));
+    await tester.pumpAndSettle();
+
+    expect(appShell.selectedTab, AppTab.catatan);
   });
 
   testWidgets('leavesOutCardsTheServerLeftOut', (tester) async {
@@ -121,6 +133,7 @@ Future<void> _pumpBeranda(
   WidgetTester tester,
   Map<String, Object> bodiesByRoute, {
   Map<String, String> phoneStorage = const {},
+  AppShellViewModel? appShell,
 }) async {
   FlutterSecureStorage.setMockInitialValues(Map.of(phoneStorage));
   final dio = Dio(BaseOptions(baseUrl: 'http://mock'))
@@ -130,7 +143,7 @@ Future<void> _pumpBeranda(
     MultiProvider(
       providers: [
         Provider<ApiClient>.value(value: apiClient),
-        ChangeNotifierProvider(create: (_) => AppShellViewModel()),
+        ChangeNotifierProvider.value(value: appShell ?? AppShellViewModel()),
         Provider(create: (_) => DraftRepository(apiClient)),
         Provider(
           create: (_) =>

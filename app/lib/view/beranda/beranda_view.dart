@@ -6,7 +6,6 @@ import '../../data/home_repository.dart';
 import '../../data/unsent_drafts_store.dart';
 import '../../model/draft.dart';
 import '../../model/home.dart';
-import '../../model/transaction.dart';
 import '../../viewmodel/app_shell_view_model.dart';
 import '../../viewmodel/beranda_view_model.dart';
 import '../../viewmodel/session_view_model.dart';
@@ -226,58 +225,79 @@ class _HomeList extends StatelessWidget {
   Widget build(BuildContext context) {
     final refreshError = errorMessage;
     final cards = home.cards;
-    final masukToday = home.entries
-        .where((entry) => entry.direction == Direction.masuk)
-        .fold(0, (sum, entry) => sum + entry.total);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        _TodayHeader(today: home.today, comparisons: home.comparisons),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            sidePaddingFor(MediaQuery.sizeOf(context).width),
-            MalasSpace.s8,
-            sidePaddingFor(MediaQuery.sizeOf(context).width),
-            MalasSpace.s24,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (refreshError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: MalasSpace.s12),
-                  child: Text(
-                    refreshError,
-                    style: MalasText.bodySecondary.copyWith(
-                      color: MalasColors.textError,
-                    ),
+        Stack(
+          children: [
+            _TodayHeader(today: home.today),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                sidePadding,
+                topInset + _berandaHeaderHeight - _headerOverlap,
+                sidePadding,
+                MalasSpace.s24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _TodaySummaryCard(
+                    today: home.today,
+                    comparisons: home.comparisons,
                   ),
-                ),
-              ?guidedEntry,
-              if (cards.hasOpenBalances || cards.dueToday != null) ...[
-                _Shortcuts(cards: cards),
-                const SizedBox(height: MalasSpace.s24),
-              ],
-              for (final attention in _attentionLines(cards)) ...[
-                _AttentionCard(text: attention),
-                const SizedBox(height: MalasSpace.s12),
-              ],
-              if (home.entries.isNotEmpty) ...[
-                const SizedBox(height: MalasSpace.s12),
-                SectionHeader(
-                  title: 'Hari ini',
-                  trailing: masukToday == 0
-                      ? null
-                      : MoneyText(masukToday, sign: MoneySign.masuk),
-                ),
-                RowsCard(
-                  rows: [
-                    for (final entry in home.entries) EntryRowFor(entry: entry),
+                  const SizedBox(height: MalasSpace.s24),
+                  if (refreshError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: MalasSpace.s12),
+                      child: Text(
+                        refreshError,
+                        style: MalasText.bodySecondary.copyWith(
+                          color: MalasColors.textError,
+                        ),
+                      ),
+                    ),
+                  ?guidedEntry,
+                  if (cards.hasOpenBalances || cards.dueToday != null) ...[
+                    _Shortcuts(cards: cards),
+                    const SizedBox(height: MalasSpace.s24),
                   ],
-                ),
-              ],
-            ],
-          ),
+                  for (final attention in _attentionLines(cards)) ...[
+                    _AttentionCard(text: attention),
+                    const SizedBox(height: MalasSpace.s12),
+                  ],
+                  if (home.entries.isNotEmpty) ...[
+                    const SizedBox(height: MalasSpace.s12),
+                    SectionHeader(
+                      title: 'Hari ini',
+                      trailing: TextButton(
+                        onPressed: () => context
+                            .read<AppShellViewModel>()
+                            .selectTab(AppTab.catatan),
+                        style: TextButton.styleFrom(
+                          foregroundColor: MalasColors.textBrandDark,
+                          textStyle: MalasText.labelChip,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: MalasSpace.s8,
+                            vertical: MalasSpace.s4,
+                          ),
+                          minimumSize: Size.zero,
+                        ),
+                        child: const Text('Lihat semua'),
+                      ),
+                    ),
+                    RowsCard(
+                      rows: [
+                        for (final entry in home.entries)
+                          EntryRowFor(entry: entry),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -295,26 +315,21 @@ List<String> _attentionLines(HomeCards cards) {
   ];
 }
 
-/// A1 Kepala: the store, today's Masuk large, comparisons as chips and
-/// Keluar on a darker bar.
+/// Brand header with the store name, today's date, and Pengaturan action.
 class _TodayHeader extends StatelessWidget {
-  const _TodayHeader({required this.today, required this.comparisons});
+  const _TodayHeader({required this.today});
 
   final DayTotals today;
-  final List<Comparison> comparisons;
 
   @override
   Widget build(BuildContext context) {
     final account = context.watch<SessionViewModel?>()?.account;
-    final onBrandSecondary = MalasText.bodySecondary.copyWith(
-      color: MalasColors.textOnBrandSecondary,
-    );
     return BrandHeader(
       // Without a session, as in a test that shows Beranda alone, it reads
       // "Beranda".
       title: account?.store.name ?? 'Beranda',
       subtitle: formatEntryDate(today.businessDate),
-      height: 330,
+      height: _berandaHeaderHeight,
       actions: [
         if (account != null)
           IconButton(
@@ -325,72 +340,66 @@ class _TodayHeader extends StatelessWidget {
             icon: const Icon(MalasIcons.gear),
           ),
       ],
-      controls: Column(
+    );
+  }
+}
+
+/// GoPay-style white lifted summary card overlapping the brand header bottom:
+/// today's Masuk hero, comparison chips, and Keluar row.
+class _TodaySummaryCard extends StatelessWidget {
+  const _TodaySummaryCard({required this.today, required this.comparisons});
+
+  final DayTotals today;
+  final List<Comparison> comparisons;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(MalasSpace.s20),
+      decoration: MalasDecor.card,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Masuk hari ini', style: onBrandSecondary),
-          MoneyText(
-            today.masuk,
-            size: MoneySize.hero,
-            color: MalasColors.textOnBrand,
+          Text('Masuk hari ini', style: MalasText.bodySecondary),
+          const SizedBox(height: MalasSpace.s4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
+              today.masuk,
+              size: MoneySize.hero,
+              color: MalasColors.textMasuk,
+            ),
           ),
-          if (comparisons.isNotEmpty)
+          if (comparisons.isNotEmpty) ...[
+            const SizedBox(height: MalasSpace.s8),
             Wrap(
               spacing: MalasSpace.s8,
               runSpacing: MalasSpace.s4,
               children: [
                 for (final comparison in comparisons)
-                  _OnBrandChip(
+                  TagChip(
                     '${comparison.label} ${formatRupiah(comparison.masuk)}',
                   ),
               ],
             ),
-          const SizedBox(height: MalasSpace.s8),
-          Container(
-            height: MalasSize.touch,
-            padding: const EdgeInsets.symmetric(horizontal: MalasSpace.s16),
-            decoration: BoxDecoration(
-              color: MalasColors.bgBrandPressed,
-              borderRadius: BorderRadius.circular(MalasRadius.md),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('Keluar hari ini', style: onBrandSecondary),
-                ),
-                MoneyText(
-                  today.keluar,
-                  sign: MoneySign.keluar,
-                  color: MalasColors.textOnBrand,
-                ),
-              ],
-            ),
+          ],
+          const SizedBox(height: MalasSpace.s16),
+          const Divider(),
+          const SizedBox(height: MalasSpace.s12),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Keluar hari ini', style: MalasText.bodySecondary),
+              ),
+              MoneyText(
+                today.keluar,
+                sign: MoneySign.keluar,
+                color: MalasColors.textError,
+              ),
+            ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _OnBrandChip extends StatelessWidget {
-  const _OnBrandChip(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: MalasSpace.s8,
-        vertical: MalasSpace.s4,
-      ),
-      decoration: BoxDecoration(
-        color: MalasColors.bgBrandPressed,
-        borderRadius: BorderRadius.circular(MalasRadius.xs),
-      ),
-      child: Text(
-        label,
-        style: MalasText.labelTag.copyWith(color: MalasColors.textOnBrand),
       ),
     );
   }
@@ -459,6 +468,7 @@ class _ShortcutTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Semantics(
+        container: true,
         button: true,
         label: '$label $value',
         excludeSemantics: true,
@@ -468,19 +478,23 @@ class _ShortcutTile extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(
-                width: 60,
+                width: _shortcutCircleSize,
                 child: LipPressable(
                   onPressed: onTap,
                   fill: tone.base,
                   lip: tone.lip,
-                  borderRadius: BorderRadius.circular(MalasRadius.shortcut),
+                  borderRadius: BorderRadius.circular(_shortcutCircleSize / 2),
                   child: SizedBox(
-                    height: 56,
-                    child: Icon(icon, size: 28, color: MalasColors.iconOnInk),
+                    height: _shortcutCircleSize,
+                    child: Icon(
+                      icon,
+                      size: _shortcutIconSize,
+                      color: MalasColors.iconOnInk,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: MalasSpace.s4),
+              const SizedBox(height: MalasSpace.s8),
               Text(
                 label,
                 textAlign: TextAlign.center,
@@ -580,3 +594,8 @@ class _GuidedEntryCard extends StatelessWidget {
     );
   }
 }
+
+const _berandaHeaderHeight = 160.0;
+const _headerOverlap = MalasSpace.s40;
+const _shortcutCircleSize = 56.0;
+const _shortcutIconSize = 26.0;
