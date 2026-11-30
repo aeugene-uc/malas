@@ -475,6 +475,7 @@ class _SimpanBar extends StatelessWidget {
                 label: viewModel.isSaving
                     ? 'Menyimpan…'
                     : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
+                isLoading: viewModel.isSaving,
                 onPressed: viewModel.isSaving
                     ? null
                     : () => _simpan(context, viewModel),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -11,6 +12,7 @@ import 'package:malas/data/mock_api_adapter.dart';
 import 'package:malas/data/mock_bodies.dart';
 import 'package:malas/model/draft.dart';
 import 'package:malas/view/draft/draft_view.dart';
+import 'package:malas/view/theme/lip.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
 import 'package:provider/provider.dart';
 
@@ -74,6 +76,27 @@ void main() {
 
     expect(find.text('Tersimpan'), findsNothing);
     expect(adapter.deletedCount, 0);
+  });
+
+  testWidgets('simpanShowsLoadingButtonWhileSaving', (tester) async {
+    final saveGate = Completer<void>();
+    final adapter = _RecordingAdapter()..saveGate = saveGate;
+    await _openDraftFromHost(tester, adapter, drafts: [_retur()]);
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pump();
+
+    final button = tester.widget<LipButton>(
+      find.widgetWithText(LipButton, 'Menyimpan…'),
+    );
+    expect(button.isLoading, isTrue);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    saveGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DraftView), findsNothing);
+    expect(adapter.savedCount, 1);
   });
 
   testWidgets('aFailedSimpanKeepsTheDraftAndOffersCobaLagi', (tester) async {
@@ -188,15 +211,17 @@ class _RecordingAdapter implements HttpClientAdapter {
   int savedCount = 0;
   int deletedCount = 0;
   bool isSaveFailing = false;
+  Completer<void>? saveGate;
 
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) {
+  ) async {
     final isSave =
         options.method == 'POST' && options.path.endsWith('/transactions');
+    if (isSave && saveGate != null) await saveGate!.future;
     if (isSave && isSaveFailing) {
       throw DioException.connectionError(
         requestOptions: options,

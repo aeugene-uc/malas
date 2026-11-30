@@ -72,10 +72,15 @@ class BicaraView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _RecordPanel(viewModel: viewModel),
-                  if (!viewModel.isReading) ...[
-                    const SizedBox(height: MalasSpace.s16),
+                  const SizedBox(height: MalasSpace.s16),
+                  if (viewModel.isReading)
+                    const LipButton(
+                      label: 'Membaca…',
+                      isLoading: true,
+                      onPressed: null,
+                    )
+                  else
                     _Controls(viewModel: viewModel),
-                  ],
                 ],
               ),
             ),
@@ -133,14 +138,45 @@ class _RecordPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _StatusRow(viewModel: viewModel),
-                    for (final part in viewModel.transcriptParts)
-                      Padding(
-                        padding: const EdgeInsets.only(top: MalasSpace.s12),
-                        child: Text(
-                          part,
-                          style: MalasText.transcript.copyWith(
-                            color: MalasColors.textOnBrand,
+                    if (viewModel.isReading) ...[
+                      const SizedBox(height: MalasSpace.s16),
+                      Column(
+                        children: [
+                          const SizedBox.square(
+                            dimension: _readingSpinnerSize,
+                            child: CircularProgressIndicator(
+                              color: MalasColors.textOnBrand,
+                            ),
                           ),
+                          const SizedBox(height: MalasSpace.s12),
+                          Text(
+                            'Membaca…',
+                            style: MalasText.titleSection.copyWith(
+                              color: MalasColors.textOnBrand,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (viewModel.transcriptParts.isNotEmpty)
+                      Opacity(
+                        opacity: viewModel.isReading ? _dimmedOpacity : 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final part in viewModel.transcriptParts)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: MalasSpace.s12,
+                                ),
+                                child: Text(
+                                  part,
+                                  style: MalasText.transcript.copyWith(
+                                    color: MalasColors.textOnBrand,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     if (errorMessage != null) ...[
@@ -187,11 +223,7 @@ class _StatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = switch (viewModel) {
-      BicaraViewModel(isReading: true) => 'Membaca…',
-      BicaraViewModel(isListening: true) => 'Mendengarkan',
-      _ => null,
-    };
+    final status = viewModel.isListening ? 'Mendengarkan' : null;
     return Row(
       children: [
         if (viewModel.isListening) ...[
@@ -419,6 +451,8 @@ const _panelWidth = 336.0;
 const _hillsHeight = 76.0;
 const _waveHeight = 32.0;
 const _waveBarWidth = 3.0;
+const _readingSpinnerSize = 40.0;
+const _dimmedOpacity = 0.5;
 const _waveLevels = [
   0.2, 0.4, 0.3, 0.6, 0.8, 0.5, 0.9, 1.0, 0.7, 0.9, //
   0.6, 1.0, 0.8, 0.5, 0.7, 0.4, 0.6, 0.3, 0.4, 0.2,

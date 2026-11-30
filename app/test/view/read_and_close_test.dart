@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'package:malas/data/mock_bodies.dart';
 import 'package:malas/model/draft.dart';
 import 'package:malas/view/bicara/bicara_view.dart';
 import 'package:malas/view/foto/foto_view.dart';
+import 'package:malas/view/theme/lip.dart';
 import 'package:malas/viewmodel/bicara_view_model.dart';
 import 'package:malas/viewmodel/foto_view_model.dart';
 import 'package:provider/provider.dart';
@@ -46,6 +49,70 @@ void main() {
       tester,
       ChangeNotifierProvider.value(value: viewModel, child: const BicaraView()),
     );
+
+    expect(popped, isNotNull);
+    expect(find.byType(BicaraView), findsNothing);
+  });
+
+  testWidgets('bicaraShowsReadingSpinnerDimmedTranscriptAndLoadingButton', (
+    tester,
+  ) async {
+    final readGate = Completer<void>();
+    final dio = Dio(BaseOptions(baseUrl: 'http://mock'))
+      ..httpClientAdapter = _GatedReadAdapter(readGate);
+    final speech = FakeSpeech();
+    final viewModel = BicaraViewModel(
+      speech: speech,
+      draftRepository: DraftRepository(ApiClient(dio)),
+    );
+    await viewModel.startListening();
+    speech.hear('jual nasi goreng 12', isFinal: true);
+    await viewModel.stopListening();
+
+    AiReadResult? popped;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              popped = await Navigator.of(context).push<AiReadResult>(
+                MaterialPageRoute(
+                  builder: (_) => ChangeNotifierProvider.value(
+                    value: viewModel,
+                    child: const BicaraView(),
+                  ),
+                ),
+              );
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Baca'));
+    await tester.pump();
+
+    expect(find.text('Membaca…'), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+    final dimmed = tester.widget<Opacity>(
+      find.ancestor(
+        of: find.text('jual nasi goreng 12'),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(dimmed.opacity, lessThan(1));
+    final readingButton = tester.widget<LipButton>(
+      find.widgetWithText(LipButton, 'Membaca…'),
+    );
+    expect(readingButton.isLoading, isTrue);
+    expect(readingButton.onPressed, isNull);
+    expect(find.text('Tambah'), findsNothing);
+
+    readGate.complete();
+    await tester.pumpAndSettle();
 
     expect(popped, isNotNull);
     expect(find.byType(BicaraView), findsNothing);
@@ -101,4 +168,26 @@ Future<AiReadResult?> _openReadAndWait(
   );
   await tester.pumpAndSettle();
   return popped;
+}
+
+class _GatedReadAdapter implements HttpClientAdapter {
+  _GatedReadAdapter(this.readGate);
+
+  final MockApiAdapter _mock = MockApiAdapter(bodiesByRoute: mockBodiesByRoute);
+  final Completer<void> readGate;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.method == 'POST' && options.path.endsWith('/ai/read')) {
+      await readGate.future;
+    }
+    return _mock.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
