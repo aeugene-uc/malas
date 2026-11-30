@@ -12,6 +12,7 @@ import 'package:malas/main.dart';
 import 'package:malas/model/draft.dart';
 import 'package:malas/view/catatan/piutang_utang_view.dart';
 import 'package:malas/view/draft/draft_view.dart';
+import 'package:malas/view/theme/brand_header.dart';
 import 'package:malas/view/theme/lip.dart';
 import 'package:malas/view/theme/parts.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
@@ -303,6 +304,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PiutangUtangView), findsOneWidget);
+  });
+
+  testWidgets('piutangUtangSelectorClearsFarHillAt360And344', (tester) async {
+    final apiClient = ApiClient(
+      Dio(BaseOptions(baseUrl: 'http://mock'))
+        ..httpClientAdapter = MockApiAdapter(bodiesByRoute: mockBodiesByRoute),
+    );
+    for (final width in const [360.0, 344.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        Provider<ApiClient>.value(
+          value: apiClient,
+          child: const MaterialApp(home: PiutangUtangView()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final headerRect = tester.getRect(find.byType(BrandHeader));
+      final selectorRect = tester.getRect(find.byType(SegmentedSelector));
+      // Far hill peak in BrandHeader is at y = 216 + (headerHeight - 262).
+      final farHillPeakY = headerRect.bottom - 46;
+      expect(selectorRect.bottom, lessThanOrEqualTo(farHillPeakY - 6));
+      expect(farHillPeakY - selectorRect.bottom, lessThanOrEqualTo(12));
+    }
   });
 
   test('theReminderTextNamesThePersonAmountAndDueDate', () async {
