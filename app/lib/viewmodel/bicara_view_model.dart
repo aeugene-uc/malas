@@ -110,7 +110,7 @@ class BicaraViewModel extends ChangeNotifier {
       _partKeptWithoutDone = null;
       // The final words of the part the fallback ended came in late, after
       // listening restarted. They complete that part, not start a new one.
-      if (words.trim().startsWith(keptPart)) {
+      if (_comparable(words).startsWith(_comparable(keptPart))) {
         _finishedParts[_finishedParts.length - 1] = words.trim();
         _currentPart = '';
         notifyListeners();
@@ -163,6 +163,13 @@ class BicaraViewModel extends ChangeNotifier {
     _currentPart = '';
   }
 }
+
+/// Lowercase words without punctuation, since a recogniser may capitalise
+/// and punctuate its final result but not its partial ones.
+String _comparable(String words) => words
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '')
+    .trim();
 
 /// How long after "notListening" a missing "done" counts as the end.
 const Duration missingDoneWait = Duration(seconds: 1);
