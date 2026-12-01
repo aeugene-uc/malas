@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -23,6 +25,7 @@ class BicaraViewModel extends ChangeNotifier {
   bool _isStopRequested = false;
   bool _isReading = false;
   String? _errorMessage;
+  Timer? _endFallback;
 
   /// Every part said so far, including the one still being recognised.
   List<String> get transcriptParts => [
@@ -54,6 +57,12 @@ class BicaraViewModel extends ChangeNotifier {
 
   /// The recogniser still delivers the final words of this part after it
   /// stops, so the part is finished by [_onResult] or [_onStatus], not here.
+  @override
+  void dispose() {
+    _endFallback?.cancel();
+    super.dispose();
+  }
+
   Future<void> stopListening() async {
     _isStopRequested = true;
     await _speech.stop();
@@ -96,6 +105,14 @@ class BicaraViewModel extends ChangeNotifier {
   }
 
   void _onStatus(String status) {
+    if (status == SpeechToText.notListeningStatus) {
+      // speech_to_text holds back "done" while the latest result is partial
+      // and never sends it if Android drops the final one, which left
+      // Bicara silent after a sentence. Waiting a moment lets a late final
+      // result arrive first.
+      _endFallback?.cancel();
+      _endFallback = Timer(missingDoneWait, _onRecognitionEnded);
+    }
     if (status == SpeechToText.doneStatus) _onRecognitionEnded();
   }
 
@@ -108,6 +125,8 @@ class BicaraViewModel extends ChangeNotifier {
 
   /// The recogniser reports "done" after every recognition, an error too.
   void _onRecognitionEnded() {
+    _endFallback?.cancel();
+    _endFallback = null;
     _finishCurrentPart();
     if (_isStopRequested) _isListening = false;
     notifyListeners();
@@ -120,6 +139,9 @@ class BicaraViewModel extends ChangeNotifier {
     _currentPart = '';
   }
 }
+
+/// How long after "notListening" a missing "done" counts as the end.
+const Duration missingDoneWait = Duration(seconds: 1);
 
 /// What Android reports when the owner simply paused, not a failure.
 const _silenceErrors = {'error_speech_timeout', 'error_no_match'};
