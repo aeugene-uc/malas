@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:malas/data/draft_repository.dart';
 import 'package:malas/data/api_client.dart';
@@ -72,6 +73,58 @@ void main() {
     expect(speech.listenCount, 2);
     expect(viewModel.errorMessage, isNull);
     expect(viewModel.isListening, isFalse);
+  });
+
+  test('listensAgainWhenAndroidEndsWithoutSendingDone', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel();
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual es teh 10', isFinal: false);
+      speech.reportStatus(SpeechToText.notListeningStatus);
+      async.elapse(missingDoneWait);
+      speech.hear('beli gas', isFinal: true);
+
+      expect(viewModel.transcriptParts, ['jual es teh 10', 'beli gas']);
+      expect(speech.listenCount, 2);
+      expect(viewModel.isListening, isTrue);
+    });
+  });
+
+  test('lateFinalWordsCompleteThePartTheFallbackKept', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel();
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual es teh 10', isFinal: false);
+      speech.reportStatus(SpeechToText.notListeningStatus);
+      async.elapse(missingDoneWait);
+      speech.hear('Jual es teh 10 gelas 30 ribu.', isFinal: true);
+      speech.hear('beli gas', isFinal: true);
+
+      expect(viewModel.transcriptParts, [
+        'Jual es teh 10 gelas 30 ribu.',
+        'beli gas',
+      ]);
+    });
+  });
+
+  test('listensAgainOnceWhenDoneFollowsNotListening', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel();
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual es teh 10', isFinal: true);
+      speech.reportStatus(SpeechToText.notListeningStatus);
+      speech.reportStatus(SpeechToText.doneStatus);
+      async.elapse(missingDoneWait * 2);
+
+      expect(viewModel.transcriptParts, ['jual es teh 10']);
+      expect(speech.listenCount, 2);
+    });
   });
 
   test('stopsWithAMessageWhenTheRecogniserFails', () async {

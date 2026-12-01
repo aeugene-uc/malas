@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -23,6 +25,11 @@ class BicaraViewModel extends ChangeNotifier {
   bool _isStopRequested = false;
   bool _isReading = false;
   String? _errorMessage;
+  Timer? _endFallback;
+
+  /// The partial words the fallback kept as a part, until a late final
+  /// result for them arrives or a new part is heard.
+  String? _partKeptWithoutDone;
 
   /// Every part said so far, including the one still being recognised.
   List<String> get transcriptParts => [
@@ -47,9 +54,16 @@ class BicaraViewModel extends ChangeNotifier {
       return;
     }
     _isStopRequested = false;
+    _partKeptWithoutDone = null;
     _isListening = true;
     notifyListeners();
     await _listen();
+  }
+
+  @override
+  void dispose() {
+    _endFallback?.cancel();
+    super.dispose();
   }
 
   /// The recogniser still delivers the final words of this part after it
@@ -90,12 +104,33 @@ class BicaraViewModel extends ChangeNotifier {
   }
 
   void _onResult(SpeechRecognitionResult result) {
-    _currentPart = result.recognizedWords;
+    final words = result.recognizedWords;
+    final keptPart = _partKeptWithoutDone;
+    if (result.finalResult && keptPart != null) {
+      _partKeptWithoutDone = null;
+      // The final words of the part the fallback ended came in late, after
+      // listening restarted. They complete that part, not start a new one.
+      if (_comparable(words).startsWith(_comparable(keptPart))) {
+        _finishedParts[_finishedParts.length - 1] = words.trim();
+        _currentPart = '';
+        notifyListeners();
+        return;
+      }
+    }
+    _currentPart = words;
     if (result.finalResult) _finishCurrentPart();
     notifyListeners();
   }
 
   void _onStatus(String status) {
+    if (status == SpeechToText.notListeningStatus) {
+      // speech_to_text holds back "done" while the latest result is partial
+      // and never sends it if Android drops the final one, which left
+      // Bicara silent after a sentence. Waiting a moment lets a late final
+      // result arrive first.
+      _endFallback?.cancel();
+      _endFallback = Timer(missingDoneWait, _endWithoutDone);
+    }
     if (status == SpeechToText.doneStatus) _onRecognitionEnded();
   }
 
@@ -108,10 +143,18 @@ class BicaraViewModel extends ChangeNotifier {
 
   /// The recogniser reports "done" after every recognition, an error too.
   void _onRecognitionEnded() {
+    _endFallback?.cancel();
+    _endFallback = null;
     _finishCurrentPart();
     if (_isStopRequested) _isListening = false;
     notifyListeners();
     if (!_isStopRequested) _listen();
+  }
+
+  void _endWithoutDone() {
+    final keptPart = _currentPart.trim();
+    _onRecognitionEnded();
+    _partKeptWithoutDone = keptPart.isEmpty ? null : keptPart;
   }
 
   void _finishCurrentPart() {
@@ -120,6 +163,16 @@ class BicaraViewModel extends ChangeNotifier {
     _currentPart = '';
   }
 }
+
+/// Lowercase words without punctuation, since a recogniser may capitalise
+/// and punctuate its final result but not its partial ones.
+String _comparable(String words) => words
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '')
+    .trim();
+
+/// How long after "notListening" a missing "done" counts as the end.
+const Duration missingDoneWait = Duration(seconds: 1);
 
 /// What Android reports when the owner simply paused, not a failure.
 const _silenceErrors = {'error_speech_timeout', 'error_no_match'};
