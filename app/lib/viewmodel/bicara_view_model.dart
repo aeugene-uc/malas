@@ -27,6 +27,10 @@ class BicaraViewModel extends ChangeNotifier {
   String? _errorMessage;
   Timer? _endFallback;
 
+  /// The partial words the fallback kept as a part, until a late final
+  /// result for them arrives or a new part is heard.
+  String? _partKeptWithoutDone;
+
   /// Every part said so far, including the one still being recognised.
   List<String> get transcriptParts => [
     ..._finishedParts,
@@ -50,19 +54,20 @@ class BicaraViewModel extends ChangeNotifier {
       return;
     }
     _isStopRequested = false;
+    _partKeptWithoutDone = null;
     _isListening = true;
     notifyListeners();
     await _listen();
   }
 
-  /// The recogniser still delivers the final words of this part after it
-  /// stops, so the part is finished by [_onResult] or [_onStatus], not here.
   @override
   void dispose() {
     _endFallback?.cancel();
     super.dispose();
   }
 
+  /// The recogniser still delivers the final words of this part after it
+  /// stops, so the part is finished by [_onResult] or [_onStatus], not here.
   Future<void> stopListening() async {
     _isStopRequested = true;
     await _speech.stop();
@@ -99,7 +104,20 @@ class BicaraViewModel extends ChangeNotifier {
   }
 
   void _onResult(SpeechRecognitionResult result) {
-    _currentPart = result.recognizedWords;
+    final words = result.recognizedWords;
+    final keptPart = _partKeptWithoutDone;
+    if (result.finalResult && keptPart != null) {
+      _partKeptWithoutDone = null;
+      // The final words of the part the fallback ended came in late, after
+      // listening restarted. They complete that part, not start a new one.
+      if (words.trim().startsWith(keptPart)) {
+        _finishedParts[_finishedParts.length - 1] = words.trim();
+        _currentPart = '';
+        notifyListeners();
+        return;
+      }
+    }
+    _currentPart = words;
     if (result.finalResult) _finishCurrentPart();
     notifyListeners();
   }
@@ -111,7 +129,7 @@ class BicaraViewModel extends ChangeNotifier {
       // Bicara silent after a sentence. Waiting a moment lets a late final
       // result arrive first.
       _endFallback?.cancel();
-      _endFallback = Timer(missingDoneWait, _onRecognitionEnded);
+      _endFallback = Timer(missingDoneWait, _endWithoutDone);
     }
     if (status == SpeechToText.doneStatus) _onRecognitionEnded();
   }
@@ -131,6 +149,12 @@ class BicaraViewModel extends ChangeNotifier {
     if (_isStopRequested) _isListening = false;
     notifyListeners();
     if (!_isStopRequested) _listen();
+  }
+
+  void _endWithoutDone() {
+    final keptPart = _currentPart.trim();
+    _onRecognitionEnded();
+    _partKeptWithoutDone = keptPart.isEmpty ? null : keptPart;
   }
 
   void _finishCurrentPart() {

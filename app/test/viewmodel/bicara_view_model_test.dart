@@ -92,6 +92,25 @@ void main() {
     });
   });
 
+  test('lateFinalWordsCompleteThePartTheFallbackKept', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel();
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual es teh 10', isFinal: false);
+      speech.reportStatus(SpeechToText.notListeningStatus);
+      async.elapse(missingDoneWait);
+      speech.hear('jual es teh 10 gelas 30 ribu', isFinal: true);
+      speech.hear('beli gas', isFinal: true);
+
+      expect(viewModel.transcriptParts, [
+        'jual es teh 10 gelas 30 ribu',
+        'beli gas',
+      ]);
+    });
+  });
+
   test('listensAgainOnceWhenDoneFollowsNotListening', () {
     fakeAsync((async) {
       final viewModel = buildViewModel();
