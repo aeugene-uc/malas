@@ -14,7 +14,7 @@ void main() {
       for (final file in Directory('lib').listSync(recursive: true))
         if (file is File &&
             file.path.endsWith('.dart') &&
-            !file.path.endsWith('view/theme/tokens.dart'))
+            !file.path.replaceAll(r'\', '/').endsWith('view/theme/tokens.dart'))
           for (final (index, line) in file.readAsLinesSync().indexed)
             if (writtenColour.hasMatch(line) &&
                 !line.trimLeft().startsWith('//'))

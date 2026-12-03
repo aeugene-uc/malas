@@ -13,6 +13,7 @@ abstract final class TerongPalette {
   static const brandDark = Color(0xFF4A2EB8);
   static const brandLip = Color(0xFF33207F);
   static const brandSoft = Color(0xFFF3F0FE);
+  static const brandGround = Color(0xFFF5F3FB);
   static const brandSelected = Color(0xFFE6DFFD);
   static const brandLight = Color(0xFFB6A5F7);
   static const scrimInk = Color(0x80120D33);
@@ -27,7 +28,7 @@ abstract final class TerongPalette {
 /// writes a colour itself (guarded by test/view/theme_colors_test.dart).
 abstract final class MalasColors {
   /// A faint brand tint, so white cards stand off the page (Gojek, Grab).
-  static const bgGround = Color(0xFFF5F3FB);
+  static const bgGround = ActivePalette.brandGround;
   static const bgSurface = Color(0xFFFFFFFF);
   static const bgSecondary = Color(0xFFECEEF4);
   static const bgSecondaryPressed = Color(0xFFD9DCE6);
