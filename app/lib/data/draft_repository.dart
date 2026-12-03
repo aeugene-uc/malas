@@ -54,12 +54,6 @@ class DraftRepository {
     );
     return SaveResult.fromJson(body as Map<String, Object?>);
   }
-
-  /// Batal on the toast after Simpan. The server soft-deletes, so nothing is
-  /// lost if the owner meant to keep it after all.
-  Future<void> delete(String transactionId) async {
-    await _apiClient.delete('/transactions/$transactionId');
-  }
 }
 
 /// What `POST /transactions` returns: the saved row plus the non-blocking

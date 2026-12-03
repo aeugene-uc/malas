@@ -46,8 +46,6 @@ class DraftViewModel extends ChangeNotifier {
   /// Set by Ubah: Simpan replaces this entry instead of adding one.
   final String? editingTransactionId;
 
-  bool get isEditing => editingTransactionId != null;
-
   /// One key per draft, made when the draft opens, so every retry of its
   /// Simpan reuses it and the server can't record it twice.
   final List<String> _idempotencyKeys;
@@ -64,13 +62,11 @@ class DraftViewModel extends ChangeNotifier {
   DateChoice get dateChoice => _dateChoice;
   bool get isSaving => _isSaving;
 
-  /// The server's message from a failed Simpan or Batal. The drafts stay
-  /// open, and Simpan again is Coba lagi.
+  /// The server's message from a failed Simpan. The drafts stay open, and
+  /// Simpan again is Coba lagi.
   String? get errorMessage => _errorMessage;
 
   bool get isAllSaved => _saveResults.every((result) => result != null);
-
-  List<SaveResult> get saveResults => _saveResults.nonNulls.toList();
 
   /// The date the drafts will save under; null means Hari ini.
   String? get businessDate => drafts.isEmpty ? null : drafts.first.businessDate;
@@ -170,24 +166,6 @@ class DraftViewModel extends ChangeNotifier {
     }
     await store.forget(savedKeys);
     if (unsaved.isNotEmpty) await store.keep(unsaved);
-  }
-
-  /// The Batal toast in the 10 seconds after Simpan (§5.2): removes what
-  /// this screen saved.
-  Future<void> batal() async {
-    _errorMessage = null;
-    try {
-      for (var index = 0; index < _saveResults.length; index++) {
-        final saved = _saveResults[index];
-        if (saved == null) continue;
-        await _draftRepository.delete(saved.transaction.id);
-        _saveResults[index] = null;
-      }
-    } on ApiException catch (error) {
-      _errorMessage = error.message;
-    } finally {
-      notifyListeners();
-    }
   }
 }
 

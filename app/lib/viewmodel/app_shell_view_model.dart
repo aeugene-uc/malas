@@ -42,7 +42,7 @@ class AppShellViewModel extends ChangeNotifier {
     return mode;
   }
 
-  /// A save or its Batal changed the entries, maybe while the owner was on
-  /// another tab. Each tab listens and loads again when it is the one shown.
+  /// A save changed the entries. Each tab listens and loads again when it is
+  /// the one shown.
   void reportEntriesChanged() => notifyListeners();
 }

@@ -16,7 +16,7 @@ import 'package:provider/provider.dart';
 import '../support/signal_adapter.dart';
 
 void main() {
-  testWidgets('aTypedAmountSavesAtOnceWithBatal', (tester) async {
+  testWidgets('aTypedAmountSavesAtOnceWithoutBatal', (tester) async {
     var changeCount = 0;
     final apiClient = ApiClient(
       Dio(BaseOptions(baseUrl: 'http://mock'))
@@ -70,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tersimpan'), findsOneWidget);
-    expect(find.text('Batal'), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
     expect(changeCount, 1);
   });
 

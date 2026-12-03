@@ -39,8 +39,8 @@ void main() {
       isNull,
     );
 
-    // Let the Batal toast run out, so no timer outlives the test.
-    await tester.pump(const Duration(seconds: 11));
+    // Let the Tersimpan toast run out, so no timer outlives the test.
+    await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
   });
 

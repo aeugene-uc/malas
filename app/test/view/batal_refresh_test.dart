@@ -12,7 +12,7 @@ import 'package:malas/viewmodel/app_shell_view_model.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  testWidgets('batalOnAnotherTabTakesTheEntryOffTheTabShown', (tester) async {
+  testWidgets('savingFromKetikRefreshesCatatanWithoutBatal', (tester) async {
     FlutterSecureStorage.setMockInitialValues({AuthRepository.tokenKey: 't'});
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
@@ -43,7 +43,10 @@ void main() {
     await tester.tap(find.text('Simpan'));
     await settle(tester);
 
-    // Catatan, opened while the Tersimpan toast still shows.
+    expect(find.text('Tersimpan'), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
+
+    // Catatan shows the entry saved from Ketik.
     tester
         .element(find.byType(IndexedStack))
         .read<AppShellViewModel>()
@@ -51,10 +54,9 @@ void main() {
     await settle(tester);
     expect(find.bySemanticsLabel('+Rp 7.777'), findsWidgets);
 
-    await tester.tap(find.text('Batal'));
-    await settle(tester);
-
-    expect(find.bySemanticsLabel('+Rp 7.777'), findsNothing);
+    // Let the Tersimpan toast run out, so no timer outlives the test.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
   });
 }
 

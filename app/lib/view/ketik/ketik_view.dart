@@ -5,7 +5,6 @@ import '../../data/draft_repository.dart';
 import '../../data/store_repository.dart';
 import '../../data/unsent_drafts_store.dart';
 import '../../model/transaction.dart';
-import '../../viewmodel/draft_view_model.dart';
 import '../../viewmodel/ketik_view_model.dart';
 import '../draft/draft_view.dart';
 import '../format.dart';
@@ -15,14 +14,14 @@ import '../theme/lip.dart';
 import '../theme/parts.dart';
 import '../theme/tokens.dart';
 
-/// Opens Ketik. A saved amount shows the Batal toast on the caller's screen,
-/// and [onChanged] runs after the save and after a Batal.
+/// Opens Ketik. A saved amount shows the Tersimpan toast (#734) on the
+/// caller's screen, and [onChanged] runs after the save.
 Future<void> openKetik(
   BuildContext context, {
   required String businessToday,
   required VoidCallback onChanged,
 }) async {
-  final savedDraft = await Navigator.of(context).push<DraftViewModel>(
+  final isSaved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => ChangeNotifierProvider(
         create: (routeContext) => KetikViewModel(
@@ -35,9 +34,9 @@ Future<void> openKetik(
       ),
     ),
   );
-  if (savedDraft == null || !context.mounted) return;
+  if (isSaved != true || !context.mounted) return;
   onChanged();
-  await showBatalToast(context, viewModel: savedDraft, onChanged: onChanged);
+  showTersimpanToast(context);
 }
 
 class KetikView extends StatelessWidget {
@@ -195,9 +194,8 @@ class KetikView extends StatelessWidget {
 
   Future<void> _simpan(BuildContext context, KetikViewModel viewModel) async {
     await viewModel.simpan();
-    final savedDraft = viewModel.savedDraft;
-    if (savedDraft != null && context.mounted) {
-      Navigator.of(context).pop(savedDraft);
+    if (viewModel.isSaved && context.mounted) {
+      Navigator.of(context).pop(true);
     }
   }
 }
