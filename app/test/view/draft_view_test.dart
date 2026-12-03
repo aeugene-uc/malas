@@ -43,7 +43,7 @@ void main() {
     expect(find.bySemanticsLabel('+Rp 75.000'), findsOneWidget);
   });
 
-  testWidgets('simpanSavesThenBatalDeletesWhatWasSaved', (tester) async {
+  testWidgets('simpanSavesAndNotifiesCaller', (tester) async {
     final adapter = _RecordingAdapter();
     var changeCount = 0;
     await _openDraftFromHost(tester, adapter, onChanged: () => changeCount++);
@@ -55,21 +55,26 @@ void main() {
     expect(find.byType(DraftView), findsNothing);
     expect(find.text('Tersimpan'), findsOneWidget);
     expect(changeCount, 1);
-
-    await tester.tap(find.text('Batal'));
-    await tester.pumpAndSettle();
-
-    expect(adapter.deletedCount, 3);
-    expect(changeCount, 2);
   });
 
-  testWidgets('tersimpanClosesByItselfAfterTenSeconds', (tester) async {
+  testWidgets('tersimpanToastHasNoBatal', (tester) async {
     final adapter = _RecordingAdapter();
     await _openDraftFromHost(tester, adapter);
 
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 11));
+
+    expect(find.text('Tersimpan'), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
+  });
+
+  testWidgets('tersimpanClosesByItselfAfterThreeSeconds', (tester) async {
+    final adapter = _RecordingAdapter();
+    await _openDraftFromHost(tester, adapter);
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
     expect(find.text('Tersimpan'), findsNothing);

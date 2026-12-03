@@ -61,8 +61,8 @@ void main() {
     // Ketik has closed, so Beranda is the screen on top again.
     expect(find.text('Tersimpan'), findsOneWidget);
     expect(find.text('Catat penjualan pertama'), findsNothing);
-    // Let the Batal toast run out, so no timer outlives the test.
-    await tester.pump(const Duration(seconds: 11));
+    // Let the Tersimpan toast run out, so no timer outlives the test.
+    await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
   });
 

@@ -14,10 +14,11 @@ import '../theme/parts.dart';
 import '../theme/tokens.dart';
 
 /// Opens the draft screen for what a read (Bicara, Foto) or Ketik produced.
-/// After Simpan it shows the 10-second Batal toast (spec §5.2) on the
-/// caller's screen. [onChanged] runs after a save and after a Batal, so the
-/// caller can reload what it shows. [idempotencyKeys] and [isUnsent] reopen
-/// drafts kept on the phone after a failed Simpan (#25).
+/// After Simpan it shows a brief Tersimpan toast (#734) on the caller's
+/// screen; changing or deleting an entry goes through Catatan. [onChanged]
+/// runs after a save so the caller can reload what it shows.
+/// [idempotencyKeys] and [isUnsent] reopen drafts kept on the phone after a
+/// failed Simpan (#25).
 Future<void> openDraftScreen(
   BuildContext context, {
   required List<Draft> drafts,
@@ -50,51 +51,22 @@ Future<void> openDraftScreen(
       ),
     ),
   );
-  if (!context.mounted) return;
-  if (isSaved != true) {
-    viewModel.dispose();
-    return;
-  }
+  viewModel.dispose();
+  if (!context.mounted || isSaved != true) return;
   onChanged();
-  if (viewModel.isEditing) {
-    // Batal deletes what Simpan made, which here is the entry itself.
-    viewModel.dispose();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Tersimpan')));
-    return;
-  }
-  await showBatalToast(context, viewModel: viewModel, onChanged: onChanged);
+  showTersimpanToast(context);
 }
 
-/// "Tersimpan" with Batal for 10 seconds. The ViewModel stays alive until
-/// the toast closes, because Batal needs it to delete what was saved.
-Future<void> showBatalToast(
-  BuildContext context, {
-  required DraftViewModel viewModel,
-  required VoidCallback onChanged,
-}) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final closedReason = await messenger
-      .showSnackBar(
-        SnackBar(
-          content: const Text('Tersimpan'),
-          duration: const Duration(seconds: 10),
-          // Flutter keeps a toast with an action open until tapped otherwise.
-          persist: false,
-          action: SnackBarAction(label: 'Batal', onPressed: () {}),
-        ),
-      )
-      .closed;
-  if (closedReason == SnackBarClosedReason.action) {
-    await viewModel.batal();
-    final batalError = viewModel.errorMessage;
-    if (batalError != null) {
-      messenger.showSnackBar(SnackBar(content: Text(batalError)));
-    }
-    onChanged();
-  }
-  viewModel.dispose();
+/// Brief "Tersimpan" confirmation (#734). Changing or deleting an entry goes
+/// through Catatan (Ubah, Hapus).
+void showTersimpanToast(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('Tersimpan'),
+      duration: Duration(seconds: 3),
+      persist: false,
+    ),
+  );
 }
 
 /// Spec §7.3, §8.2: every draft from one input, each line as name, quantity

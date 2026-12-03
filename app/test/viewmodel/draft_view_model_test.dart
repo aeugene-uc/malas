@@ -159,15 +159,6 @@ void main() {
       expect(await store.load(), isEmpty);
     });
   });
-
-  test('batalDeletesWhatWasSaved', () async {
-    await viewModel.simpan();
-
-    await viewModel.batal();
-
-    expect(adapter.deletedPaths, hasLength(3));
-    expect(viewModel.saveResults, isEmpty);
-  });
 }
 
 List<Draft> _readDrafts() {
@@ -201,7 +192,6 @@ DraftViewModel _buildViewModel(
 /// response, the way a dropped connection looks.
 class _ScriptedAdapter implements HttpClientAdapter {
   final List<String> saveKeys = [];
-  final List<String> deletedPaths = [];
   int? failSaveNumber;
 
   @override
@@ -210,10 +200,6 @@ class _ScriptedAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    if (options.method == 'DELETE') {
-      deletedPaths.add(options.path);
-      return _json(200, {'ok': true});
-    }
     saveKeys.add(options.headers['Idempotency-Key'] as String);
     if (saveKeys.length == failSaveNumber) {
       throw DioException.connectionError(

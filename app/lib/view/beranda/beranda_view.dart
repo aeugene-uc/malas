@@ -73,8 +73,8 @@ class _BerandaScreenState extends State<_BerandaScreen> {
     }
   }
 
-  /// Any save ends the guided entry, whichever button made it. The tab
-  /// shown loads again, which after a Batal may no longer be Beranda.
+  /// Any save ends the guided entry, whichever button made it, and reloads
+  /// the tab shown.
   void _onChanged() {
     _appShell.reportEntriesChanged();
     context.read<SessionViewModel?>()?.finishGuidedEntry();

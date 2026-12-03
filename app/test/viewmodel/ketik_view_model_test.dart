@@ -116,7 +116,7 @@ void main() {
     await viewModel.simpan();
 
     expect(adapter.saveKeys[2], isNot(adapter.saveKeys[0]));
-    expect(viewModel.savedDraft, isNotNull);
+    expect(viewModel.isSaved, isTrue);
   });
 
   test('aChangedAmountForgetsTheFailedOneKeptOnThePhone', () async {

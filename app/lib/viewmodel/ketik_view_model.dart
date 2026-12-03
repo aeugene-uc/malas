@@ -39,7 +39,7 @@ class KetikViewModel extends ChangeNotifier {
   /// Kept across a failed save, so Coba lagi reuses its Idempotency-Key.
   /// Any change to the entry drops it, because that is a different save.
   DraftViewModel? _pendingSave;
-  DraftViewModel? _savedDraft;
+  bool _isSaved = false;
 
   Direction get direction => _direction;
   int? get amount => _amount;
@@ -47,8 +47,8 @@ class KetikViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  /// Set once the save went through; the caller shows Batal with it.
-  DraftViewModel? get savedDraft => _savedDraft;
+  /// True once the save went through; the caller shows the Tersimpan toast.
+  bool get isSaved => _isSaved;
 
   List<Category> get categoriesForDirection => [
     for (final category in _categories)
@@ -110,8 +110,14 @@ class KetikViewModel extends ChangeNotifier {
     await pendingSave.simpan();
     _isLoading = false;
     _errorMessage = pendingSave.errorMessage;
-    if (pendingSave.isAllSaved) _savedDraft = pendingSave;
+    if (pendingSave.isAllSaved) _isSaved = true;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _pendingSave?.dispose();
+    super.dispose();
   }
 
   /// One bare-amount line, paid in full today: "Omzet hari ini 1,2 juta" is a
