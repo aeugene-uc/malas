@@ -29,10 +29,7 @@ ThemeData buildMalasTheme() {
   );
   final cardShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(MalasRadius.lg),
-    side: const BorderSide(
-      color: MalasColors.borderCard,
-      width: MalasSize.cardStroke,
-    ),
+    side: const BorderSide(color: MalasColors.borderCardSoft),
   );
   final buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(MalasRadius.md),
@@ -71,7 +68,10 @@ ThemeData buildMalasTheme() {
     ),
     cardTheme: CardThemeData(
       color: MalasColors.bgSurface,
-      elevation: 0,
+      // Cards lift off the tinted page instead of sitting flat on white.
+      elevation: 3,
+      shadowColor: MalasColors.shadowCard,
+      surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: cardShape,
     ),

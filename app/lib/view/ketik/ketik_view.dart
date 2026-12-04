@@ -46,6 +46,10 @@ class KetikView extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<KetikViewModel>();
     final errorMessage = viewModel.errorMessage;
+    final isLoadingCategories =
+        viewModel.isLoading && viewModel.categoriesForDirection.isEmpty;
+    final isSaving =
+        viewModel.isLoading && viewModel.categoriesForDirection.isNotEmpty;
     final isMasuk = viewModel.direction == Direction.masuk;
     final amountColor = isMasuk
         ? MalasColors.textMasuk
@@ -117,7 +121,8 @@ class KetikView extends StatelessWidget {
                   onChanged: (text) =>
                       viewModel.setAmount(parseRupiahInput(text)),
                 ),
-                if (viewModel.categoriesForDirection.isNotEmpty) ...[
+                if (isLoadingCategories ||
+                    viewModel.categoriesForDirection.isNotEmpty) ...[
                   const SizedBox(height: MalasSpace.s24),
                   Text('Kategori', style: MalasText.bodySecondary),
                   const SizedBox(height: MalasSpace.s12),
@@ -125,13 +130,21 @@ class KetikView extends StatelessWidget {
                     spacing: MalasSpace.s8,
                     runSpacing: MalasSpace.s8,
                     children: [
-                      for (final category in viewModel.categoriesForDirection)
-                        SelectChip(
-                          label: category.name,
-                          isSelected: category.id == viewModel.categoryId,
-                          onPressed: () =>
-                              viewModel.selectCategory(category.id),
-                        ),
+                      if (isLoadingCategories)
+                        for (final width in _categorySkeletonWidths)
+                          SkeletonBlock(
+                            width: width,
+                            height: MalasSize.touch,
+                            radius: MalasRadius.chip,
+                          )
+                      else
+                        for (final category in viewModel.categoriesForDirection)
+                          SelectChip(
+                            label: category.name,
+                            isSelected: category.id == viewModel.categoryId,
+                            onPressed: () =>
+                                viewModel.selectCategory(category.id),
+                          ),
                     ],
                   ),
                 ],
@@ -174,7 +187,10 @@ class KetikView extends StatelessWidget {
                     ),
                   ),
                 LipButton(
-                  label: errorMessage == null ? 'Simpan' : 'Coba lagi',
+                  label: isSaving
+                      ? 'Menyimpan…'
+                      : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
+                  isLoading: isSaving,
                   onPressed: _buttonAction(context, viewModel),
                 ),
               ],
@@ -201,3 +217,4 @@ class KetikView extends StatelessWidget {
 }
 
 const _formHeaderHeight = 150.0;
+const _categorySkeletonWidths = [96.0, 120.0, 88.0, 132.0, 104.0];

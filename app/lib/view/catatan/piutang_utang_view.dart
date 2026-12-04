@@ -123,14 +123,14 @@ class _Skeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var index = 0; index < _skeletonRowCount; index++)
-          Container(
-            height: MalasSize.row,
-            margin: const EdgeInsets.only(bottom: MalasSpace.s12),
-            decoration: BoxDecoration(
-              color: MalasColors.bgSkeleton,
-              borderRadius: BorderRadius.circular(MalasRadius.lg),
+          const Padding(
+            padding: EdgeInsets.only(bottom: MalasSpace.s12),
+            child: SkeletonBlock(
+              height: MalasSize.row,
+              radius: MalasRadius.lg,
             ),
           ),
       ],
@@ -397,8 +397,8 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   }
 }
 
-/// Tall enough for the 2-line SegmentedSelector to clear the far hill (§5.1).
-const _headerHeight = 200.0;
+/// Tall enough for the 2-line SegmentedSelector to end ~8px above the far hill (§5.1).
+const _headerHeight = 186.0;
 const _skeletonRowCount = 3;
 
 /// §4.2 sheet handle.

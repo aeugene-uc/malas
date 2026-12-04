@@ -181,12 +181,8 @@ class _CatatanScreenState extends State<_CatatanScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    LipButton(
-                      label: 'Piutang/Utang',
-                      icon: MalasIcons.usersThreeFill,
-                      variant: LipVariant.secondary,
-                      isSmall: true,
-                      onPressed: () =>
+                    _PiutangUtangCard(
+                      onTap: () =>
                           Navigator.of(context).push(PiutangUtangView.route()),
                     ),
                     if (viewModel.errorMessage case final message?
@@ -356,6 +352,58 @@ class _OnBrandFilterChip extends StatelessWidget {
                   Icon(trailingIcon, size: _chipIconSize, color: foreground),
                 ],
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PiutangUtangCard extends StatelessWidget {
+  const _PiutangUtangCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: MalasDecor.card,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(MalasRadius.lg),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _piutangCardMinHeight),
+            child: Padding(
+              padding: const EdgeInsets.all(MalasSpace.s16),
+              child: Row(
+                children: [
+                  Container(
+                    width: MalasSize.categoryTile,
+                    height: MalasSize.categoryTile,
+                    decoration: BoxDecoration(
+                      color: CategoryTone.minuman.base,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      MalasIcons.usersThreeFill,
+                      size: _cardIconSize,
+                      color: MalasColors.iconOnInk,
+                    ),
+                  ),
+                  const SizedBox(width: MalasSpace.s12),
+                  Expanded(
+                    child: Text('Piutang/Utang', style: MalasText.titleItem),
+                  ),
+                  const Icon(
+                    MalasIcons.caretRight,
+                    size: _cardIconSize,
+                    color: MalasColors.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -578,22 +626,17 @@ class _ListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
+    return const ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
+          SkeletonBlock(
             width: _skeletonHeaderWidth,
             height: MalasSpace.s20,
-            decoration: BoxDecoration(
-              color: MalasColors.bgSkeleton,
-              borderRadius: BorderRadius.circular(MalasRadius.xs),
-            ),
+            radius: MalasRadius.xs,
           ),
-          const SizedBox(height: MalasSpace.s12),
-          const RowsCard(
-            rows: [_SkeletonRow(), _SkeletonRow(), _SkeletonRow()],
-          ),
+          SizedBox(height: MalasSpace.s12),
+          RowsCard(rows: [_SkeletonRow(), _SkeletonRow(), _SkeletonRow()]),
         ],
       ),
     );
@@ -616,53 +659,41 @@ class _SkeletonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: MalasSize.row),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
+      child: const Padding(
+        padding: EdgeInsets.symmetric(
           vertical: MalasSpace.s16,
           horizontal: MalasSpace.s16,
         ),
         child: Row(
           children: [
-            Container(
+            SkeletonBlock(
               width: MalasSize.categoryTile,
               height: MalasSize.categoryTile,
-              decoration: BoxDecoration(
-                color: MalasColors.bgSkeleton,
-                borderRadius: BorderRadius.circular(MalasRadius.sm),
-              ),
+              radius: MalasRadius.sm,
             ),
-            const SizedBox(width: MalasSpace.s12),
+            SizedBox(width: MalasSpace.s12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
+                  SkeletonBlock(
                     width: _skeletonTitleWidth,
                     height: MalasSpace.s16,
-                    decoration: BoxDecoration(
-                      color: MalasColors.bgSkeleton,
-                      borderRadius: BorderRadius.circular(MalasRadius.xs),
-                    ),
+                    radius: MalasRadius.xs,
                   ),
-                  const SizedBox(height: MalasSpace.s8),
-                  Container(
+                  SizedBox(height: MalasSpace.s8),
+                  SkeletonBlock(
                     width: _skeletonMetaWidth,
                     height: MalasSpace.s12,
-                    decoration: BoxDecoration(
-                      color: MalasColors.bgSkeleton,
-                      borderRadius: BorderRadius.circular(MalasRadius.xs),
-                    ),
+                    radius: MalasRadius.xs,
                   ),
                 ],
               ),
             ),
-            Container(
+            SkeletonBlock(
               width: _skeletonAmountWidth,
               height: MalasSpace.s16,
-              decoration: BoxDecoration(
-                color: MalasColors.bgSkeleton,
-                borderRadius: BorderRadius.circular(MalasRadius.xs),
-              ),
+              radius: MalasRadius.xs,
             ),
           ],
         ),
@@ -782,6 +813,8 @@ const _monthFullNames = [
 
 const _searchIconSize = 20.0;
 const _chipIconSize = 20.0;
+const _cardIconSize = 20.0;
+const _piutangCardMinHeight = 64.0;
 const _compactWidth = 360.0;
 const _skeletonHeaderWidth = 140.0;
 const _skeletonTitleWidth = 120.0;

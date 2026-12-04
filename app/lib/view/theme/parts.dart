@@ -406,9 +406,10 @@ class SelectChip extends StatelessWidget {
   }
 }
 
-/// One track with equal segments, the selected one raised as a white pill:
-/// Masuk/Keluar, Piutang/Utang, Minggu/Bulan/Tahun. On the brand header the
-/// track is the darker brand tone.
+/// One track with equal segments: Masuk/Keluar, Piutang/Utang,
+/// Minggu/Bulan/Tahun. On the brand header the track is the darker brand tone
+/// with a white selected pill; on the tinted page the track is white with a
+/// hairline and a brand selected pill.
 class SegmentedSelector extends StatelessWidget {
   const SegmentedSelector({
     super.key,
@@ -433,8 +434,11 @@ class SegmentedSelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(MalasSpace.s4),
       decoration: BoxDecoration(
-        color: isOnBrand ? MalasColors.bgBrandPressed : MalasColors.bgSecondary,
+        color: isOnBrand ? MalasColors.bgBrandPressed : MalasColors.bgSurface,
         borderRadius: BorderRadius.circular(MalasRadius.md),
+        border: isOnBrand
+            ? null
+            : Border.all(color: MalasColors.borderCardSoft),
       ),
       child: Row(
         children: [
@@ -473,8 +477,9 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = this.value;
     final foreground = isSelected
-        ? (isOnBrand ? MalasColors.textOnBrandAction : MalasColors.textPrimary)
+        ? (isOnBrand ? MalasColors.textOnBrandAction : MalasColors.textOnBrand)
         : (isOnBrand ? MalasColors.textOnBrand : MalasColors.textSecondary);
+    final selectedFill = isOnBrand ? MalasColors.bgSurface : MalasColors.bgBrand;
     return Semantics(
       selected: isSelected,
       button: true,
@@ -494,7 +499,7 @@ class _Segment extends StatelessWidget {
           ),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isSelected ? MalasColors.bgSurface : null,
+            color: isSelected ? selectedFill : null,
             borderRadius: BorderRadius.circular(MalasRadius.md - MalasSpace.s4),
           ),
           child: Column(
@@ -517,6 +522,68 @@ class _Segment extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// §4.3 loading: a grey block at the real size of what is coming, with a
+/// soft pulse (still when the phone asks for less motion). Build loading
+/// states from these instead of a spinner.
+class SkeletonBlock extends StatefulWidget {
+  const SkeletonBlock({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = MalasRadius.sm,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  State<SkeletonBlock> createState() => _SkeletonBlockState();
+}
+
+class _SkeletonBlockState extends State<SkeletonBlock>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    lowerBound: 0.45,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 1;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: FadeTransition(
+        opacity: _pulse,
+        child: Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: MalasColors.bgSkeleton,
+            borderRadius: BorderRadius.circular(widget.radius),
           ),
         ),
       ),

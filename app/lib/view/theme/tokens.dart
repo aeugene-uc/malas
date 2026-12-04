@@ -2,16 +2,40 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// DESIGN.md §1.1, Terong mode. The only place colours are written.
+/// The brand palette in use. To swap the whole app's colour scheme, add a
+/// class shaped like [TerongPalette] and point this alias at it.
+typedef ActivePalette = TerongPalette;
+
+/// DESIGN.md §1.1 Terong (violet): every tone that follows the brand.
+abstract final class TerongPalette {
+  static const brand = Color(0xFF6A4DE8);
+  static const brandPressed = Color(0xFF5A3CD6);
+  static const brandDark = Color(0xFF4A2EB8);
+  static const brandLip = Color(0xFF33207F);
+  static const brandSoft = Color(0xFFF3F0FE);
+  static const brandGround = Color(0xFFF5F3FB);
+  static const brandSelected = Color(0xFFE6DFFD);
+  static const brandLight = Color(0xFFB6A5F7);
+  static const scrimInk = Color(0x80120D33);
+
+  /// The soft brand-tinted shadow under cards, so white cards lift off the
+  /// tinted page.
+  static const shadowInk = Color(0x1F33207F);
+}
+
+/// DESIGN.md §1.1 roles. Brand roles come from [ActivePalette]; neutrals,
+/// money and status colours stay the same in every palette. No widget
+/// writes a colour itself (guarded by test/view/theme_colors_test.dart).
 abstract final class MalasColors {
-  static const bgGround = Color(0xFFFFFFFF);
+  /// A faint brand tint, so white cards stand off the page (Gojek, Grab).
+  static const bgGround = ActivePalette.brandGround;
   static const bgSurface = Color(0xFFFFFFFF);
   static const bgSecondary = Color(0xFFECEEF4);
   static const bgSecondaryPressed = Color(0xFFD9DCE6);
-  static const bgBrand = Color(0xFF6A4DE8);
-  static const bgBrandPressed = Color(0xFF5A3CD6);
-  static const bgBrandSoft = Color(0xFFF3F0FE);
-  static const bgSelected = Color(0xFFE6DFFD);
+  static const bgBrand = ActivePalette.brand;
+  static const bgBrandPressed = ActivePalette.brandPressed;
+  static const bgBrandSoft = ActivePalette.brandSoft;
+  static const bgSelected = ActivePalette.brandSelected;
   static const bgOnBrandAction = Color(0xFFFFFFFF);
   static const bgMasukSoft = Color(0xFFE4F5EB);
   static const bgErrorSoft = Color(0xFFFDECEA);
@@ -24,32 +48,55 @@ abstract final class MalasColors {
   static const textMeta = Color(0xFF646A88);
   static const textDisabled = Color(0xFF9095AD);
   static const textOnBrand = Color(0xFFFFFFFF);
-  static const textOnBrandSecondary = Color(0xFFF3F0FE);
-  static const textOnBrandAction = Color(0xFF4A2EB8);
-  static const textBrandDark = Color(0xFF4A2EB8);
+  static const textOnBrandSecondary = ActivePalette.brandSoft;
+  static const textOnBrandAction = ActivePalette.brandDark;
+  static const textBrandDark = ActivePalette.brandDark;
   static const textMasuk = Color(0xFF0B7A45);
   static const textError = Color(0xFFC42B1C);
   static const textOnInk = Color(0xFFFFFFFF);
 
-  static const iconBrand = Color(0xFF5A3CD6);
+  static const iconBrand = ActivePalette.brandPressed;
   static const iconOnInk = Color(0xFFFFFFFF);
 
   static const borderCard = Color(0xFFD9DCE6);
-  static const borderLip = Color(0xFF33207F);
+
+  /// The hairline round a lifted card; dividers keep [borderCard].
+  static const borderCardSoft = Color(0xFFE9E6F5);
+  static const shadowCard = ActivePalette.shadowInk;
+  static const borderLip = ActivePalette.brandLip;
   static const borderLipSekunder = Color(0xFFC3C7D6);
   static const borderAttention = Color(0xFFFFDC6B);
   static const borderAttentionLip = Color(0xFFF0A800);
 
-  static const decoTerang = Color(0xFFB6A5F7);
-  static const decoGelap1 = Color(0xFF5A3CD6);
-  static const decoGelap2 = Color(0xFF4A2EB8);
+  static const decoTerang = ActivePalette.brandLight;
+  static const decoGelap1 = ActivePalette.brandPressed;
+  static const decoGelap2 = ActivePalette.brandDark;
 
   static const jeruk = Color(0xFFD9660A);
   static const jerukLip = Color(0xFFA84D04);
   static const masuk = Color(0xFF18A15F);
 
   /// §4.2: the one colour with alpha.
-  static const scrim = Color(0x80120D33);
+  static const scrim = ActivePalette.scrimInk;
+}
+
+/// A lifted card for widgets that draw their own box instead of a [Card]:
+/// white, a hairline and the soft brand shadow.
+abstract final class MalasDecor {
+  static const card = BoxDecoration(
+    color: MalasColors.bgSurface,
+    borderRadius: BorderRadius.all(Radius.circular(MalasRadius.lg)),
+    border: Border.fromBorderSide(
+      BorderSide(color: MalasColors.borderCardSoft),
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: MalasColors.shadowCard,
+        blurRadius: 12,
+        offset: Offset(0, 4),
+      ),
+    ],
+  );
 }
 
 /// §1.1 category tones: base fills the tile, lip sits under it, soft fills

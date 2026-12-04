@@ -31,5 +31,34 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('5 hari dicatat'), findsOneWidget);
+    expect(find.bySemanticsLabel('Rp 630.000'), findsOneWidget);
+    expect(find.bySemanticsLabel('Rp 90.000'), findsOneWidget);
+  });
+
+  testWidgets('tappingAnExampleQuestionSendsItImmediately', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({AuthRepository.tokenKey: 't'});
+    await tester.pumpWidget(
+      MalasApp(
+        apiClient: buildApiClient(baseUrl: ''),
+        scheduleReminder: (_) async {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey(AppTab.tanya)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tanya soal usahamu'), findsOneWidget);
+    expect(find.text('Mau tahu apa hari ini?'), findsOneWidget);
+    expect(find.text('Untung bulan ini berapa?'), findsOneWidget);
+    expect(find.text('Barang paling laku minggu ini?'), findsOneWidget);
+    expect(find.text('Siapa yang belum bayar?'), findsOneWidget);
+    expect(find.text('Keluar hari ini berapa?'), findsOneWidget);
+
+    await tester.tap(find.text('Untung bulan ini berapa?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mau tahu apa hari ini?'), findsNothing);
+    expect(find.text('Untung bulan ini berapa?'), findsOneWidget);
+    expect(find.text('5 hari dicatat'), findsOneWidget);
   });
 }
