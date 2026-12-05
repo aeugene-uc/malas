@@ -83,6 +83,20 @@ String formatIsoWeekdayShort(int weekday) {
   return _weekdayShortNames[weekday - DateTime.monday];
 }
 
+/// "Senin" for 1 (Monday) to "Minggu" for 7.
+String formatIsoWeekday(int weekday) {
+  const weekdayNames = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+  return weekdayNames[weekday - DateTime.monday];
+}
+
 /// "Nasi goreng 2 porsi, Es teh 4 gelas", with the person first when there
 /// is one. Beranda, Catatan and Piutang/Utang all describe entries this way.
 String describeEntry(Transaction entry) {
@@ -106,21 +120,42 @@ String describeLine(TransactionLine line) {
 
 /// "Min, 15 Nov".
 String formatEntryDate(String businessDate) {
-  const monthShortNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
   final date = DateTime.parse(businessDate);
   final weekday = formatWeekdayShort(businessDate);
-  return '$weekday, ${date.day} ${monthShortNames[date.month - 1]}';
+  return '$weekday, ${date.day} ${formatMonthShort(date.month)}';
+}
+
+/// "Jan" for 1 to "Des" for 12.
+String formatMonthShort(int month) => _monthShortNames[month - 1];
+
+const _monthShortNames = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+/// Money where a full `Rp 1.250.000` does not fit, as owners say it:
+/// "1,3jt", "650rb", "900".
+String formatRupiahShort(int amount) {
+  final sign = amount < 0 ? '-' : '';
+  final size = amount.abs();
+  // From 999.500 up, "1000rb" would read worse than "1jt".
+  if (size >= 999500) {
+    final millions = (size / 100000).round() / 10;
+    final text = millions == millions.roundToDouble()
+        ? millions.toInt().toString()
+        : millions.toStringAsFixed(1).replaceAll('.', ',');
+    return '$sign${text}jt';
+  }
+  if (size >= 1000) return '$sign${(size / 1000).round()}rb';
+  return '$sign$size';
 }

@@ -32,6 +32,15 @@ class AnalyticsRepository {
     );
   }
 
+  /// Pemasukan by weekday and by item per weekday (F18).
+  Future<WeekdayAnalysis> fetchByWeekday(PeriodRange range) async {
+    final body = await _apiClient.get(
+      '/analytics/by-weekday',
+      query: _periodQuery(range),
+    );
+    return WeekdayAnalysis.fromJson(body as Map<String, Object?>);
+  }
+
   Future<List<HomeAlert>> fetchAlerts() async {
     final body = await _apiClient.get('/alerts') as Map<String, Object?>;
     final alertsJson = body['alerts'] as List<Object?>;

@@ -17,8 +17,10 @@ import '../theme/parts.dart';
 import '../theme/tokens.dart';
 import 'analisis_pdf.dart';
 import 'analisis_text.dart';
+import 'analisis_weekday.dart';
 
-/// Spec §7.6: period, summary, two ranked lists, alerts and Ekspor.
+/// Spec §7.6: period, summary, two ranked lists, alerts and Ekspor, with
+/// Pemasukan by weekday and by item per weekday (F18).
 class AnalisisView extends StatelessWidget {
   const AnalisisView({super.key});
 
@@ -144,6 +146,10 @@ class _AnalisisScreen extends StatelessWidget {
                             rows: viewModel.masukRows,
                             isMasuk: true,
                           ),
+                        ],
+                        if (viewModel.weekdayAnalysis case final analysis?) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          WeekdaySections(analysis: analysis),
                         ],
                         if (viewModel.keluarRows.isNotEmpty) ...[
                           const SizedBox(height: MalasSpace.s24),
