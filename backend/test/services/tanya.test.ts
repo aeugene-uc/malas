@@ -127,6 +127,41 @@ test("asksForSpendingWhenACategoryIsNamed", async () => {
   assert.doesNotMatch(answer.answer, /\d(?![^{]*\})/);
 });
 
+test("matchesPreviousPeriodByNameAndSkipsComparisonForMultiMatchNamedQueries", async () => {
+  const multiQueries: TanyaQueries = {
+    ...fakeQueries(),
+    byItem: async (options) =>
+      options.range.offset === 0
+        ? {
+            rows: [
+              { name: "Es teh", amount: 90_000, quantity: "18", unit: "gelas" },
+              { name: "Es jeruk", amount: 60_000, quantity: "10", unit: "gelas" },
+            ],
+            daysRecorded: 5,
+          }
+        : { rows: [{ name: "Es jeruk", amount: 80_000, quantity: "12", unit: "gelas" }], daysRecorded: 10 },
+  };
+  const multi = await answerIntent(intent({ function: "byItem", name: "es" }), today, multiQueries);
+  assert.equal(multi.answer, "Bulan ini: Es teh {f0} ({f1}), Es jeruk {f2} ({f3}).");
+
+  const reorderedPrevQueries: TanyaQueries = {
+    ...fakeQueries(),
+    byItem: async (options) =>
+      options.range.offset === 0
+        ? { rows: [{ name: "Es teh", amount: 90_000, quantity: "18", unit: "gelas" }], daysRecorded: 5 }
+        : {
+            rows: [
+              { name: "Es jeruk", amount: 120_000, quantity: "20", unit: "gelas" },
+              { name: "Es teh", amount: 50_000, quantity: "10", unit: "gelas" },
+            ],
+            daysRecorded: 10,
+          },
+  };
+  const single = await answerIntent(intent({ function: "byItem", name: "es" }), today, reorderedPrevQueries);
+  assert.equal(single.answer, "Bulan ini: Es teh {f0} ({f1}), naik dari bulan lalu ({f2}).");
+  assert.deepEqual(single.figures.map((figure) => figure.value), [18, 90_000, 50_000]);
+});
+
 test("comparesWithThePreviousPeriodAndSaysWhichWayItMoved", async () => {
   const answer = await answerIntent(intent({ function: "compare" }), today, fakeQueries());
   assert.equal(

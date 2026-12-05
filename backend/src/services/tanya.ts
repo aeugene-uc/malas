@@ -168,11 +168,11 @@ async function answerRanked(
   });
 
   if (intent.name !== null) {
-    const prevRow = previousRanked?.rows[0];
-    const currentRow = ranked.rows[0] as RankedRow;
+    const currentRow = ranked.rows.length === 1 ? (ranked.rows[0] as RankedRow) : null;
+    const prevRow = currentRow === null ? undefined : previousRanked?.rows.find((row) => row.name === currentRow.name);
     const prevLabel = previousRange === null ? null : periodLabel(previousRange);
     const comparison =
-      prevRow !== undefined && prevRow.amount > 0 && prevLabel !== null
+      currentRow !== null && prevRow !== undefined && prevRow.amount > 0 && prevLabel !== null
         ? `, ${trendFromPrevious(currentRow.amount, prevRow.amount, prevLabel, figures, `${currentRow.name} ${prevLabel}`)}`
         : "";
     const answer = `${capitalise(label)}: ${rowTexts.join(", ")}${comparison}.`;
