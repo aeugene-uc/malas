@@ -10,6 +10,7 @@ export type CopyLine = {
   itemId: string | null;
   itemName: string | null;
   categoryId: string | null;
+  categoryName: string | null;
   categoryHint: null;
   quantity: string | null;
   unit: string | null;
@@ -38,7 +39,7 @@ export type SourceEntry = {
   total: number;
   person: { id: string; name: string } | null;
   paid: number;
-  lines: { itemId: string | null; itemName: string | null; categoryId: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
+  lines: { itemId: string | null; itemName: string | null; categoryId: string | null; categoryName: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
 };
 
 export async function buildDraftFor(options: { storeId: string; transactionId: string; kind: "REPEAT" | "RETUR" }): Promise<{ drafts: CopyDraft[]; warnings: never[] }> {
@@ -77,7 +78,7 @@ function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" 
 }
 
 function toCopyLine(line: SourceEntry["lines"][number], money: { quantity: string | null; lineTotal: number | null }): CopyLine {
-  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal };
+  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal };
 }
 
 function negate(quantity: string): string {
@@ -93,7 +94,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       total: true,
       person: { select: { id: true, name: true } },
       payments: { select: { amount: true } },
-      lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
+      lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, category: { select: { name: true } }, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
     },
   });
   if (transaction === null) {
@@ -109,6 +110,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       itemId: line.itemId,
       itemName: line.item?.name ?? null,
       categoryId: line.categoryId,
+      categoryName: line.category?.name ?? null,
       quantity: line.quantity?.toString() ?? null,
       unit: line.unit,
       unitPrice: line.unitPrice,

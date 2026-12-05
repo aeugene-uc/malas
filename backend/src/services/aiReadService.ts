@@ -70,15 +70,17 @@ async function countRead(store: Store, now: Date): Promise<void> {
 // A warung has tens or a few hundred items, so all of them are loaded once per
 // read and matched in memory.
 async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
-  const [items, people] = await Promise.all([
-    prisma.item.findMany({ where: { storeId }, select: { id: true, normalisedName: true, kind: true, categoryId: true, unit: true, savedPrice: true } }),
+  const [items, people, categories] = await Promise.all([
+    prisma.item.findMany({ where: { storeId }, select: { id: true, name: true, normalisedName: true, kind: true, categoryId: true, unit: true, savedPrice: true } }),
     prisma.person.findMany({ where: { storeId }, select: { id: true, name: true } }),
+    prisma.category.findMany({ where: { storeId }, select: { id: true, name: true, direction: true } }),
   ]);
   const itemsByKey = new Map<string, SavedItem>();
   for (const item of items) {
     const unit = UNITS.find((candidate) => candidate === item.unit) ?? null;
     itemsByKey.set(savedItemKey(item.kind === "SOLD" ? "IN" : "OUT", item.normalisedName), {
       id: item.id,
+      name: item.name,
       categoryId: item.categoryId,
       unit,
       savedPrice: item.savedPrice,
@@ -91,5 +93,5 @@ async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
       personIdsByName.set(key, person.id);
     }
   }
-  return { itemsByKey, personIdsByName };
+  return { itemsByKey, personIdsByName, categories };
 }

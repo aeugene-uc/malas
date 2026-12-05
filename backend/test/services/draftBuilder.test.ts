@@ -329,3 +329,55 @@ test("stillMovesMoneyInQuantityTextToAmountEvenWhenHeardUnitIsSet", () => {
   );
   assert.deepEqual(warnings, []);
 });
+
+test("resolvesCategoryIdCategoryNameAndCanonicalItemNameForConfirmationScreen", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [savedItemKey("IN", "Nasi Goreng"), { id: "item-nasi", name: "Nasi Goreng", categoryId: "cat-jual", unit: "porsi", savedPrice: 15_000 }],
+      [savedItemKey("IN", "Es Teh"), { id: "item-teh", name: "Es Teh", categoryId: "cat-jual", unit: null, savedPrice: null }],
+    ]),
+    personIdsByName: new Map(),
+    categories: [
+      { id: "cat-jual", name: "Penjualan", direction: "IN" },
+      { id: "cat-lain-in", name: "Pendapatan lain", direction: "IN" },
+      { id: "cat-ops", name: "Operasional", direction: "OUT" },
+      { id: "cat-bahan", name: "Bahan", direction: "OUT" },
+      { id: "cat-lain-out", name: "Lainnya", direction: "OUT" },
+    ],
+  };
+
+  const { drafts } = buildDrafts({
+    heardLines: [
+      heard({ direction: "IN", name: "nasi  goreng", quantityText: "2" }),
+      heard({ direction: "IN", name: "es teh", quantityText: "3" }),
+      heard({ direction: "IN", name: "kopi susu", quantityText: "1" }),
+      heard({ direction: "OUT", name: "gas", amountText: "25 ribu", category: "bahan bakar" }),
+      heard({ direction: "OUT", name: "gula", quantityText: "2 kg", amountText: "30 ribu" }),
+    ],
+    source: "VOICE",
+    inputId: "input-f17",
+    todayBusinessDate: today,
+    saved,
+  });
+
+  const inLines = drafts.find((draft) => draft.direction === "IN")?.lines ?? [];
+  const outLines = drafts.find((draft) => draft.direction === "OUT")?.lines ?? [];
+
+  assert.deepEqual(
+    inLines.map((line) => [line.itemId, line.itemName, line.categoryId, line.categoryName, line.unitPrice, line.lineTotal]),
+    [
+      ["item-nasi", "Nasi Goreng", "cat-jual", "Penjualan", 15_000, 30_000],
+      // Existing item without saved price keeps unitPrice/lineTotal null so Simpan stays off.
+      ["item-teh", "Es Teh", "cat-jual", "Penjualan", null, null],
+      // New item gets itemId null, default IN category, and null prices.
+      [null, "kopi susu", "cat-jual", "Penjualan", null, null],
+    ],
+  );
+  assert.deepEqual(
+    outLines.map((line) => [line.itemId, line.itemName, line.categoryId, line.categoryName, line.lineTotal]),
+    [
+      [null, "gas", "cat-ops", "Operasional", 25_000],
+      [null, "gula", "cat-bahan", "Bahan", 30_000],
+    ],
+  );
+});
