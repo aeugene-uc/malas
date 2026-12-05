@@ -291,7 +291,10 @@ class _WeekdayRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRecorded = weekday.daysRecorded > 0;
-    final fraction = highest > 0 ? weekday.averageMasuk / highest : 0.0;
+    // A retur bigger than that weekday's sales makes its average negative.
+    final fraction = highest > 0
+        ? (weekday.averageMasuk / highest).clamp(0.0, 1.0)
+        : 0.0;
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: MalasSpace.s8),
