@@ -59,6 +59,18 @@ void main() {
     expect(viewModel.drafts.first.total, 255000);
   });
 
+  test('isEveryLinePricedOnlyOnceTheOwnerTypesTheMissingPrice', () {
+    expect(viewModel.isEveryLinePriced, isFalse);
+
+    viewModel.editLine(
+      draftIndex: 0,
+      lineIndex: 1,
+      edit: (line) => line.lineTotal = 75000,
+    );
+
+    expect(viewModel.isEveryLinePriced, isTrue);
+  });
+
   test('warningsForPicksTheLineItBelongsTo', () {
     expect(
       viewModel.warningsFor(draftIndex: 0, lineIndex: 1).single.code,

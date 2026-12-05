@@ -161,7 +161,8 @@ Future<void> _pumpBeranda(
 Map<String, String> _phoneWithAnUnsentDraft() {
   final readBody = mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>;
   final draft = Map<String, Object?>.of(
-    (readBody['drafts']! as List<Object?>).first! as Map<String, Object?>,
+    // The last mock draft has every price, so Coba lagi is on (F17).
+    (readBody['drafts']! as List<Object?>).last! as Map<String, Object?>,
   )..['businessDate'] = '2026-11-10';
   return {
     UnsentDraftsStore.storageKey: jsonEncode([

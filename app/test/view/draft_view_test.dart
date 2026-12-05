@@ -50,6 +50,7 @@ void main() {
     var changeCount = 0;
     await _openDraftFromHost(tester, adapter, onChanged: () => changeCount++);
 
+    await _typeEsTehPrice(tester);
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
 
@@ -63,6 +64,7 @@ void main() {
     final adapter = _RecordingAdapter();
     await _openDraftFromHost(tester, adapter);
 
+    await _typeEsTehPrice(tester);
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
 
@@ -74,6 +76,7 @@ void main() {
     final adapter = _RecordingAdapter();
     await _openDraftFromHost(tester, adapter);
 
+    await _typeEsTehPrice(tester);
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 4));
@@ -108,6 +111,7 @@ void main() {
     final adapter = _RecordingAdapter()..isSaveFailing = true;
     await _openDraftFromHost(tester, adapter);
 
+    await _typeEsTehPrice(tester);
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
 
@@ -141,6 +145,32 @@ void main() {
     expect(draftScreen.read<DraftViewModel>().drafts.single.total, -45000);
   });
 
+  testWidgets('eachLineShowsItsCategoryAndWhetherItsItemIsNew', (tester) async {
+    await _openDraftFromHost(tester, _RecordingAdapter());
+
+    expect(find.text('Baru'), findsOneWidget);
+    expect(find.text('Operasional'), findsOneWidget);
+    expect(find.text('Penjualan'), findsNWidgets(3));
+    expect(find.text('Belum ada harga'), findsOneWidget);
+  });
+
+  testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
+    final adapter = _RecordingAdapter();
+    await _openDraftFromHost(tester, adapter);
+
+    LipButton simpanButton() =>
+        tester.widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'));
+    expect(simpanButton().onPressed, isNull);
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(adapter.savedCount, 0);
+
+    await _typeEsTehPrice(tester);
+
+    expect(find.text('Belum ada harga'), findsNothing);
+    expect(simpanButton().onPressed, isNotNull);
+  });
+
   group('input parsing', () {
     test('parseRupiahInputReadsWholeRupiah', () {
       expect(parseRupiahInput('Rp 12.500'), 12500);
@@ -159,6 +189,15 @@ void main() {
       expect(formatBusinessDate(DateTime(2026, 3, 7)), '2026-03-07');
     });
   });
+}
+
+/// The mock read leaves Es teh without a price, which keeps Simpan off.
+Future<void> _typeEsTehPrice(WidgetTester tester) async {
+  await tester.tap(find.text('Es teh'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.widgetWithText(TextField, 'Total'), '75.000');
+  await tester.tap(find.text('Pakai'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _openDraftFromHost(
