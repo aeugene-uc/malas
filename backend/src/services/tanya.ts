@@ -70,10 +70,10 @@ export async function answerIntent(intent: AskIntent, todayBusinessDate: string,
   const range = resolvePeriod(intent.period, intent.periodOffset, todayBusinessDate);
   switch (intent.function) {
     case "totals":
-      return answerTotals(intent, range, queries);
+      return answerTotals(intent, range, todayBusinessDate, queries);
     case "byItem":
     case "byCategory":
-      return answerRanked(intent, range, queries);
+      return answerRanked(intent, range, todayBusinessDate, queries);
     case "compare":
       return answerCompare(intent, range, todayBusinessDate, queries);
     case "openBalances":
@@ -83,34 +83,79 @@ export async function answerIntent(intent: AskIntent, todayBusinessDate: string,
   }
 }
 
-async function answerTotals(intent: AskIntent, range: PeriodRange, queries: TanyaQueries): Promise<TanyaAnswer> {
-  const totals = await queries.totals(range);
+async function answerTotals(
+  intent: AskIntent,
+  range: PeriodRange,
+  todayBusinessDate: string,
+  queries: TanyaQueries,
+): Promise<TanyaAnswer> {
+  const previousRange = range.offset === 0 ? resolvePeriod(intent.period, -1, todayBusinessDate) : null;
+  const topQuery =
+    intent.direction === "OUT"
+      ? queries.byCategory({ range, direction: "OUT", name: null, limit: 1 })
+      : queries.byItem({ range, direction: "IN", name: null, limit: 1 });
+  const [totals, previous, topRanked] = await Promise.all([
+    queries.totals(range),
+    previousRange === null ? Promise.resolve(null) : queries.totals(previousRange),
+    topQuery,
+  ]);
   if (totals.daysRecorded === 0) {
     return noData(intent, range);
   }
   const figures = new FigureList();
   const label = periodLabel(range);
-  let answer: string;
+  const prevLabel = previousRange === null ? null : periodLabel(previousRange);
+  const hasPrev = previous !== null && prevLabel !== null && previous.daysRecorded > 0;
+  const topRow = topRanked.rows[0];
+  const parts: string[] = [];
+
   if (intent.direction === "IN") {
-    answer = `Masuk ${label}: ${figures.money("Masuk", totals.masuk)}.`;
+    const base = `Masuk ${label} ${figures.money("Masuk", totals.masuk)}`;
+    parts.push(hasPrev ? `${base}, ${trendFromPrevious(totals.masuk, previous.masuk, prevLabel, figures, `Masuk ${prevLabel}`)}.` : `${base}.`);
   } else if (intent.direction === "OUT") {
-    answer = `Keluar ${label}: ${figures.money("Keluar", totals.keluar)}.`;
-  } else {
-    answer = `Masuk ${label}: ${figures.money("Masuk", totals.masuk)}. Keluar: ${figures.money("Keluar", totals.keluar)}.`;
+    const base = `Keluar ${label} ${figures.money("Keluar", totals.keluar)}`;
+    parts.push(hasPrev ? `${base}, ${trendFromPrevious(totals.keluar, previous.keluar, prevLabel, figures, `Keluar ${prevLabel}`)}.` : `${base}.`);
+  } else if (range.kind === "hari") {
     // Spec §7.6: a single day shows no profit, so a big purchase does not read as a loss.
-    if (range.kind !== "hari") {
-      answer += ` Untung: ${figures.money("Untung", totals.masuk - totals.keluar)}.`;
+    parts.push(`Masuk ${label} ${figures.money("Masuk", totals.masuk)}, keluar ${figures.money("Keluar", totals.keluar)}.`);
+    if (hasPrev) {
+      parts.push(`Masuk ${prevLabel} ${figures.money(`Masuk ${prevLabel}`, previous.masuk)} (${trendWord(totals.masuk, previous.masuk)}).`);
+    }
+  } else {
+    const untung = totals.masuk - totals.keluar;
+    parts.push(`Masuk ${label} ${figures.money("Masuk", totals.masuk)}, keluar ${figures.money("Keluar", totals.keluar)}, untung ${figures.money("Untung", untung)}.`);
+    if (hasPrev) {
+      const prevUntung = previous.masuk - previous.keluar;
+      parts.push(`Untung ${prevLabel} ${figures.money(`Untung ${prevLabel}`, prevUntung)} (${trendWord(untung, prevUntung)}).`);
     }
   }
-  return { answer, figures: figures.all(), daysRecorded: totals.daysRecorded, period: periodOf(range), function: intent.function };
+
+  if (topRow !== undefined && topRow.amount > 0) {
+    const topHeading = intent.direction === "OUT" ? "Terbesar" : "Terlaris";
+    parts.push(`${topHeading}: ${topRow.name} ${figures.money(topRow.name, topRow.amount)}.`);
+  }
+
+  return { answer: parts.join(" "), figures: figures.all(), daysRecorded: totals.daysRecorded, period: periodOf(range), function: intent.function };
 }
 
-async function answerRanked(intent: AskIntent, range: PeriodRange, queries: TanyaQueries): Promise<TanyaAnswer> {
+async function answerRanked(
+  intent: AskIntent,
+  range: PeriodRange,
+  todayBusinessDate: string,
+  queries: TanyaQueries,
+): Promise<TanyaAnswer> {
   const isByItem = intent.function === "byItem";
   // "Paling laku" is about sales, "habis untuk" about spending.
   const direction = intent.direction ?? (isByItem ? "IN" : "OUT");
   const rankOptions: RankOptions = { range, direction, name: intent.name, limit: TOP_ROWS };
-  const ranked = isByItem ? await queries.byItem(rankOptions) : await queries.byCategory(rankOptions);
+  const runRank = (options: RankOptions) => (isByItem ? queries.byItem(options) : queries.byCategory(options));
+  const previousRange = intent.name !== null && range.offset === 0 ? resolvePeriod(intent.period, -1, todayBusinessDate) : null;
+
+  const [ranked, previousRanked, totals] = await Promise.all([
+    runRank(rankOptions),
+    previousRange === null ? Promise.resolve(null) : runRank({ ...rankOptions, range: previousRange }),
+    intent.name === null ? queries.totals(range) : Promise.resolve(null),
+  ]);
   if (ranked.rows.length === 0 || ranked.daysRecorded === 0) {
     return noData(intent, range);
   }
@@ -121,8 +166,26 @@ async function answerRanked(intent: AskIntent, range: PeriodRange, queries: Tany
     const amount = figures.money(row.name, row.amount);
     return quantity === null ? `${row.name} ${amount}` : `${row.name} ${quantity} (${amount})`;
   });
-  const heading = intent.name !== null ? capitalise(label) : `${rankedHeading(isByItem, direction)} ${label}`;
-  const answer = `${heading}: ${rowTexts.join(", ")}.`;
+
+  if (intent.name !== null) {
+    const prevRow = previousRanked?.rows[0];
+    const currentRow = ranked.rows[0] as RankedRow;
+    const prevLabel = previousRange === null ? null : periodLabel(previousRange);
+    const comparison =
+      prevRow !== undefined && prevRow.amount > 0 && prevLabel !== null
+        ? `, ${trendFromPrevious(currentRow.amount, prevRow.amount, prevLabel, figures, `${currentRow.name} ${prevLabel}`)}`
+        : "";
+    const answer = `${capitalise(label)}: ${rowTexts.join(", ")}${comparison}.`;
+    return { answer, figures: figures.all(), daysRecorded: ranked.daysRecorded, period: periodOf(range), function: intent.function };
+  }
+
+  const periodTotal = totals === null ? 0 : direction === "IN" ? totals.masuk : totals.keluar;
+  const topSum = ranked.rows.reduce((sum, row) => sum + row.amount, 0);
+  const totalContext =
+    periodTotal > 0 && periodTotal >= topSum
+      ? `, dari total ${direction === "IN" ? "masuk" : "keluar"} ${figures.money(direction === "IN" ? "Total masuk" : "Total keluar", periodTotal)}`
+      : "";
+  const answer = `${rankedHeading(isByItem, direction)} ${label}: ${rowTexts.join(", ")}${totalContext}.`;
   return { answer, figures: figures.all(), daysRecorded: ranked.daysRecorded, period: periodOf(range), function: intent.function };
 }
 
@@ -149,7 +212,18 @@ async function answerCompare(
   }
   const selected = lines.filter(([name]) => intent.direction === null || name === (intent.direction === "IN" ? "Masuk" : "Keluar"));
   const answer = selected
-    .map(([name, a, b]) => `${name} ${labelA} ${figures.money(`${name} ${labelA}`, a)}, ${labelB} ${figures.money(`${name} ${labelB}`, b)} (${trendWord(a, b)}).`)
+    .map(([name, a, b], index) => {
+      const first = figures.money(`${name} ${labelA}`, a);
+      if (a === b) {
+        return index === 0 ? `${name} ${labelA} ${first} sama dengan ${labelB}.` : `${name} ${first} (sama).`;
+      }
+      const second = figures.money(`${name} ${labelB}`, b);
+      const delta = figures.money(`Selisih ${name}`, Math.abs(a - b));
+      const directionWord = a > b ? "naik" : "turun";
+      return index === 0
+        ? `${name} ${labelA} ${first}, ${labelB} ${second} (${directionWord} ${delta}).`
+        : `${name} ${first} vs ${second} (${directionWord} ${delta}).`;
+    })
     .join(" ");
   return { answer, figures: figures.all(), daysRecorded: current.daysRecorded, period: periodOf(range), function: intent.function };
 }
@@ -159,7 +233,9 @@ async function answerOpenBalances(intent: AskIntent, queries: TanyaQueries): Pro
   const kind = intent.balance ?? "BOTH";
   if (kind === "BOTH") {
     const [piutang, utang] = await Promise.all([queries.openBalances("PIUTANG"), queries.openBalances("UTANG")]);
-    const answer = `Piutang ${figures.money("Piutang", piutang.total)} · Utang ${figures.money("Utang", utang.total)}.`;
+    const piutangPart = formatBalanceSummary("Piutang", piutang, figures);
+    const utangPart = formatBalanceSummary("Utang", utang, figures);
+    const answer = `${piutangPart} · ${utangPart}.`;
     return { answer, figures: figures.all(), daysRecorded: null, period: null, function: intent.function };
   }
   const balances = await queries.openBalances(kind);
@@ -171,9 +247,34 @@ async function answerOpenBalances(intent: AskIntent, queries: TanyaQueries): Pro
     const name = row.personName ?? "Tanpa nama";
     return `${name} ${figures.money(name, row.remaining)}`;
   });
+  const remainingCount = balances.rows.length - TOP_BALANCES;
+  const overflow = remainingCount > 0 ? `, dan ${figures.count("Lainnya", remainingCount, "orang")} lainnya` : "";
   const heading = kind === "PIUTANG" ? "Belum bayar" : "Belum dibayar ke";
-  const answer = `${heading}: ${rowTexts.join(", ")}. Total ${figures.money("Total", balances.total)}.`;
+  const answer = `${heading}: ${rowTexts.join(", ")}${overflow}. Total ${figures.money("Total", balances.total)}.`;
   return { answer, figures: figures.all(), daysRecorded: null, period: null, function: intent.function };
+}
+
+function formatBalanceSummary(label: string, balances: OpenBalances, figures: FigureList): string {
+  const total = figures.money(label, balances.total);
+  const top = balances.rows[0];
+  if (top === undefined || top.remaining <= 0) {
+    return `${label} ${total}`;
+  }
+  const name = top.personName ?? "Tanpa nama";
+  return `${label} ${total} (terbesar ${name} ${figures.money(name, top.remaining)})`;
+}
+
+function trendFromPrevious(
+  current: number,
+  previous: number,
+  prevLabel: string,
+  figures: FigureList,
+  figureLabel: string,
+): string {
+  if (current === previous) {
+    return `sama dengan ${prevLabel}`;
+  }
+  return `${current > previous ? "naik" : "turun"} dari ${prevLabel} (${figures.money(figureLabel, previous)})`;
 }
 
 function rankedHeading(isByItem: boolean, direction: "IN" | "OUT"): string {
@@ -197,6 +298,10 @@ class FigureList {
 
   quantity(label: string, quantity: string, unit: string | null): string {
     return this.add({ label, value: Number(quantity), unit: unit ?? "" });
+  }
+
+  count(label: string, value: number, unit: string): string {
+    return this.add({ label, value, unit });
   }
 
   all(): TanyaFigure[] {
