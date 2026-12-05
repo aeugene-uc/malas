@@ -67,3 +67,7 @@ test("listsTheFixedCategoriesByDirectionInTheVoicePrompt", () => {
   assert.match(VOICE_SYSTEM_PROMPT, /Penjualan, Pendapatan lain, Modal masuk, Pinjaman masuk, Uang titipan/);
   assert.match(VOICE_SYSTEM_PROMPT, /Barang dagangan, Bahan, Operasional, Gaji, Sewa, Lainnya, Ambil pribadi, Bayar pinjaman, Uang titipan/);
 });
+
+test("tellsTheModelThatACustomerPayingDebtIsIn", () => {
+  assert.match(VOICE_SYSTEM_PROMPT, /"Pak Joko bayar utang"/);
+});

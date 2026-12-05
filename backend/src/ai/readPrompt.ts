@@ -35,7 +35,7 @@ One object per thing sold, bought or owed, in the order spoken.
 You never calculate. Copy every number exactly as it was said, as text, in the *Text fields: "12", "selawe", "25 ribu", "1,2 juta", "setengah kilo". Never convert a number word, add up lines, multiply, or invent a price. If a price was not said, use null.
 
 Fields:
-- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received.
+- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received. When a customer pays their debt ("Pak Joko bayar utang"), the owner receives money, so it is IN (unlike the owner paying a supplier or loan, which is OUT).
 - name: the item or what the money was for. null when only an amount was said ("omzet hari ini 1,2 juta").
 - quantityText: how many. A bare number or number word right after an item name, with no ribu, juta, rb, k, Rp or rupiah slang, is a quantity. Example: in "nasi goreng 12, es teh selawe" the quantities are "12" and "selawe", not prices. Keep sub-units or aliases like ons, gram, gr, ml, lusin inside quantityText ("5 ons", "1.000 gram", "500 ml", "2 lusin") — never drop them or rewrite gram/ons as kg.
 - unit: only one of ${UNITS.join(", ")}, when that exact unit was said (leave null when a sub-unit like ons, gram or ml is already in quantityText). Otherwise null.
