@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changeRatio, countOpenDays, missedDays, periodFromStart, previousPeriod, rankLines, weekdayName, type RankLine } from "../../src/services/analytics.js";
+import { aggregateByWeekday, changeRatio, countOpenDays, missedDays, periodFromStart, previousPeriod, rankLines, weekdayName, type RankLine, type WeekdayLine } from "../../src/services/analytics.js";
 import { splitPayments } from "../../src/services/tanyaQueries.js";
 
 // Sunday 15 November 2026.
@@ -83,4 +83,72 @@ test("putsMoneyNotCountedInProfitInItsOwnGroupsNetOfMoneyBack", () => {
 test("namesTheWeekdayForTheSameDayLastWeek", () => {
   assert.equal(weekdayName("2026-11-10"), "Selasa");
   assert.equal(weekdayName("2026-11-15"), "Minggu");
+});
+
+test("aggregatesMasukByWeekdayItemAndDailyBucketsForMingguAndBulan", () => {
+  // Week Mon 2026-11-09 .. Sun 2026-11-15.
+  const range = { from: "2026-11-09", to: "2026-11-15" };
+  const nasi = { id: "item-nasi", name: "Nasi goreng" };
+  const teh = { id: "item-teh", name: "Es teh" };
+  const returOnly = { id: "item-retur", name: "Bakso" };
+  const lines: WeekdayLine[] = [
+    { businessDate: "2026-11-09", lineTotal: 150_000, countedInProfit: true, item: nasi },
+    { businessDate: "2026-11-09", lineTotal: 50_000, countedInProfit: true, item: null }, // lump sum
+    { businessDate: "2026-11-09", lineTotal: 500_000, countedInProfit: false, item: null }, // Modal masuk: excluded
+    { businessDate: "2026-11-11", lineTotal: 30_000, countedInProfit: true, item: teh },
+    { businessDate: "2026-11-14", lineTotal: 200_000, countedInProfit: true, item: nasi },
+    { businessDate: "2026-11-14", lineTotal: 20_000, countedInProfit: true, item: returOnly },
+    { businessDate: "2026-11-14", lineTotal: -20_000, countedInProfit: true, item: returOnly }, // netted to 0: excluded from items
+  ];
+  const result = aggregateByWeekday({
+    period: "minggu",
+    range,
+    lines,
+    recordedDates: ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-14"],
+  });
+
+  assert.equal(result.weekdays.length, 7);
+  assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 200_000, daysRecorded: 1, averageMasuk: 200_000 });
+  // Tuesday had an entry (e.g. OUT expense) with 0 IN sales.
+  assert.deepEqual(result.weekdays[1], { weekday: 2, masuk: 0, daysRecorded: 1, averageMasuk: 0 });
+  assert.deepEqual(result.weekdays[2], { weekday: 3, masuk: 30_000, daysRecorded: 1, averageMasuk: 30_000 });
+  assert.deepEqual(result.weekdays[5], { weekday: 6, masuk: 200_000, daysRecorded: 1, averageMasuk: 200_000 });
+  assert.deepEqual(result.weekdays[6], { weekday: 7, masuk: 0, daysRecorded: 0, averageMasuk: 0 });
+
+  assert.deepEqual(result.items, [
+    { id: "item-nasi", name: "Nasi goreng", masuk: 350_000, masukByWeekday: [150_000, 0, 0, 0, 0, 200_000, 0] },
+    { id: "item-teh", name: "Es teh", masuk: 30_000, masukByWeekday: [0, 0, 30_000, 0, 0, 0, 0] },
+  ]);
+
+  assert.equal(result.totals.bucket, "day");
+  assert.deepEqual(result.totals.rows, [
+    { from: "2026-11-09", masuk: 200_000 },
+    { from: "2026-11-10", masuk: 0 },
+    { from: "2026-11-11", masuk: 30_000 },
+    { from: "2026-11-12", masuk: 0 },
+    { from: "2026-11-13", masuk: 0 },
+    { from: "2026-11-14", masuk: 200_000 },
+    { from: "2026-11-15", masuk: 0 },
+  ]);
+});
+
+test("usesMonthlyBucketsForTahunAndAveragesAcrossMultipleOccurrencesOfAWeekday", () => {
+  // Two Mondays in Jan-Mar 2026: 2026-01-05 (100k) and 2026-03-02 (200k).
+  const result = aggregateByWeekday({
+    period: "tahun",
+    range: { from: "2026-01-01", to: "2026-03-15" },
+    lines: [
+      { businessDate: "2026-01-05", lineTotal: 100_000, countedInProfit: true, item: { id: "i1", name: "Kopi" } },
+      { businessDate: "2026-03-02", lineTotal: 200_000, countedInProfit: true, item: { id: "i1", name: "Kopi" } },
+    ],
+    recordedDates: ["2026-01-05", "2026-03-02"],
+  });
+
+  assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 300_000, daysRecorded: 2, averageMasuk: 150_000 });
+  assert.equal(result.totals.bucket, "month");
+  assert.deepEqual(result.totals.rows, [
+    { from: "2026-01-01", masuk: 100_000 },
+    { from: "2026-02-01", masuk: 0 },
+    { from: "2026-03-01", masuk: 200_000 },
+  ]);
 });

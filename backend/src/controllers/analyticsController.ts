@@ -33,6 +33,11 @@ export const byCategory = handleAsync(async (req, res) => {
   res.json({ rows: await analyticsService.getRankedRows(readAuth(res).storeId, { period, start, direction, mode: "category" }) });
 });
 
+export const byWeekday = handleAsync(async (req, res) => {
+  const { period, start } = readPeriodQuery(req);
+  res.json(await analyticsService.getByWeekday(readAuth(res).storeId, period, start));
+});
+
 export const alerts = handleAsync(async (_req, res) => {
   res.json({ alerts: await analyticsService.getAlerts(readAuth(res).storeId) });
 });

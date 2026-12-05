@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { prisma } from "../../src/db.js";
 import { addDays } from "../../src/services/analytics.js";
-import { getAlerts, getHome, getRankedRows, getSummary } from "../../src/services/analyticsService.js";
+import { getAlerts, getByWeekday, getHome, getRankedRows, getSummary } from "../../src/services/analyticsService.js";
 import { resolveBusinessDate } from "../../src/services/businessDate.js";
 import { fixedCategoryRows } from "../../src/services/categories.js";
 import { normaliseName } from "../../src/services/normaliseName.js";
@@ -165,6 +165,38 @@ test("raisesNoAlertsWhenPeringatanIsOff", async () => {
   const home = await getHome(otherOwner.storeId);
   assert.deepEqual(home.cards.alerts, []);
   assert.equal(await prisma.alert.count({ where: { storeId: otherOwner.storeId } }), 0);
+});
+
+test("breaksDownMasukByWeekdayItemAndDailyTotalsExcludingModalDeletedAndOtherStores", async () => {
+  const result = await getByWeekday(owner.storeId, "bulan", OCTOBER.from);
+  assert.equal(result.weekdays.length, 7);
+  // Mon Oct 5 (150k Es teh) + Mon Oct 12 (30k Pak Budi bon) = 180k across 2 Mondays.
+  assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 180_000, daysRecorded: 2, averageMasuk: 90_000 });
+  // Tue Oct 6 deleted; Tue Oct 20 had OUT Ambil pribadi -> 0 masuk, 1 recorded day.
+  assert.deepEqual(result.weekdays[1], { weekday: 2, masuk: 0, daysRecorded: 1, averageMasuk: 0 });
+  // Sat Oct 10 (1M Kue lapis).
+  assert.deepEqual(result.weekdays[5], { weekday: 6, masuk: 1_000_000, daysRecorded: 1, averageMasuk: 1_000_000 });
+  // Sun Oct 11 (20k lump sum).
+  assert.deepEqual(result.weekdays[6], { weekday: 7, masuk: 20_000, daysRecorded: 1, averageMasuk: 20_000 });
+
+  assert.deepEqual(
+    result.items.map((item) => [item.name, item.masuk, item.masukByWeekday]),
+    [
+      ["Kue lapis", 1_000_000, [0, 0, 0, 0, 0, 1_000_000, 0]],
+      ["Es teh", 150_000, [150_000, 0, 0, 0, 0, 0, 0]],
+    ],
+  );
+  assert.equal(result.totals.bucket, "day");
+  assert.equal(result.totals.rows.length, 31);
+  assert.deepEqual(
+    result.totals.rows.filter((row) => row.masuk > 0),
+    [
+      { from: "2026-10-05", masuk: 150_000 },
+      { from: "2026-10-10", masuk: 1_000_000 },
+      { from: "2026-10-11", masuk: 20_000 },
+      { from: "2026-10-12", masuk: 30_000 },
+    ],
+  );
 });
 
 // ---- Seed ------------------------------------------------------------------

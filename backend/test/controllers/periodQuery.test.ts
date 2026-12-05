@@ -27,7 +27,7 @@ after(() => server.close());
 
 test("refusesBerandaAndAnalisisWithoutSigningIn", async () => {
   const port = (server.address() as { port: number }).port;
-  for (const path of ["/home", "/analytics/summary?period=bulan&from=2026-11-01", "/analytics/by-item", "/analytics/by-category", "/alerts"]) {
+  for (const path of ["/home", "/analytics/summary?period=bulan&from=2026-11-01", "/analytics/by-item", "/analytics/by-category", "/analytics/by-weekday?period=bulan&from=2026-11-01", "/alerts"]) {
     const response = await fetch(`http://127.0.0.1:${port}/api/v1${path}`);
     assert.equal(response.status, 401, path);
   }

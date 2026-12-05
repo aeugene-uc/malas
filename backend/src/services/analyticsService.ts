@@ -2,6 +2,7 @@ import type { Store } from "@prisma/client";
 import { prisma } from "../db.js";
 import {
   addDays,
+  aggregateByWeekday,
   changeRatio,
   countOpenDays,
   missedDays,
@@ -10,6 +11,7 @@ import {
   rankLines,
   weekdayName,
   type AnalysisPeriod,
+  type ByWeekdayResult,
   type DateRange,
   type ShareRow,
 } from "./analytics.js";
@@ -153,6 +155,41 @@ export async function getRankedRows(
     })),
     options.mode,
   );
+}
+
+export async function getByWeekday(storeId: string, period: AnalysisPeriod, start: string): Promise<ByWeekdayResult> {
+  const { today } = await loadStore(storeId);
+  const range = periodFromStart(period, start, today);
+  if (range.from > range.to) {
+    return aggregateByWeekday({ period, range, lines: [], recordedDates: [] });
+  }
+  const [lines, recorded] = await Promise.all([
+    prisma.line.findMany({
+      where: { transaction: { storeId, deletedAt: null, direction: "IN", businessDate: dateFilter(range) } },
+      select: {
+        lineTotal: true,
+        item: { select: { id: true, name: true } },
+        category: { select: { countedInProfit: true } },
+        transaction: { select: { businessDate: true } },
+      },
+    }),
+    prisma.transaction.findMany({
+      where: { storeId, deletedAt: null, businessDate: dateFilter(range) },
+      select: { businessDate: true },
+      distinct: ["businessDate"],
+    }),
+  ]);
+  return aggregateByWeekday({
+    period,
+    range,
+    lines: lines.map((line) => ({
+      businessDate: line.transaction.businessDate.toISOString().slice(0, 10),
+      lineTotal: line.lineTotal,
+      countedInProfit: line.category?.countedInProfit ?? null,
+      item: line.item,
+    })),
+    recordedDates: recorded.map((entry) => entry.businessDate.toISOString().slice(0, 10)),
+  });
 }
 
 export async function getAlerts(storeId: string): Promise<AlertJson[]> {
