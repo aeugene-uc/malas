@@ -68,6 +68,12 @@ class DraftViewModel extends ChangeNotifier {
 
   bool get isAllSaved => _saveResults.every((result) => result != null);
 
+  /// F17: a line with no price would save a wrong total, so Simpan waits
+  /// until the owner types one.
+  bool get isEveryLinePriced => drafts.every(
+    (draft) => draft.lines.every((line) => line.lineTotal != null),
+  );
+
   /// The date the drafts will save under; null means Hari ini.
   String? get businessDate => drafts.isEmpty ? null : drafts.first.businessDate;
 
@@ -97,7 +103,7 @@ class DraftViewModel extends ChangeNotifier {
   }) {
     final draft = drafts[draftIndex];
     edit(draft.lines[lineIndex]);
-    draft.recomputeTotal();
+    draft.recomputeTotal(businessToday: _businessToday);
     notifyListeners();
   }
 

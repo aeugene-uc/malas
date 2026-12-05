@@ -428,6 +428,7 @@ final Map<String, Object> mockBodiesByRoute = {
             'itemId': 'item-1',
             'itemName': 'Nasi goreng',
             'categoryId': 'cat-1',
+            'categoryName': 'Penjualan',
             'quantity': '12',
             'unit': 'porsi',
             'unitPrice': 15000,
@@ -437,6 +438,7 @@ final Map<String, Object> mockBodiesByRoute = {
             'itemId': 'item-2',
             'itemName': 'Es teh',
             'categoryId': 'cat-1',
+            'categoryName': 'Penjualan',
             // "es teh selawe": selawe is a quantity (spec 7.3), and with
             // no saved price yet the line has no total.
             'quantity': '25',
@@ -463,6 +465,7 @@ final Map<String, Object> mockBodiesByRoute = {
             'itemId': null,
             'itemName': 'Gas',
             'categoryId': 'cat-ops',
+            'categoryName': 'Operasional',
             'quantity': null,
             'unit': null,
             'unitPrice': null,
@@ -487,6 +490,7 @@ final Map<String, Object> mockBodiesByRoute = {
             'itemId': null,
             'itemName': null,
             'categoryId': 'cat-1',
+            'categoryName': 'Penjualan',
             'quantity': null,
             'unit': null,
             'unitPrice': null,

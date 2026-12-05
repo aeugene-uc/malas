@@ -320,6 +320,13 @@ class _DraftLineRow extends StatelessWidget {
               : _draftMoney(draft.direction, lineTotal),
           tone: tone,
           icon: icon,
+          tags: [
+            if (lineTotal == null)
+              const TagChip('Belum ada harga', tone: TagTone.perhatian),
+            if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
+            if (line.categoryName case final categoryName?)
+              TagChip(categoryName),
+          ],
           onTap: () => _openLineEditor(context, viewModel),
         ),
         if (lineWarnings.isNotEmpty)
@@ -448,7 +455,7 @@ class _SimpanBar extends StatelessWidget {
                     ? 'Menyimpan…'
                     : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
                 isLoading: viewModel.isSaving,
-                onPressed: viewModel.isSaving
+                onPressed: viewModel.isSaving || !viewModel.isEveryLinePriced
                     ? null
                     : () => _simpan(context, viewModel),
               ),
@@ -490,12 +497,17 @@ class LineEdit {
       ..quantity = quantity
       ..unit = unit
       ..unitPrice = unitPrice
-      ..lineTotal = lineTotal;
+      // A blank Total with a quantity and Harga satuan is their product, as
+      // the server computes it on Simpan.
+      ..lineTotal =
+          lineTotal ??
+          multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
   }
 }
 
 /// Spec §7.3: tapping a line shows the rest of it. An empty field saves as
-/// empty, flagged by the server, never blocked (§5.4).
+/// empty, flagged by the server, except an empty price, which keeps Simpan
+/// off (F17).
 class LineEditorSheet extends StatefulWidget {
   const LineEditorSheet({super.key, required this.line});
 
