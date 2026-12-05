@@ -84,4 +84,20 @@ void main() {
     expect(formatWeekdayShort('2026-11-10'), 'Sel');
     expect(formatWeekdayShort('2026-11-15'), 'Min');
   });
+
+  test('formatRupiahShortSaysRbAndJtAsOwnersDo', () {
+    expect(formatRupiahShort(0), '0');
+    expect(formatRupiahShort(900), '900');
+    expect(formatRupiahShort(650000), '650rb');
+    expect(formatRupiahShort(999600), '1jt');
+    expect(formatRupiahShort(1040000), '1jt');
+    expect(formatRupiahShort(1250000), '1,3jt');
+    expect(formatRupiahShort(4500000), '4,5jt');
+    expect(formatRupiahShort(-650000), '-650rb');
+  });
+
+  test('formatIsoWeekdayNamesSeninToMinggu', () {
+    expect(formatIsoWeekday(DateTime.monday), 'Senin');
+    expect(formatIsoWeekday(DateTime.sunday), 'Minggu');
+  });
 }
