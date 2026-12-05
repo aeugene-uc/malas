@@ -84,6 +84,7 @@ class Draft {
     required this.lines,
     required this.payments,
     this.linkedTransactionId,
+    this.paymentLabel,
   });
 
   factory Draft.fromJson(Map<String, Object?> json) {
@@ -108,6 +109,7 @@ class Draft {
           DraftPayment.fromJson(paymentJson as Map<String, Object?>),
       ],
       linkedTransactionId: json['linkedTransactionId'] as String?,
+      paymentLabel: json['paymentLabel'] as String?,
     );
   }
 
@@ -182,15 +184,34 @@ class Draft {
     this.businessDate = businessDate;
   }
 
+  /// How the owner said they were paid in full ("cash", "QRIS"), or null
+  /// when they weren't. Read only while [payments] is empty; not sent back.
+  final String? paymentLabel;
+
   /// Keeps the provisional total in step after the owner edits a line, by
   /// the backend's draft rule: the sum of the line totals that are known.
   /// The server recomputes everything on Simpan; this is only what the owner
   /// sees meanwhile. A draft paid in full stays paid in full.
-  void recomputeTotal() {
+  void recomputeTotal({required String businessToday}) {
     final isPaidInFull =
         payments.length == 1 && payments.single.amount == total;
     total = lines.fold(0, (sum, line) => sum + (line.lineTotal ?? 0));
-    if (isPaidInFull) payments.single.amount = total;
+    if (isPaidInFull) {
+      payments.single.amount = total;
+      return;
+    }
+    // A cash sale read with no price comes without a payment, since a
+    // payment can't be Rp 0. Once the owner prices it, it is paid again.
+    final label = paymentLabel;
+    if (payments.isEmpty && total > 0 && label != null) {
+      payments.add(
+        DraftPayment(
+          date: businessDate ?? businessToday,
+          amount: total,
+          label: label,
+        ),
+      );
+    }
   }
 
   Map<String, Object?> toJson() {
@@ -293,4 +314,14 @@ class DraftPayment {
   Map<String, Object?> toJson() {
     return {'date': date, 'amount': amount, 'label': label};
   }
+}
+
+/// Quantity times unit price in whole rupiah, rounded as the server's
+/// `multiplyQuantity` rounds (half up), so the owner sees what will save.
+int? multiplyQuantity({required String? quantity, required int? unitPrice}) {
+  if (quantity == null || unitPrice == null) return null;
+  final parsedQuantity = double.tryParse(quantity);
+  if (parsedQuantity == null) return null;
+  final milli = (parsedQuantity * 1000 + 0.5).floor();
+  return (milli * unitPrice / 1000 + 0.5).floor();
 }

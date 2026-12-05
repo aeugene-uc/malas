@@ -497,7 +497,11 @@ class LineEdit {
       ..quantity = quantity
       ..unit = unit
       ..unitPrice = unitPrice
-      ..lineTotal = lineTotal;
+      // A blank Total with a quantity and Harga satuan is their product, as
+      // the server computes it on Simpan.
+      ..lineTotal =
+          lineTotal ??
+          multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
   }
 }
 

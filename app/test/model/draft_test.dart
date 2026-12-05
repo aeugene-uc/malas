@@ -69,7 +69,7 @@ void main() {
     final draft = readMock().drafts.first;
 
     draft.lines[1].lineTotal = 75000;
-    draft.recomputeTotal();
+    draft.recomputeTotal(businessToday: '2026-11-11');
 
     expect(draft.total, 255000);
     expect(draft.payments.single.amount, 255000);
@@ -79,7 +79,7 @@ void main() {
     final bon = readMock().drafts[2];
 
     bon.lines.single.lineTotal = 35000;
-    bon.recomputeTotal();
+    bon.recomputeTotal(businessToday: '2026-11-11');
 
     expect(bon.total, 35000);
     expect(bon.payments, isEmpty);
@@ -113,5 +113,32 @@ void main() {
     expect(gas.isNewItem, isTrue);
     expect(lumpSum.isNewItem, isFalse);
     expect(gas.toJson().containsKey('categoryName'), isFalse);
+  });
+
+  test('anUnpricedCashSaleIsPaidInFullOnceTheOwnerPricesIt', () {
+    final sale = Draft.fromJson({
+      ...readMock().drafts[2].toJson(),
+      'total': 0,
+      'payments': <Object?>[],
+      'paymentLabel': 'QRIS',
+    })..lines.single.lineTotal = null;
+    sale.recomputeTotal(businessToday: '2026-11-11');
+    expect(sale.payments, isEmpty);
+
+    sale.lines.single.lineTotal = 45000;
+    sale.recomputeTotal(businessToday: '2026-11-11');
+
+    expect(sale.payments.single.amount, 45000);
+    expect(sale.payments.single.label, 'QRIS');
+    expect(sale.payments.single.date, '2026-11-11');
+    expect(sale.toJson().containsKey('paymentLabel'), isFalse);
+  });
+
+  test('multiplyQuantityRoundsHalfUpLikeTheServer', () {
+    expect(multiplyQuantity(quantity: '4', unitPrice: 5000), 20000);
+    expect(multiplyQuantity(quantity: '0.333', unitPrice: 14000), 4662);
+    expect(multiplyQuantity(quantity: '0.5', unitPrice: 3), 2);
+    expect(multiplyQuantity(quantity: null, unitPrice: 5000), isNull);
+    expect(multiplyQuantity(quantity: '4', unitPrice: null), isNull);
   });
 }

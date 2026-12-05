@@ -103,7 +103,7 @@ class DraftViewModel extends ChangeNotifier {
   }) {
     final draft = drafts[draftIndex];
     edit(draft.lines[lineIndex]);
-    draft.recomputeTotal();
+    draft.recomputeTotal(businessToday: _businessToday);
     notifyListeners();
   }
 

@@ -171,6 +171,29 @@ void main() {
     expect(simpanButton().onPressed, isNotNull);
   });
 
+  testWidgets('aBlankTotalWithQuantityAndHargaSatuanPricesTheLine', (
+    tester,
+  ) async {
+    await _openDraftFromHost(tester, _RecordingAdapter());
+
+    await tester.tap(find.text('Es teh'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Harga satuan'),
+      '5.000',
+    );
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belum ada harga'), findsNothing);
+    expect(
+      tester
+          .widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
   group('input parsing', () {
     test('parseRupiahInputReadsWholeRupiah', () {
       expect(parseRupiahInput('Rp 12.500'), 12500);
