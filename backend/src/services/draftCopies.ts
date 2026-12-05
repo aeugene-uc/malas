@@ -10,6 +10,7 @@ export type CopyLine = {
   itemId: string | null;
   itemName: string | null;
   categoryId: string | null;
+  categoryName: string | null;
   categoryHint: null;
   quantity: string | null;
   unit: string | null;
@@ -30,6 +31,7 @@ export type CopyDraft = {
   linkedTransactionId: string | null;
   lines: CopyLine[];
   payments: { date: string; amount: number; label: string | null }[];
+  paymentLabel: string | null;
 };
 
 export type SourceEntry = {
@@ -38,7 +40,7 @@ export type SourceEntry = {
   total: number;
   person: { id: string; name: string } | null;
   paid: number;
-  lines: { itemId: string | null; itemName: string | null; categoryId: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
+  lines: { itemId: string | null; itemName: string | null; categoryId: string | null; categoryName: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
 };
 
 export async function buildDraftFor(options: { storeId: string; transactionId: string; kind: "REPEAT" | "RETUR" }): Promise<{ drafts: CopyDraft[]; warnings: never[] }> {
@@ -59,6 +61,7 @@ export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
     linkedTransactionId: null,
     lines: entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity, lineTotal: line.lineTotal })),
     payments: isPaidInFull ? [{ date: today, amount: entry.total, label: "cash" }] : [],
+    paymentLabel: isPaidInFull ? "cash" : null,
   };
 }
 
@@ -69,15 +72,15 @@ export function buildReturDraft(entry: SourceEntry, today: string): CopyDraft {
   // The whole line back by default, at what was charged: a discounted sale
   // refunds the discounted amount.
   const lines = entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
-  return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [] };
+  return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [], paymentLabel: null };
 }
 
-function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" | "linkedTransactionId" | "lines" | "payments"> {
+function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" | "linkedTransactionId" | "lines" | "payments" | "paymentLabel"> {
   return { businessDate: today, direction: entry.direction, personId: entry.person?.id ?? null, personName: entry.person?.name ?? null, dueDate: null, source: "TYPED", inputId: null, note: null };
 }
 
 function toCopyLine(line: SourceEntry["lines"][number], money: { quantity: string | null; lineTotal: number | null }): CopyLine {
-  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal };
+  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal };
 }
 
 function negate(quantity: string): string {
@@ -93,7 +96,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       total: true,
       person: { select: { id: true, name: true } },
       payments: { select: { amount: true } },
-      lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
+      lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, category: { select: { name: true } }, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
     },
   });
   if (transaction === null) {
@@ -109,6 +112,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       itemId: line.itemId,
       itemName: line.item?.name ?? null,
       categoryId: line.categoryId,
+      categoryName: line.category?.name ?? null,
       quantity: line.quantity?.toString() ?? null,
       unit: line.unit,
       unitPrice: line.unitPrice,

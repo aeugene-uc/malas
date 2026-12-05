@@ -329,3 +329,87 @@ test("stillMovesMoneyInQuantityTextToAmountEvenWhenHeardUnitIsSet", () => {
   );
   assert.deepEqual(warnings, []);
 });
+
+test("resolvesCategoryIdCategoryNameAndCanonicalItemNameForConfirmationScreen", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [savedItemKey("IN", "Nasi Goreng"), { id: "item-nasi", name: "Nasi Goreng", categoryId: "cat-jual", unit: "porsi", savedPrice: 15_000 }],
+      [savedItemKey("IN", "Es Teh"), { id: "item-teh", name: "Es Teh", categoryId: "cat-jual", unit: null, savedPrice: null }],
+    ]),
+    personIdsByName: new Map(),
+    categories: [
+      { id: "cat-jual", name: "Penjualan", direction: "IN" },
+      { id: "cat-lain-in", name: "Pendapatan lain", direction: "IN" },
+      { id: "cat-ops", name: "Operasional", direction: "OUT" },
+      { id: "cat-bahan", name: "Bahan", direction: "OUT" },
+      { id: "cat-lain-out", name: "Lainnya", direction: "OUT" },
+    ],
+  };
+
+  const { drafts } = buildDrafts({
+    heardLines: [
+      heard({ direction: "IN", name: "nasi  goreng", quantityText: "2" }),
+      heard({ direction: "IN", name: "es teh", quantityText: "3" }),
+      heard({ direction: "IN", name: "kopi susu", quantityText: "1" }),
+      heard({ direction: "OUT", name: "gas", amountText: "25 ribu", category: "bahan bakar" }),
+      heard({ direction: "OUT", name: "gula", quantityText: "2 kg", amountText: "30 ribu" }),
+    ],
+    source: "VOICE",
+    inputId: "input-f17",
+    todayBusinessDate: today,
+    saved,
+  });
+
+  const inLines = drafts.find((draft) => draft.direction === "IN")?.lines ?? [];
+  const outLines = drafts.find((draft) => draft.direction === "OUT")?.lines ?? [];
+
+  assert.deepEqual(
+    inLines.map((line) => [line.itemId, line.itemName, line.categoryId, line.categoryName, line.unitPrice, line.lineTotal]),
+    [
+      ["item-nasi", "Nasi Goreng", "cat-jual", "Penjualan", 15_000, 30_000],
+      // Existing item without saved price keeps unitPrice/lineTotal null so Simpan stays off.
+      ["item-teh", "Es Teh", "cat-jual", "Penjualan", null, null],
+      // New item gets itemId null, default IN category, and null prices.
+      [null, "kopi susu", "cat-jual", "Penjualan", null, null],
+    ],
+  );
+  assert.deepEqual(
+    outLines.map((line) => [line.itemId, line.itemName, line.categoryId, line.categoryName, line.lineTotal]),
+    [
+      [null, "gas", "cat-ops", "Operasional", 25_000],
+      [null, "gula", "cat-bahan", "Bahan", 30_000],
+    ],
+  );
+});
+
+test("setsPaymentLabelForPaidInFullDraftsIncludingAllUnpricedOnesAndNullOtherwise", () => {
+  const { drafts } = build([
+    // All-unpriced cash sale: payments stays empty at total 0, paymentLabel carries "cash".
+    heard({ direction: "IN", name: "bakso", quantityText: "3" }),
+    // All-unpriced QRIS sale: keeps "qris" label.
+    heard({ direction: "IN", name: "soto", quantityText: "2", paymentLabel: "qris" }),
+    // Unpriced bon: not paid in full.
+    heard({ direction: "IN", name: "mie ayam", quantityText: "1", person: "Pak Budi", paidText: "0" }),
+    // Unpriced partial payment: not paid in full.
+    heard({ direction: "IN", name: "es campur", quantityText: "2", person: "Bu Ani", paidText: "20 ribu" }),
+    // Priced paid-in-full sale.
+    heard({ direction: "OUT", name: "gas", amountText: "25 ribu", paymentLabel: "transfer" }),
+    // Priced partial DP: not paid in full.
+    heard({ direction: "IN", name: "kue", amountText: "1 juta", person: "Bu Sari", paidText: "300 ribu" }),
+    // Priced unreadable partial: not paid in full.
+    heard({ direction: "IN", name: "nasi", amountText: "30 ribu", person: "Pak Joko", paidText: "sebagian" }),
+  ]);
+
+  assert.deepEqual(
+    drafts.map((draft) => [draft.lines[0]?.itemName, draft.total, draft.payments.length, draft.paymentLabel]),
+    [
+      ["bakso", 0, 0, "cash"],
+      ["soto", 0, 0, "qris"],
+      ["mie ayam", 0, 0, null],
+      ["es campur", 0, 0, null],
+      ["gas", 25_000, 1, "transfer"],
+      ["kue", 1_000_000, 1, null],
+      ["nasi", 30_000, 0, null],
+    ],
+  );
+});

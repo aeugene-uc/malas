@@ -1,5 +1,6 @@
 import type { HeardLine, PaymentLabel } from "../ai/readPrompt.js";
 import { buildWarning, type Warning } from "../warnings.js";
+import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
 
@@ -12,8 +13,8 @@ export type InputSource = "VOICE" | "PHOTO" | "NOTEBOOK";
 
 // What the store already has, keyed with savedItemKey and normaliseName. Spec
 // §7.3: a known name is matched silently and code fills its price.
-export type SavedItem = { id: string; categoryId: string | null; unit: Unit | null; savedPrice: number | null };
-export type SavedRecords = { itemsByKey: Map<string, SavedItem>; personIdsByName: Map<string, string> };
+export type SavedItem = { id: string; name?: string; categoryId: string | null; unit: Unit | null; savedPrice: number | null };
+export type SavedRecords = { itemsByKey: Map<string, SavedItem>; personIdsByName: Map<string, string>; categories?: SavedCategory[] };
 
 // A sold item and a bought item can share a name ("gula" sold and bought), so
 // the direction is part of the key.
@@ -25,6 +26,8 @@ export type DraftLine = {
   itemId: string | null;
   itemName: string | null;
   categoryId: string | null;
+  // Display name of the resolved store category for the confirmation screen (F17).
+  categoryName: string | null;
   // The model's guess. The server picks the real category from the fixed list.
   categoryHint: string | null;
   quantity: string | null;
@@ -49,6 +52,10 @@ export type Draft = {
   note: null;
   lines: DraftLine[];
   payments: DraftPayment[];
+  // Non-null when the draft is meant to be paid in full ("cash", "QRIS", ...),
+  // so F17 can add the payment once the owner types missing prices on a
+  // zero-total draft. Null for bon, tempo or partial payment.
+  paymentLabel: PaymentLabel | null;
 };
 
 export type DraftWarning = Warning & { draftIndex: number; lineIndex: number };
@@ -165,6 +172,7 @@ function startDraft(
     note: null,
     lines: [],
     payments: [],
+    paymentLabel: null,
   };
   if (businessDate !== context.todayBusinessDate) {
     draft.businessDate = businessDate;
@@ -187,11 +195,20 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   const savedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
   // Spec §7.3: code fills prices from saved items when none was said.
   const unitPrice = heardUnitPrice ?? savedItem?.savedPrice ?? null;
+  const itemName = savedItem?.name ?? heard.name;
+  const resolvedCategory = resolveCategory({
+    direction: heard.direction,
+    savedCategoryId: savedItem?.categoryId ?? null,
+    categoryHint: heard.category,
+    itemName,
+    categories: saved.categories ?? [],
+  });
 
   const line: DraftLine = {
     itemId: savedItem?.id ?? null,
-    itemName: heard.name,
-    categoryId: savedItem?.categoryId ?? null,
+    itemName,
+    categoryId: resolvedCategory?.id ?? savedItem?.categoryId ?? null,
+    categoryName: resolvedCategory?.name ?? null,
     categoryHint: heard.category,
     quantity: quantity?.quantity ?? null,
     unit: quantity?.unit ?? readUnit(heard.unit) ?? savedItem?.unit ?? null,
@@ -311,10 +328,16 @@ function addPayments(
   for (const heard of heardLines) {
     const draftIndex = draftIndexByKey.get(groupKey(heard)) as number;
     const draft = drafts[draftIndex] as Draft;
-    if (handledDrafts.has(draftIndex) || draft.total === 0) {
+    if (handledDrafts.has(draftIndex)) {
       continue;
     }
     handledDrafts.add(draftIndex);
+    const label: PaymentLabel = heard.paymentLabel ?? "cash";
+    if (draft.total === 0) {
+      // Nothing said about paying means paid in full once the owner fills in prices (F17).
+      draft.paymentLabel = heard.paidText === null ? label : null;
+      continue;
+    }
     const paid = heard.paidText === null ? draft.total : parseRupiah(heard.paidText);
     if (paid === null) {
       warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: 0 });
@@ -322,8 +345,11 @@ function addPayments(
       draft.payments.push({
         date: draft.businessDate ?? todayBusinessDate,
         amount: paid,
-        label: heard.paymentLabel ?? "cash",
+        label,
       });
+      if (paid >= draft.total) {
+        draft.paymentLabel = label;
+      }
     }
   }
 }

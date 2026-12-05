@@ -1,4 +1,8 @@
+import { FIXED_CATEGORIES } from "../services/categories.js";
 import { RUPIAH_SLANG, UNITS } from "../services/numberWords.js";
+
+const IN_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction === "IN").map((category) => category.name);
+const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction === "OUT").map((category) => category.name);
 
 // Spec §9 "Read voice": the model returns what it heard, as text. Code converts
 // number words, computes totals and matches names. Nothing here is arithmetic.
@@ -31,7 +35,7 @@ One object per thing sold, bought or owed, in the order spoken.
 You never calculate. Copy every number exactly as it was said, as text, in the *Text fields: "12", "selawe", "25 ribu", "1,2 juta", "setengah kilo". Never convert a number word, add up lines, multiply, or invent a price. If a price was not said, use null.
 
 Fields:
-- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received.
+- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received. When a customer pays their debt ("Pak Joko bayar utang"), the owner receives money, so it is IN (unlike the owner paying a supplier or loan, which is OUT).
 - name: the item or what the money was for. null when only an amount was said ("omzet hari ini 1,2 juta").
 - quantityText: how many. A bare number or number word right after an item name, with no ribu, juta, rb, k, Rp or rupiah slang, is a quantity. Example: in "nasi goreng 12, es teh selawe" the quantities are "12" and "selawe", not prices. Keep sub-units or aliases like ons, gram, gr, ml, lusin inside quantityText ("5 ons", "1.000 gram", "500 ml", "2 lusin") — never drop them or rewrite gram/ons as kg.
 - unit: only one of ${UNITS.join(", ")}, when that exact unit was said (leave null when a sub-unit like ons, gram or ml is already in quantityText). Otherwise null.
@@ -40,13 +44,13 @@ Fields:
 - paidText: null when nothing was said about paying. "0" when it was not paid yet (bon, utang, tempo, nanti bayar). The amount as text for a part payment ("DP 500 ribu" gives "500 ribu"). If a part payment was mentioned without an amount ("dibayar sebagian", "baru DP"), use "sebagian".
 - person: a person, shop or supplier named for the line ("bon Pak Budi" gives "Pak Budi", "di Toko Makmur" gives "Toko Makmur"), or a payout platform named as the source ("dari Grab" gives "Grab"), else null.
 - dueInDays: days until payment is due when said ("tempo seminggu" gives 7), else null.
-- category: a short guess of what kind of income or expense it is, else null.
+- category: pick the best matching category name (IN: ${IN_CATEGORIES.join(", ")}; OUT: ${OUT_CATEGORIES.join(", ")}), else null.
 - paymentLabel: when said (QRIS, transfer, tunai), else null.
 - dateOffset: 0 for today. -1 for "kemarin", -2 for "kemarin lusa".
 - confidence: 0 to 1, how sure you are of this line. Use below 0.6 when the speech was unclear.
 
 Example input: jual nasi goreng 12, es teh selawe, beli gas 25 ribu, bon Pak Budi 30 ribu
-Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"bahan bakar","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.9}]}`;
+Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}]}`;
 
 // The model's reply is a trust boundary (CLAUDE.md), so every field is checked
 // and anything outside the contract throws. callModel then retries once.
