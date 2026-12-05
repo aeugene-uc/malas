@@ -258,11 +258,19 @@ class SettingsView extends StatelessWidget {
   /// rebuilt while it saves.
   Future<void> _save(BuildContext context) async {
     final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final session = context.read<SessionViewModel>();
     final account = await context.read<SettingsViewModel>().save();
     if (account == null) return;
     await session.enter(account);
     if (navigator.mounted) navigator.pop();
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('Tersimpan'),
+        duration: Duration(seconds: 3),
+        persist: false,
+      ),
+    );
   }
 
   Future<void> _signOut(BuildContext context) async {

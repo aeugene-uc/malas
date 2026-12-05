@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -60,6 +61,7 @@ ThemeData buildMalasTheme() {
     appBarTheme: AppBarTheme(
       backgroundColor: MalasColors.bgBrand,
       foregroundColor: MalasColors.textOnBrand,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: MalasText.titleScreen.copyWith(
