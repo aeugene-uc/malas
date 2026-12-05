@@ -1,4 +1,8 @@
+import { FIXED_CATEGORIES } from "../services/categories.js";
 import { RUPIAH_SLANG, UNITS } from "../services/numberWords.js";
+
+const IN_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction === "IN").map((category) => category.name);
+const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction === "OUT").map((category) => category.name);
 
 // Spec §9 "Read voice": the model returns what it heard, as text. Code converts
 // number words, computes totals and matches names. Nothing here is arithmetic.
@@ -40,13 +44,13 @@ Fields:
 - paidText: null when nothing was said about paying. "0" when it was not paid yet (bon, utang, tempo, nanti bayar). The amount as text for a part payment ("DP 500 ribu" gives "500 ribu"). If a part payment was mentioned without an amount ("dibayar sebagian", "baru DP"), use "sebagian".
 - person: a person, shop or supplier named for the line ("bon Pak Budi" gives "Pak Budi", "di Toko Makmur" gives "Toko Makmur"), or a payout platform named as the source ("dari Grab" gives "Grab"), else null.
 - dueInDays: days until payment is due when said ("tempo seminggu" gives 7), else null.
-- category: a short guess of what kind of income or expense it is, else null.
+- category: pick the best matching category name (IN: ${IN_CATEGORIES.join(", ")}; OUT: ${OUT_CATEGORIES.join(", ")}), else null.
 - paymentLabel: when said (QRIS, transfer, tunai), else null.
 - dateOffset: 0 for today. -1 for "kemarin", -2 for "kemarin lusa".
 - confidence: 0 to 1, how sure you are of this line. Use below 0.6 when the speech was unclear.
 
 Example input: jual nasi goreng 12, es teh selawe, beli gas 25 ribu, bon Pak Budi 30 ribu
-Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"bahan bakar","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":null,"paymentLabel":null,"dateOffset":0,"confidence":0.9}]}`;
+Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}]}`;
 
 // The model's reply is a trust boundary (CLAUDE.md), so every field is checked
 // and anything outside the contract throws. callModel then retries once.

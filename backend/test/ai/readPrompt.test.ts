@@ -62,3 +62,8 @@ test("tellsTheModelThatAPayoutPlatformCountsAsPerson", () => {
   assert.match(VOICE_SYSTEM_PROMPT, /payout platform/);
   assert.match(VOICE_SYSTEM_PROMPT, /"dari Grab" gives "Grab"/);
 });
+
+test("listsTheFixedCategoriesByDirectionInTheVoicePrompt", () => {
+  assert.match(VOICE_SYSTEM_PROMPT, /Penjualan, Pendapatan lain, Modal masuk, Pinjaman masuk, Uang titipan/);
+  assert.match(VOICE_SYSTEM_PROMPT, /Barang dagangan, Bahan, Operasional, Gaji, Sewa, Lainnya, Ambil pribadi, Bayar pinjaman, Uang titipan/);
+});
