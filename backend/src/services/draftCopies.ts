@@ -31,6 +31,7 @@ export type CopyDraft = {
   linkedTransactionId: string | null;
   lines: CopyLine[];
   payments: { date: string; amount: number; label: string | null }[];
+  paymentLabel: string | null;
 };
 
 export type SourceEntry = {
@@ -60,6 +61,7 @@ export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
     linkedTransactionId: null,
     lines: entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity, lineTotal: line.lineTotal })),
     payments: isPaidInFull ? [{ date: today, amount: entry.total, label: "cash" }] : [],
+    paymentLabel: isPaidInFull ? "cash" : null,
   };
 }
 
@@ -70,10 +72,10 @@ export function buildReturDraft(entry: SourceEntry, today: string): CopyDraft {
   // The whole line back by default, at what was charged: a discounted sale
   // refunds the discounted amount.
   const lines = entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
-  return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [] };
+  return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [], paymentLabel: null };
 }
 
-function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" | "linkedTransactionId" | "lines" | "payments"> {
+function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" | "linkedTransactionId" | "lines" | "payments" | "paymentLabel"> {
   return { businessDate: today, direction: entry.direction, personId: entry.person?.id ?? null, personName: entry.person?.name ?? null, dueDate: null, source: "TYPED", inputId: null, note: null };
 }
 

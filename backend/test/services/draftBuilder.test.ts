@@ -381,3 +381,35 @@ test("resolvesCategoryIdCategoryNameAndCanonicalItemNameForConfirmationScreen", 
     ],
   );
 });
+
+test("setsPaymentLabelForPaidInFullDraftsIncludingAllUnpricedOnesAndNullOtherwise", () => {
+  const { drafts } = build([
+    // All-unpriced cash sale: payments stays empty at total 0, paymentLabel carries "cash".
+    heard({ direction: "IN", name: "bakso", quantityText: "3" }),
+    // All-unpriced QRIS sale: keeps "qris" label.
+    heard({ direction: "IN", name: "soto", quantityText: "2", paymentLabel: "qris" }),
+    // Unpriced bon: not paid in full.
+    heard({ direction: "IN", name: "mie ayam", quantityText: "1", person: "Pak Budi", paidText: "0" }),
+    // Unpriced partial payment: not paid in full.
+    heard({ direction: "IN", name: "es campur", quantityText: "2", person: "Bu Ani", paidText: "20 ribu" }),
+    // Priced paid-in-full sale.
+    heard({ direction: "OUT", name: "gas", amountText: "25 ribu", paymentLabel: "transfer" }),
+    // Priced partial DP: not paid in full.
+    heard({ direction: "IN", name: "kue", amountText: "1 juta", person: "Bu Sari", paidText: "300 ribu" }),
+    // Priced unreadable partial: not paid in full.
+    heard({ direction: "IN", name: "nasi", amountText: "30 ribu", person: "Pak Joko", paidText: "sebagian" }),
+  ]);
+
+  assert.deepEqual(
+    drafts.map((draft) => [draft.lines[0]?.itemName, draft.total, draft.payments.length, draft.paymentLabel]),
+    [
+      ["bakso", 0, 0, "cash"],
+      ["soto", 0, 0, "qris"],
+      ["mie ayam", 0, 0, null],
+      ["es campur", 0, 0, null],
+      ["gas", 25_000, 1, "transfer"],
+      ["kue", 1_000_000, 1, null],
+      ["nasi", 30_000, 0, null],
+    ],
+  );
+});

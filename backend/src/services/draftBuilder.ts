@@ -52,6 +52,10 @@ export type Draft = {
   note: null;
   lines: DraftLine[];
   payments: DraftPayment[];
+  // Non-null when the draft is meant to be paid in full ("cash", "QRIS", ...),
+  // so F17 can add the payment once the owner types missing prices on a
+  // zero-total draft. Null for bon, tempo or partial payment.
+  paymentLabel: PaymentLabel | null;
 };
 
 export type DraftWarning = Warning & { draftIndex: number; lineIndex: number };
@@ -168,6 +172,7 @@ function startDraft(
     note: null,
     lines: [],
     payments: [],
+    paymentLabel: null,
   };
   if (businessDate !== context.todayBusinessDate) {
     draft.businessDate = businessDate;
@@ -323,10 +328,16 @@ function addPayments(
   for (const heard of heardLines) {
     const draftIndex = draftIndexByKey.get(groupKey(heard)) as number;
     const draft = drafts[draftIndex] as Draft;
-    if (handledDrafts.has(draftIndex) || draft.total === 0) {
+    if (handledDrafts.has(draftIndex)) {
       continue;
     }
     handledDrafts.add(draftIndex);
+    const label: PaymentLabel = heard.paymentLabel ?? "cash";
+    if (draft.total === 0) {
+      // Nothing said about paying means paid in full once the owner fills in prices (F17).
+      draft.paymentLabel = heard.paidText === null ? label : null;
+      continue;
+    }
     const paid = heard.paidText === null ? draft.total : parseRupiah(heard.paidText);
     if (paid === null) {
       warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: 0 });
@@ -334,8 +345,11 @@ function addPayments(
       draft.payments.push({
         date: draft.businessDate ?? todayBusinessDate,
         amount: paid,
-        label: heard.paymentLabel ?? "cash",
+        label,
       });
+      if (paid >= draft.total) {
+        draft.paymentLabel = label;
+      }
     }
   }
 }
