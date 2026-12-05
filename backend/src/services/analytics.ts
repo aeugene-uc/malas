@@ -131,6 +131,130 @@ function isoWeekday(date: string): number {
   return day === 0 ? 7 : day;
 }
 
+export type WeekdayLine = {
+  businessDate: string;
+  lineTotal: number;
+  countedInProfit: boolean | null;
+  item: { id: string; name: string } | null;
+};
+
+export type WeekdayRow = {
+  weekday: number;
+  masuk: number;
+  daysRecorded: number;
+  averageMasuk: number;
+};
+
+export type WeekdayItemRow = {
+  id: string;
+  name: string;
+  masuk: number;
+  masukByWeekday: [number, number, number, number, number, number, number];
+};
+
+export type TotalBucketRow = { from: string; masuk: number };
+
+export type ByWeekdayResult = {
+  weekdays: WeekdayRow[];
+  items: WeekdayItemRow[];
+  totals: {
+    bucket: "day" | "month";
+    rows: TotalBucketRow[];
+  };
+};
+
+// S19 / F18: Pemasukan (IN) by ISO weekday (1=Senin..7=Minggu), per-item
+// weekday breakdown, and daily (minggu/bulan) or monthly (tahun) totals.
+// Excludes lines with countedInProfit === false. Lump sums count in weekdays
+// and totals, not in items.
+export function aggregateByWeekday(options: {
+  period: AnalysisPeriod;
+  range: DateRange;
+  lines: WeekdayLine[];
+  recordedDates: Iterable<string>;
+}): ByWeekdayResult {
+  const { period, range, lines, recordedDates } = options;
+  const masukByWeekday: [number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0];
+  const recordedByWeekday: Set<string>[] = Array.from({ length: 7 }, () => new Set<string>());
+  for (const date of recordedDates) {
+    if (date >= range.from && date <= range.to) {
+      (recordedByWeekday[isoWeekday(date) - 1] as Set<string>).add(date);
+    }
+  }
+
+  const bucket: "day" | "month" = period === "tahun" ? "month" : "day";
+  const bucketTotals = initBucketTotals(bucket, range);
+  const itemsById = new Map<string, WeekdayItemRow>();
+
+  for (const line of lines) {
+    if (line.countedInProfit === false || line.businessDate < range.from || line.businessDate > range.to) {
+      continue;
+    }
+    const dayIndex = isoWeekday(line.businessDate) - 1;
+    masukByWeekday[dayIndex] = (masukByWeekday[dayIndex] as number) + line.lineTotal;
+    (recordedByWeekday[dayIndex] as Set<string>).add(line.businessDate);
+
+    const bucketKey = bucket === "day" ? line.businessDate : `${line.businessDate.slice(0, 7)}-01`;
+    if (bucketTotals.has(bucketKey)) {
+      bucketTotals.set(bucketKey, (bucketTotals.get(bucketKey) ?? 0) + line.lineTotal);
+    }
+
+    if (line.item !== null) {
+      let itemRow = itemsById.get(line.item.id);
+      if (itemRow === undefined) {
+        itemRow = { id: line.item.id, name: line.item.name, masuk: 0, masukByWeekday: [0, 0, 0, 0, 0, 0, 0] };
+        itemsById.set(line.item.id, itemRow);
+      }
+      itemRow.masuk += line.lineTotal;
+      itemRow.masukByWeekday[dayIndex] = (itemRow.masukByWeekday[dayIndex] as number) + line.lineTotal;
+    }
+  }
+
+  const weekdays: WeekdayRow[] = masukByWeekday.map((masuk, index) => {
+    const daysRecorded = (recordedByWeekday[index] as Set<string>).size;
+    return {
+      weekday: index + 1,
+      masuk,
+      daysRecorded,
+      averageMasuk: daysRecorded === 0 ? 0 : Math.round(masuk / daysRecorded),
+    };
+  });
+
+  const items = [...itemsById.values()]
+    .filter((row) => row.masuk > 0)
+    .sort((a, b) => b.masuk - a.masuk || a.name.localeCompare(b.name));
+
+  const rows: TotalBucketRow[] = [...bucketTotals.entries()].map(([from, masuk]) => ({ from, masuk }));
+  return { weekdays, items, totals: { bucket, rows } };
+}
+
+function initBucketTotals(bucket: "day" | "month", range: DateRange): Map<string, number> {
+  const totals = new Map<string, number>();
+  if (range.from > range.to) {
+    return totals;
+  }
+  if (bucket === "day") {
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+      totals.set(date, 0);
+    }
+    return totals;
+  }
+  const start = toDate(range.from);
+  const end = toDate(range.to);
+  for (
+    let year = start.getUTCFullYear(), month = start.getUTCMonth();
+    year < end.getUTCFullYear() || (year === end.getUTCFullYear() && month <= end.getUTCMonth());
+    month++
+  ) {
+    if (month === 12) {
+      month = 0;
+      year++;
+    }
+    totals.set(`${year}-${String(month + 1).padStart(2, "0")}-01`, 0);
+  }
+  return totals;
+}
+
 function toDate(date: string): Date {
   return new Date(`${date}T00:00:00Z`);
 }
