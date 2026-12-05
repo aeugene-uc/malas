@@ -320,10 +320,17 @@ class _WeekdayRow extends StatelessWidget {
             ),
             SizedBox(
               width: _weekdayAmountWidth,
-              child: Text(
-                isRecorded ? formatRupiahShort(weekday.averageMasuk) : '–',
-                style: MalasText.rpRow,
-                textAlign: TextAlign.end,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  // In full: "1jt" for 1.000.000 and 1.040.000 hides the
+                  // best day this list is there to show.
+                  child: Text(
+                    isRecorded ? formatRupiah(weekday.averageMasuk) : '–',
+                    style: MalasText.rpRow,
+                  ),
+                ),
               ),
             ),
           ],
@@ -451,7 +458,7 @@ const _barGap = 2.0;
 const _maxLabelledBars = 12;
 const _weekdayLabelWidth = 44.0;
 const _weekdayBarHeight = 10.0;
-const _weekdayAmountWidth = 72.0;
+const _weekdayAmountWidth = 116.0;
 const _cellHeight = 32.0;
 
 /// Past this the darkest cell's text gets hard to read on the green.

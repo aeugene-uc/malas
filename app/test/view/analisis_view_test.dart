@@ -57,6 +57,7 @@ void main() {
     expect(find.text('Barang terlaris'), findsOneWidget);
     expect(find.text('Barang tersepi'), findsOneWidget);
     expect(find.text('Rp 1.040.000/hari'), findsOneWidget);
+    expect(find.text('Rp 1.025.000'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Masuk barang per hari'),
@@ -69,7 +70,7 @@ void main() {
     expect(find.text('Masuk per hari'), findsOneWidget);
     expect(find.text('Masuk per hari dalam seminggu'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('Nasi goreng Senin Rp 832.000'),
+      find.bySemanticsLabel('Nasi goreng Senin Rp 839.000'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
