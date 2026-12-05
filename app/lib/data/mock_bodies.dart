@@ -267,20 +267,20 @@ final Map<String, Object> mockBodiesByRoute = {
       {
         'id': 'item-1',
         'name': 'Nasi goreng',
-        'masuk': 4493000,
-        'masukByWeekday': [832000, 338000, 676000, 0, 1066000, 1040000, 541000],
+        'masuk': 4500000,
+        'masukByWeekday': [839000, 338000, 676000, 0, 1066000, 1040000, 541000],
       },
       {
         'id': 'item-2',
         'name': 'Es teh',
-        'masuk': 1814000,
-        'masukByWeekday': [336000, 136000, 273000, 0, 431000, 420000, 218000],
+        'masuk': 1800000,
+        'masukByWeekday': [322000, 136000, 273000, 0, 431000, 420000, 218000],
       },
       {
         'id': 'item-4',
         'name': 'Mie goreng',
-        'masuk': 1338000,
-        'masukByWeekday': [248000, 101000, 201000, 0, 317000, 310000, 161000],
+        'masuk': 1340000,
+        'masukByWeekday': [250000, 101000, 201000, 0, 317000, 310000, 161000],
       },
     ],
     'totals': {
