@@ -53,6 +53,8 @@ void main() {
 
     expect(find.byType(SettingsView), findsNothing);
     expect(find.byType(BerandaView), findsOneWidget);
+    expect(find.text('Tersimpan'), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
   });
 
   testWidgets('jamPengingatOpensTheTimePickerInIndonesian', (tester) async {

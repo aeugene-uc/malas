@@ -51,7 +51,7 @@ class MoneyText extends StatelessWidget {
     };
     final prefix = switch (sign) {
       MoneySign.masuk => '+Rp',
-      MoneySign.keluar => '−Rp',
+      MoneySign.keluar => amount == 0 ? 'Rp' : '−Rp',
       MoneySign.neutral => 'Rp',
     };
     final textColor =
@@ -160,6 +160,8 @@ class TagChip extends StatelessWidget {
         widthFactor: 1,
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: MalasText.labelTag.copyWith(color: tone.text),
         ),
       ),

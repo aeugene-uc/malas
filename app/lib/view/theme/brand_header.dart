@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -32,8 +33,10 @@ class BrandHeader extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     final subtitle = this.subtitle;
     final controls = this.controls;
-    return SizedBox(
-      height: height + topInset,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: SizedBox(
+        height: height + topInset,
       child: Stack(
         children: [
           const Positioned.fill(child: ColoredBox(color: MalasColors.bgBrand)),
@@ -95,6 +98,7 @@ class BrandHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
