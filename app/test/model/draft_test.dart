@@ -98,4 +98,20 @@ void main() {
     expect(draft.businessDate, isNull);
     expect(draft.payments.single.date, '2026-11-11');
   });
+
+  test('readsTheCategoryNameAndMarksAnItemTheStoreHasNotSeenAsNew', () {
+    final drafts = AiReadResult.fromJson(
+      mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+    ).drafts;
+    final nasiGoreng = drafts[0].lines[0];
+    final gas = drafts[1].lines.single;
+    final lumpSum = drafts[2].lines.single;
+
+    expect(nasiGoreng.categoryName, 'Penjualan');
+    expect(nasiGoreng.isNewItem, isFalse);
+    expect(gas.categoryName, 'Operasional');
+    expect(gas.isNewItem, isTrue);
+    expect(lumpSum.isNewItem, isFalse);
+    expect(gas.toJson().containsKey('categoryName'), isFalse);
+  });
 }

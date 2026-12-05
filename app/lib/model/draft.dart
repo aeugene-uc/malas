@@ -132,6 +132,7 @@ class Draft {
             itemId: line.item?.id,
             itemName: line.item?.name,
             categoryId: line.category?.id,
+            categoryName: line.category?.name,
             quantity: line.quantity,
             unit: line.unit,
             unitPrice: line.unitPrice,
@@ -215,6 +216,7 @@ class DraftLine {
     required this.itemId,
     required this.itemName,
     required this.categoryId,
+    this.categoryName,
     required this.quantity,
     required this.unit,
     required this.unitPrice,
@@ -222,12 +224,13 @@ class DraftLine {
   });
 
   /// `categoryHint` is the model's guess and is not read: the server picks
-  /// the category from the fixed list.
+  /// the category from the store's list and names it in `categoryName`.
   factory DraftLine.fromJson(Map<String, Object?> json) {
     return DraftLine(
       itemId: json['itemId'] as String?,
       itemName: json['itemName'] as String?,
       categoryId: json['categoryId'] as String?,
+      categoryName: json['categoryName'] as String?,
       quantity: json['quantity'] as String?,
       unit: json['unit'] as String?,
       unitPrice: json['unitPrice'] as int?,
@@ -239,13 +242,23 @@ class DraftLine {
   String? itemName;
   String? categoryId;
 
+  /// Shown on the line only; `categoryId` is what saves. Not sent back,
+  /// since `POST /transactions` doesn't take it.
+  // shortcut: a draft kept on the phone after a failed Simpan reopens
+  // without it; keep it in UnsentDraftsStore if that matters to owners.
+  final String? categoryName;
+
   /// A decimal string such as "0.5", or null on a bare amount.
   String? quantity;
   String? unit;
   int? unitPrice;
 
-  /// Null when no price is known yet. The line still saves, flagged (§5.4).
+  /// Null when neither the owner's words nor the saved item gave a price.
+  /// Simpan stays off until the owner types one (F17).
   int? lineTotal;
+
+  /// An item the store has not sold or bought before; Simpan adds it.
+  bool get isNewItem => itemId == null && itemName != null;
 
   Map<String, Object?> toJson() {
     return {
