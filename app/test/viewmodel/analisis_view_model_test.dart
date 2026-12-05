@@ -35,7 +35,22 @@ void main() {
     expect(viewModel.masukRows, hasLength(3));
     expect(viewModel.keluarRows, hasLength(3));
     expect(viewModel.alerts, hasLength(1));
+    expect(viewModel.weekdayAnalysis!.weekdays, hasLength(7));
     expect(viewModel.isLoading, isFalse);
+  });
+
+  test('asksForPemasukanByWeekdayForTheShownPeriod', () async {
+    final viewModel = buildViewModel();
+
+    await viewModel.showPrevious();
+
+    final weekdayRequest = adapter.requests.firstWhere(
+      (request) => request.path == '/analytics/by-weekday',
+    );
+    expect(weekdayRequest.queryParameters, {
+      'period': 'bulan',
+      'from': '2026-10-01',
+    });
   });
 
   test('switchingToMingguAsksForThisWeek', () async {

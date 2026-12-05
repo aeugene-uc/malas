@@ -5,8 +5,9 @@ import '../data/api_client.dart';
 import '../model/analytics.dart';
 import '../model/home.dart';
 
-/// Analisis (§7.6): one period at a time, its summary, two ranked lists and
-/// the alert list. The line chart and rank change are cut for the MVP (#80).
+/// Analisis (§7.6): one period at a time, its summary, two ranked lists,
+/// Pemasukan by weekday (F18) and the alert list. The line chart and rank
+/// change are cut for the MVP (#80).
 class AnalisisViewModel extends ChangeNotifier {
   AnalisisViewModel({required this._analyticsRepository, required this._today})
     : _range = PeriodRange.containing(
@@ -25,6 +26,7 @@ class AnalisisViewModel extends ChangeNotifier {
   List<RankedRow> _masukRows = const [];
   List<RankedRow> _keluarRows = const [];
   List<HomeAlert> _alerts = const [];
+  WeekdayAnalysis? _weekdayAnalysis;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -33,6 +35,7 @@ class AnalisisViewModel extends ChangeNotifier {
   List<RankedRow> get masukRows => _masukRows;
   List<RankedRow> get keluarRows => _keluarRows;
   List<HomeAlert> get alerts => _alerts;
+  WeekdayAnalysis? get weekdayAnalysis => _weekdayAnalysis;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -52,12 +55,16 @@ class AnalisisViewModel extends ChangeNotifier {
       final keluarRows = await _analyticsRepository.fetchKeluarByCategory(
         requestedRange,
       );
+      final weekdayAnalysis = await _analyticsRepository.fetchByWeekday(
+        requestedRange,
+      );
       final alerts = await _analyticsRepository.fetchAlerts();
       // A slower reply for a period the owner already left is dropped.
       if (requestedRange != _range) return;
       _summary = summary;
       _masukRows = masukRows;
       _keluarRows = keluarRows;
+      _weekdayAnalysis = weekdayAnalysis;
       _alerts = alerts;
     } on ApiException catch (error) {
       if (requestedRange != _range) return;

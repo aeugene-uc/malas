@@ -207,3 +207,151 @@ class RankedRow {
   /// row says which it is: `kind: "item"`, otherwise a category.
   final bool isItem;
 }
+
+/// `GET /analytics/by-weekday`: Pemasukan by weekday, by item per weekday,
+/// and per day or month across the period. The server computes every
+/// figure; this only picks the best and worst of them.
+class WeekdayAnalysis {
+  const WeekdayAnalysis({
+    required this.weekdays,
+    required this.items,
+    required this.totalsBucket,
+    required this.totals,
+  });
+
+  factory WeekdayAnalysis.fromJson(Map<String, Object?> json) {
+    final weekdaysJson = json['weekdays'] as List<Object?>;
+    final itemsJson = json['items'] as List<Object?>;
+    final totalsJson = json['totals'] as Map<String, Object?>;
+    final totalRowsJson = totalsJson['rows'] as List<Object?>;
+    return WeekdayAnalysis(
+      weekdays: [
+        for (final weekdayJson in weekdaysJson)
+          WeekdayMasuk.fromJson(weekdayJson as Map<String, Object?>),
+      ],
+      items: [
+        for (final itemJson in itemsJson)
+          ItemWeekdayMasuk.fromJson(itemJson as Map<String, Object?>),
+      ],
+      totalsBucket: TotalsBucket.fromWire(totalsJson['bucket'] as String),
+      totals: [
+        for (final totalJson in totalRowsJson)
+          BucketTotal.fromJson(totalJson as Map<String, Object?>),
+      ],
+    );
+  }
+
+  /// Senin to Minggu, always seven.
+  final List<WeekdayMasuk> weekdays;
+
+  /// Highest Masuk first.
+  final List<ItemWeekdayMasuk> items;
+  final TotalsBucket totalsBucket;
+  final List<BucketTotal> totals;
+
+  ItemWeekdayMasuk? get bestItem => items.isEmpty ? null : items.first;
+
+  /// Null with fewer than two items, where the best is also the worst.
+  ItemWeekdayMasuk? get worstItem => items.length < 2 ? null : items.last;
+
+  /// Ranked by the average per recorded day, so a month with five Mondays
+  /// does not win on count alone.
+  WeekdayMasuk? get bestWeekday {
+    final recorded = _recordedWeekdays;
+    if (recorded.isEmpty) return null;
+    return recorded.reduce(
+      (best, weekday) =>
+          weekday.averageMasuk > best.averageMasuk ? weekday : best,
+    );
+  }
+
+  WeekdayMasuk? get worstWeekday {
+    final recorded = _recordedWeekdays;
+    if (recorded.length < 2) return null;
+    return recorded.reduce(
+      (worst, weekday) =>
+          weekday.averageMasuk < worst.averageMasuk ? weekday : worst,
+    );
+  }
+
+  List<WeekdayMasuk> get _recordedWeekdays =>
+      weekdays.where((weekday) => weekday.daysRecorded > 0).toList();
+}
+
+class WeekdayMasuk {
+  const WeekdayMasuk({
+    required this.weekday,
+    required this.masuk,
+    required this.daysRecorded,
+    required this.averageMasuk,
+  });
+
+  factory WeekdayMasuk.fromJson(Map<String, Object?> json) {
+    return WeekdayMasuk(
+      weekday: json['weekday'] as int,
+      masuk: json['masuk'] as int,
+      daysRecorded: json['daysRecorded'] as int,
+      averageMasuk: json['averageMasuk'] as int,
+    );
+  }
+
+  /// 1 for Senin to 7 for Minggu, as [DateTime.weekday] numbers days.
+  final int weekday;
+  final int masuk;
+  final int daysRecorded;
+  final int averageMasuk;
+}
+
+class ItemWeekdayMasuk {
+  const ItemWeekdayMasuk({
+    required this.id,
+    required this.name,
+    required this.masuk,
+    required this.masukByWeekday,
+  });
+
+  factory ItemWeekdayMasuk.fromJson(Map<String, Object?> json) {
+    final masukByWeekdayJson = json['masukByWeekday'] as List<Object?>;
+    return ItemWeekdayMasuk(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      masuk: json['masuk'] as int,
+      masukByWeekday: [for (final amount in masukByWeekdayJson) amount as int],
+    );
+  }
+
+  final String id;
+  final String name;
+  final int masuk;
+
+  /// Seven amounts, Senin first.
+  final List<int> masukByWeekday;
+}
+
+/// What one bar of the totals chart covers.
+enum TotalsBucket {
+  day('day'),
+  month('month');
+
+  const TotalsBucket(this.wireValue);
+
+  factory TotalsBucket.fromWire(String wireValue) =>
+      values.firstWhere((bucket) => bucket.wireValue == wireValue);
+
+  final String wireValue;
+}
+
+class BucketTotal {
+  const BucketTotal({required this.from, required this.masuk});
+
+  factory BucketTotal.fromJson(Map<String, Object?> json) {
+    return BucketTotal(
+      from: DateTime.parse(json['from'] as String),
+      masuk: json['masuk'] as int,
+    );
+  }
+
+  /// The bucket's first day, read as a calendar date with no time zone.
+  final DateTime from;
+  final int masuk;
+}

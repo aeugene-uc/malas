@@ -83,4 +83,70 @@ void main() {
     expect(uncategorised.isItem, isFalse);
     expect(gas.isItem, isTrue);
   });
+
+  group('WeekdayAnalysis', () {
+    WeekdayMasuk weekday(int number, {required int masuk, required int days}) {
+      return WeekdayMasuk(
+        weekday: number,
+        masuk: masuk,
+        daysRecorded: days,
+        averageMasuk: days == 0 ? 0 : masuk ~/ days,
+      );
+    }
+
+    WeekdayAnalysis analysisOf(List<WeekdayMasuk> weekdays) {
+      return WeekdayAnalysis(
+        weekdays: weekdays,
+        items: const [],
+        totalsBucket: TotalsBucket.day,
+        totals: const [],
+      );
+    }
+
+    test('ranksWeekdaysByTheAveragePerRecordedDayNotTheirTotal', () {
+      final analysis = analysisOf([
+        // Five Mondays add up to the most, but each one is quiet.
+        weekday(1, masuk: 2500000, days: 5),
+        weekday(5, masuk: 1800000, days: 2),
+        weekday(6, masuk: 1200000, days: 2),
+      ]);
+
+      expect(analysis.bestWeekday!.weekday, 5);
+      expect(analysis.worstWeekday!.weekday, 1);
+    });
+
+    test('leavesWeekdaysWithNothingRecordedOutOfTheWorst', () {
+      final analysis = analysisOf([
+        weekday(1, masuk: 900000, days: 1),
+        weekday(2, masuk: 0, days: 0),
+        weekday(3, masuk: 400000, days: 1),
+      ]);
+
+      expect(analysis.worstWeekday!.weekday, 3);
+    });
+
+    test('hasNoWorstWhenOnlyOneWeekdayOrItemWasRecorded', () {
+      final analysis = analysisOf([
+        weekday(1, masuk: 900000, days: 1),
+        weekday(2, masuk: 0, days: 0),
+      ]);
+
+      expect(analysis.bestWeekday!.weekday, 1);
+      expect(analysis.worstWeekday, isNull);
+      expect(analysis.worstItem, isNull);
+    });
+
+    test('readsTheMockBodyWithSevenWeekdaysAndItemsBestFirst', () {
+      final analysis = WeekdayAnalysis.fromJson(
+        mockBodiesByRoute['GET /analytics/by-weekday']! as Map<String, Object?>,
+      );
+
+      expect(analysis.weekdays, hasLength(7));
+      expect(analysis.bestItem!.name, 'Nasi goreng');
+      expect(analysis.worstItem!.name, 'Mie goreng');
+      expect(analysis.bestItem!.masukByWeekday, hasLength(7));
+      expect(analysis.totalsBucket, TotalsBucket.day);
+      expect(analysis.totals.first.from, DateTime(2026, 11, 1));
+    });
+  });
 }
