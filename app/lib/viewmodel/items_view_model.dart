@@ -53,6 +53,7 @@ class ItemsViewModel extends ChangeNotifier {
       kind: item.kind,
       unit: unit,
       savedPrice: digits.isEmpty ? null : int.parse(digits),
+      categoryId: item.categoryId,
     );
     try {
       await _storeRepository.updateItem(
