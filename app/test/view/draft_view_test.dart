@@ -24,7 +24,7 @@ void main() {
     expect(find.text('Keluar'), findsOneWidget);
     expect(find.text('Masuk · Pak Budi'), findsOneWidget);
     expect(find.bySemanticsLabel('+Rp 180.000'), findsWidgets);
-    expect(find.text('Es teh'), findsOneWidget);
+    expect(find.text('Es Teh'), findsOneWidget);
     expect(find.text('25'), findsOneWidget);
     expect(find.text('—'), findsOneWidget);
     expect(find.text('Tanpa barang'), findsOneWidget);
@@ -35,7 +35,7 @@ void main() {
   testWidgets('editingALineTotalUpdatesTheDraftTotal', (tester) async {
     await _openDraftFromHost(tester, _RecordingAdapter());
 
-    await tester.tap(find.text('Es teh'));
+    await tester.tap(find.text('Es Teh'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Total'), '75.000');
     await tester.tap(find.text('Pakai'));
@@ -131,7 +131,7 @@ void main() {
   testWidgets('ubahBarisShowsDotsAndKeepsAReturLineNegative', (tester) async {
     await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [_retur()]);
 
-    await tester.tap(find.text('Nasi goreng'));
+    await tester.tap(find.text('Nasi Goreng'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '15.000'), findsOneWidget);
     expect(find.widgetWithText(TextField, '30.000'), findsOneWidget);
@@ -176,7 +176,7 @@ void main() {
   ) async {
     await _openDraftFromHost(tester, _RecordingAdapter());
 
-    await tester.tap(find.text('Es teh'));
+    await tester.tap(find.text('Es Teh'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Harga satuan'),
@@ -194,18 +194,82 @@ void main() {
     );
   });
 
+  testWidgets('tappingMinusRemovesALineAndUpdatesTotal', (tester) async {
+    await _openDraftFromHost(tester, _RecordingAdapter());
+
+    expect(find.text('Es Teh'), findsOneWidget);
+    // Tap the minus button on the second line (Es Teh, which has no price).
+    await tester.tap(find.byTooltip('Hapus baris').at(1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Es Teh'), findsNothing);
+    expect(find.text('Belum ada harga'), findsNothing);
+    // Removing the only unpriced line enables Simpan.
+    expect(
+      tester
+          .widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('removingAllLinesDisablesSimpan', (tester) async {
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [_retur()]);
+
+    await tester.tap(find.byTooltip('Hapus baris'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Semua baris dihapus'), findsOneWidget);
+    expect(
+      tester
+          .widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('titleCasesEditedItemNameAndDetachesOldItemId', (tester) async {
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [_retur()]);
+
+    await tester.tap(find.text('Nasi Goreng'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nama'),
+      'es teh manis',
+    );
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Es Teh Manis'), findsOneWidget);
+    final draftScreen = tester.element(find.byType(DraftView));
+    final line = draftScreen.read<DraftViewModel>().drafts.single.lines.single;
+    expect(line.itemName, 'Es Teh Manis');
+    expect(line.itemId, isNull);
+  });
+
   group('input parsing', () {
-    test('parseRupiahInputReadsWholeRupiah', () {
+    test('parseRupiahInputReadsWholeRupiahAndCapsOverflow', () {
       expect(parseRupiahInput('Rp 12.500'), 12500);
       expect(parseRupiahInput('12500'), 12500);
       expect(parseRupiahInput('  '), isNull);
+      expect(parseRupiahInput('99999999999999999999'), isNull);
     });
 
-    test('parseQuantityInputReadsACommaAsTheDecimalMark', () {
+    test('parseQuantityInputReadsACommaAndRejectsNonFinite', () {
       expect(parseQuantityInput('0,5'), '0.5');
       expect(parseQuantityInput('2'), '2');
       expect(parseQuantityInput('dua'), isNull);
+      expect(parseQuantityInput('NaN'), isNull);
+      expect(parseQuantityInput('Infinity'), isNull);
       expect(parseQuantityInput(''), isNull);
+    });
+
+    test('titleCaseWordsCapitalisesEachWord', () {
+      expect(titleCaseWords('es teh manis'), 'Es Teh Manis');
+      expect(titleCaseWords('coca-cola'), 'Coca-Cola');
+      expect(titleCaseWords('pringles'), 'Pringles');
+      expect(titleCaseWords('bayar QRIS'), 'Bayar QRIS');
+      expect(titleCaseWords('   '), isNull);
     });
 
     test('formatBusinessDatePadsMonthAndDay', () {
@@ -216,7 +280,7 @@ void main() {
 
 /// The mock read leaves Es teh without a price, which keeps Simpan off.
 Future<void> _typeEsTehPrice(WidgetTester tester) async {
-  await tester.tap(find.text('Es teh'));
+  await tester.tap(find.text('Es Teh'));
   await tester.pumpAndSettle();
   await tester.enterText(find.widgetWithText(TextField, 'Total'), '75.000');
   await tester.tap(find.text('Pakai'));

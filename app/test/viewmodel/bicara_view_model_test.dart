@@ -28,7 +28,7 @@ void main() {
 
   setUp(() => speech = FakeSpeech());
 
-  test('joinsEveryPartWithANewlineWhenRead', () async {
+  test('joinsEveryPartWithASpaceWhenRead', () async {
     final viewModel = buildViewModel();
 
     await viewModel.startListening();
@@ -38,9 +38,10 @@ void main() {
     speech.hear('beli gas 25 ribu', isFinal: true);
     final readResult = await viewModel.read();
 
+    expect(viewModel.transcript, 'jual nasi goreng 12 beli gas 25 ribu');
     expect(adapter.lastRequest.data, {
       'kind': 'VOICE',
-      'transcript': 'jual nasi goreng 12\nbeli gas 25 ribu',
+      'transcript': 'jual nasi goreng 12 beli gas 25 ribu',
     });
     expect(readResult!.drafts, hasLength(3));
   });

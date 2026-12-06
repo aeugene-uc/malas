@@ -24,6 +24,7 @@ class BicaraViewModel extends ChangeNotifier {
   bool _isListening = false;
   bool _isStopRequested = false;
   bool _isReading = false;
+  bool _isDisposed = false;
   String? _errorMessage;
   Timer? _endFallback;
 
@@ -36,6 +37,9 @@ class BicaraViewModel extends ChangeNotifier {
     ..._finishedParts,
     if (_currentPart.trim().isNotEmpty) _currentPart.trim(),
   ];
+
+  /// Continuous transcript with parts appended by a space instead of line breaks.
+  String get transcript => transcriptParts.join(' ');
 
   bool get hasTranscript => transcriptParts.isNotEmpty;
   bool get isListening => _isListening;
@@ -62,7 +66,12 @@ class BicaraViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _isStopRequested = true;
     _endFallback?.cancel();
+    if (_isListening) {
+      unawaited(_speech.cancel());
+    }
     super.dispose();
   }
 
@@ -82,7 +91,6 @@ class BicaraViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final transcript = transcriptParts.join('\n');
       return await _draftRepository.readTranscript(transcript);
     } on ApiException catch (error) {
       _errorMessage = error.message;
@@ -104,6 +112,7 @@ class BicaraViewModel extends ChangeNotifier {
   }
 
   void _onResult(SpeechRecognitionResult result) {
+    if (_isDisposed) return;
     final words = result.recognizedWords;
     final keptPart = _partKeptWithoutDone;
     if (result.finalResult && keptPart != null) {
@@ -145,6 +154,7 @@ class BicaraViewModel extends ChangeNotifier {
   void _onRecognitionEnded() {
     _endFallback?.cancel();
     _endFallback = null;
+    if (_isDisposed) return;
     _finishCurrentPart();
     if (_isStopRequested) _isListening = false;
     notifyListeners();

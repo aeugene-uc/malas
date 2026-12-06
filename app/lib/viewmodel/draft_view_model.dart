@@ -16,16 +16,23 @@ class DraftViewModel extends ChangeNotifier {
   DraftViewModel({
     required this._draftRepository,
     required this._businessToday,
-    required this.drafts,
-    this.warnings = const [],
+    required List<Draft> drafts,
+    List<ReadWarning> warnings = const [],
     this._unsentDraftsStore,
     this.editingTransactionId,
     List<String>? idempotencyKeys,
     bool isUnsent = false,
-  }) : _idempotencyKeys =
-           idempotencyKeys ??
-           [for (final _ in drafts) generateIdempotencyKey()],
-       _saveResults = List<SaveResult?>.filled(drafts.length, null),
+  }) : drafts = List<Draft>.of(drafts),
+       _warnings = List<ReadWarning>.of(warnings),
+       _idempotencyKeys =
+           idempotencyKeys != null
+           ? List<String>.of(idempotencyKeys)
+           : [for (final _ in drafts) generateIdempotencyKey()],
+       _saveResults = List<SaveResult?>.filled(
+         drafts.length,
+         null,
+         growable: true,
+       ),
        _errorMessage = isUnsent ? unsentMessage : null;
 
   /// Shown on drafts reopened from the phone, so Simpan reads Coba lagi.
@@ -41,7 +48,9 @@ class DraftViewModel extends ChangeNotifier {
   final String _businessToday;
 
   final List<Draft> drafts;
-  final List<ReadWarning> warnings;
+  final List<ReadWarning> _warnings;
+
+  List<ReadWarning> get warnings => _warnings;
 
   /// Set by Ubah: Simpan replaces this entry instead of adding one.
   final String? editingTransactionId;
@@ -56,6 +65,7 @@ class DraftViewModel extends ChangeNotifier {
     businessToday: _businessToday,
   );
   bool _isSaving = false;
+  bool _isDisposed = false;
   String? _errorMessage;
 
   String get businessToday => _businessToday;
@@ -66,13 +76,20 @@ class DraftViewModel extends ChangeNotifier {
   /// Simpan again is Coba lagi.
   String? get errorMessage => _errorMessage;
 
-  bool get isAllSaved => _saveResults.every((result) => result != null);
+  bool get isAllSaved =>
+      drafts.isNotEmpty && _saveResults.every((result) => result != null);
 
   /// F17: a line with no price would save a wrong total, so Simpan waits
   /// until the owner types one.
   bool get isEveryLinePriced => drafts.every(
     (draft) => draft.lines.every((line) => line.lineTotal != null),
   );
+
+  /// Simpan needs at least one draft with priced lines.
+  bool get isCanSave =>
+      drafts.isNotEmpty &&
+      drafts.every((draft) => draft.lines.isNotEmpty) &&
+      isEveryLinePriced;
 
   /// The date the drafts will save under; null means Hari ini.
   String? get businessDate => drafts.isEmpty ? null : drafts.first.businessDate;
@@ -107,9 +124,55 @@ class DraftViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Removes one line from a draft and keeps warnings, totals and payments
+  /// aligned. Dropping the last line of a draft removes that draft too.
+  void removeLine({required int draftIndex, required int lineIndex}) {
+    final draft = drafts[draftIndex];
+    if (lineIndex < 0 || lineIndex >= draft.lines.length) return;
+    draft.lines.removeAt(lineIndex);
+    if (draft.lines.isEmpty) {
+      drafts.removeAt(draftIndex);
+      _idempotencyKeys.removeAt(draftIndex);
+      _saveResults.removeAt(draftIndex);
+      _warnings.removeWhere((warning) => warning.draftIndex == draftIndex);
+      for (var index = 0; index < _warnings.length; index++) {
+        final warning = _warnings[index];
+        if (warning.draftIndex > draftIndex) {
+          _warnings[index] = ReadWarning(
+            code: warning.code,
+            message: warning.message,
+            draftIndex: warning.draftIndex - 1,
+            lineIndex: warning.lineIndex,
+          );
+        }
+      }
+    } else {
+      draft.recomputeTotal(businessToday: _businessToday);
+      _warnings.removeWhere(
+        (warning) =>
+            warning.draftIndex == draftIndex && warning.lineIndex == lineIndex,
+      );
+      for (var index = 0; index < _warnings.length; index++) {
+        final warning = _warnings[index];
+        final warningLineIndex = warning.lineIndex;
+        if (warning.draftIndex == draftIndex &&
+            warningLineIndex != null &&
+            warningLineIndex > lineIndex) {
+          _warnings[index] = ReadWarning(
+            code: warning.code,
+            message: warning.message,
+            draftIndex: warning.draftIndex,
+            lineIndex: warningLineIndex - 1,
+          );
+        }
+      }
+    }
+    notifyListeners();
+  }
+
   List<ReadWarning> warningsFor({required int draftIndex, int? lineIndex}) {
     return [
-      for (final warning in warnings)
+      for (final warning in _warnings)
         if (warning.draftIndex == draftIndex && warning.lineIndex == lineIndex)
           warning,
     ];
@@ -140,9 +203,15 @@ class DraftViewModel extends ChangeNotifier {
       _errorMessage = error.message;
     } finally {
       _isSaving = false;
-      notifyListeners();
+      if (!_isDisposed) notifyListeners();
       await _keepUnsavedOnThePhone();
     }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 
   /// Drops this screen's drafts from the phone, when the owner changes the

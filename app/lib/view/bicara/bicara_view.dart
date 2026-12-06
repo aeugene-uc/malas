@@ -158,25 +158,17 @@ class _RecordPanel extends StatelessWidget {
                         ],
                       ),
                     ],
-                    if (viewModel.transcriptParts.isNotEmpty)
+                    if (viewModel.hasTranscript)
                       Opacity(
                         opacity: viewModel.isReading ? _dimmedOpacity : 1,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final part in viewModel.transcriptParts)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: MalasSpace.s12,
-                                ),
-                                child: Text(
-                                  part,
-                                  style: MalasText.transcript.copyWith(
-                                    color: MalasColors.textOnBrand,
-                                  ),
-                                ),
-                              ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: MalasSpace.s12),
+                          child: Text(
+                            viewModel.transcript,
+                            style: MalasText.transcript.copyWith(
+                              color: MalasColors.textOnBrand,
+                            ),
+                          ),
                         ),
                       ),
                     if (errorMessage != null) ...[
@@ -316,8 +308,13 @@ class _Controls extends StatelessWidget {
   /// so the navigator is taken before waiting, not from this context.
   Future<void> _readAndClose(BuildContext context) async {
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     final readResult = await viewModel.read();
-    if (readResult != null && navigator.mounted) navigator.pop(readResult);
+    if (readResult != null &&
+        navigator.mounted &&
+        (route == null || route.isCurrent)) {
+      navigator.pop(readResult);
+    }
   }
 
   /// Closes Bicara with nothing read and lets Beranda open the other mode.

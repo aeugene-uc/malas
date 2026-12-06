@@ -111,6 +111,7 @@ class _TanyaScreenState extends State<_TanyaScreen> {
   }
 
   void _sendFromInput() {
+    if (context.read<TanyaViewModel>().isAsking) return;
     final question = _questionController.text;
     if (question.trim().isEmpty) return;
     _questionController.clear();
