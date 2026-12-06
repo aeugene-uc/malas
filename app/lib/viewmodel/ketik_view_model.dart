@@ -84,12 +84,22 @@ class KetikViewModel extends ChangeNotifier {
       if (category.direction == _direction) category,
   ];
 
-  /// Saved items that fit the direction: sold for Masuk, bought for Keluar.
-  List<Item> get itemsForDirection => [
-    for (final item in _items)
-      if ((item.kind == ItemKind.dijual) == (_direction == Direction.masuk))
-        item,
-  ];
+  /// All store items, unified across Masuk and Keluar (deduplicated by name,
+  /// preferring the item matching the current direction if duplicates exist).
+  List<Item> get itemsForDirection {
+    final wantedKind = _direction == Direction.masuk
+        ? ItemKind.dijual
+        : ItemKind.dibeli;
+    final byName = <String, Item>{};
+    for (final item in _items) {
+      final key = item.name.trim().toLowerCase();
+      final existing = byName[key];
+      if (existing == null || item.kind == wantedKind) {
+        byName[key] = item;
+      }
+    }
+    return byName.values.toList();
+  }
 
   bool get hasLines => _lines.isNotEmpty;
 

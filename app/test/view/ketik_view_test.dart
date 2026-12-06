@@ -118,8 +118,8 @@ void main() {
     await tester.tap(find.text('Tambah barang'));
     await tester.pumpAndSettle();
 
-    // Masuk offers only sold items.
-    expect(find.text('Gas'), findsNothing);
+    // Jual and Beli share the same unified item list.
+    expect(find.text('Gas'), findsOneWidget);
 
     await tester.tap(find.text('Nasi goreng'));
     await tester.pumpAndSettle();

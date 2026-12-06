@@ -51,8 +51,8 @@ enum ItemKind {
 
 /// The fixed unit list of §4.1.
 const List<String> units = [
-  'porsi',
   'pcs',
+  'porsi',
   'kg',
   'liter',
   'lembar',
@@ -61,3 +61,34 @@ const List<String> units = [
   'bulan',
   'paket',
 ];
+
+/// A flexible bundle/pack unit that converts to singular pieces (pcs) on an
+/// item, with an optional special bundle price (e.g. 1 dus = 6 pcs, Rp 18.000).
+class UnitConversion {
+  const UnitConversion({
+    required this.id,
+    required this.normalisedItemName,
+    required this.unitName,
+    required this.multiplier,
+    required this.baseUnit,
+    required this.savedPrice,
+  });
+
+  factory UnitConversion.fromJson(Map<String, Object?> json) {
+    return UnitConversion(
+      id: json['id'] as String,
+      normalisedItemName: json['normalisedItemName'] as String,
+      unitName: json['unitName'] as String,
+      multiplier: (json['multiplier'] as num).toDouble(),
+      baseUnit: json['baseUnit'] as String?,
+      savedPrice: json['savedPrice'] as int?,
+    );
+  }
+
+  final String id;
+  final String normalisedItemName;
+  final String unitName;
+  final double multiplier;
+  final String? baseUnit;
+  final int? savedPrice;
+}

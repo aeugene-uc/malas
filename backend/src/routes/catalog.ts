@@ -16,6 +16,11 @@ catalogRouter.post("/items", requireAuth, requireConsent, catalogController.crea
 catalogRouter.patch("/items/:id", requireAuth, requireConsent, catalogController.updateItem);
 catalogRouter.delete("/items/:id", requireAuth, requireConsent, catalogController.deleteItem);
 
+catalogRouter.get("/unit-conversions", requireAuth, catalogController.listUnitConversions);
+catalogRouter.post("/unit-conversions", requireAuth, requireConsent, catalogController.upsertUnitConversion);
+catalogRouter.put("/unit-conversions", requireAuth, requireConsent, catalogController.upsertUnitConversion);
+catalogRouter.delete("/unit-conversions/:id", requireAuth, requireConsent, catalogController.deleteUnitConversion);
+
 catalogRouter.get("/people", requireAuth, catalogController.listPeople);
 catalogRouter.post("/people", requireAuth, requireConsent, catalogController.createPerson);
 catalogRouter.patch("/people/:id", requireAuth, requireConsent, catalogController.updatePerson);

@@ -1,4 +1,4 @@
-import { Prisma, type Category, type Item, type Person } from "@prisma/client";
+import { Prisma, type Category, type Item, type ItemUnitConversion, type Person } from "@prisma/client";
 import { prisma } from "../db.js";
 import { ApiError } from "../errors.js";
 import { normaliseName } from "./normaliseName.js";
@@ -9,6 +9,14 @@ import { normaliseName } from "./normaliseName.js";
 
 export type ItemKind = "SOLD" | "BOUGHT";
 export type ItemJson = { id: string; name: string; kind: ItemKind; unit: string | null; savedPrice: number | null; categoryId: string | null };
+export type UnitConversionJson = {
+  id: string;
+  normalisedItemName: string;
+  unitName: string;
+  multiplier: number;
+  baseUnit: string | null;
+  savedPrice: number | null;
+};
 export type PersonJson = { id: string; name: string; whatsappNumber: string | null };
 export type CategoryJson = { id: string; name: string; direction: "IN" | "OUT"; countedInProfit: boolean; fixed: boolean };
 
@@ -49,6 +57,48 @@ export async function deleteItem(storeId: string, itemId: string): Promise<void>
   const { count } = await prisma.item.deleteMany({ where: { id: itemId, storeId } });
   if (count === 0) {
     throw new ApiError({ code: "NOT_FOUND", message: "Barang tidak ditemukan" });
+  }
+}
+
+// ---- Unit conversions -------------------------------------------------------
+
+export async function listUnitConversions(storeId: string): Promise<UnitConversionJson[]> {
+  const rows = await prisma.itemUnitConversion.findMany({
+    where: { storeId },
+    orderBy: [{ normalisedItemName: "asc" }, { unitName: "asc" }],
+  });
+  return rows.map(toUnitConversionJson);
+}
+
+export async function upsertUnitConversion(
+  storeId: string,
+  input: { itemName: string; unitName: string; multiplier: number; baseUnit: string | null; savedPrice: number | null },
+): Promise<UnitConversionJson> {
+  const normalisedItemName = normaliseName(input.itemName);
+  const unitName = input.unitName.trim().toLowerCase();
+  const row = await prisma.itemUnitConversion.upsert({
+    where: { storeId_normalisedItemName_unitName: { storeId, normalisedItemName, unitName } },
+    create: {
+      storeId,
+      normalisedItemName,
+      unitName,
+      multiplier: input.multiplier,
+      baseUnit: input.baseUnit ?? "pcs",
+      savedPrice: input.savedPrice,
+    },
+    update: {
+      multiplier: input.multiplier,
+      baseUnit: input.baseUnit ?? "pcs",
+      savedPrice: input.savedPrice,
+    },
+  });
+  return toUnitConversionJson(row);
+}
+
+export async function deleteUnitConversion(storeId: string, conversionId: string): Promise<void> {
+  const { count } = await prisma.itemUnitConversion.deleteMany({ where: { id: conversionId, storeId } });
+  if (count === 0) {
+    throw new ApiError({ code: "NOT_FOUND", message: "Satuan bundel tidak ditemukan" });
   }
 }
 
@@ -154,4 +204,15 @@ function toPersonJson(person: Person): PersonJson {
 
 function toCategoryJson(category: Category): CategoryJson {
   return { id: category.id, name: category.name, direction: category.direction, countedInProfit: category.countedInProfit, fixed: category.fixed };
+}
+
+function toUnitConversionJson(row: ItemUnitConversion): UnitConversionJson {
+  return {
+    id: row.id,
+    normalisedItemName: row.normalisedItemName,
+    unitName: row.unitName,
+    multiplier: Number(row.multiplier),
+    baseUnit: row.baseUnit,
+    savedPrice: row.savedPrice,
+  };
 }

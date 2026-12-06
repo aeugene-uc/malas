@@ -148,6 +148,39 @@ export const deleteCategory = handleAsync(async (req, res) => {
   res.status(204).end();
 });
 
+// ---- Unit conversions -------------------------------------------------------
+
+export const listUnitConversions = handleAsync(async (_req, res) => {
+  res.json({ unitConversions: await catalogService.listUnitConversions(readAuth(res).storeId) });
+});
+
+export const upsertUnitConversion = handleAsync(async (req, res) => {
+  const body = readBody(req);
+  const fields: FieldErrors = {};
+  const itemName = readName(body.itemName, "itemName", fields, 80);
+  const unitName = readName(body.unitName, "unitName", fields, 20);
+  const rawMultiplier = body.multiplier;
+  if (typeof rawMultiplier !== "number" || !Number.isFinite(rawMultiplier) || rawMultiplier <= 0 || rawMultiplier > 100000) {
+    fields.multiplier = "Isi per bundel harus lebih dari 0";
+  }
+  const baseUnit = body.baseUnit == null ? "pcs" : readName(body.baseUnit, "baseUnit", fields, 20);
+  const savedPrice = body.savedPrice == null ? null : readPrice(body.savedPrice, "savedPrice", fields);
+  throwIfInvalid(fields);
+  const conversion = await catalogService.upsertUnitConversion(readAuth(res).storeId, {
+    itemName: itemName as string,
+    unitName: unitName as string,
+    multiplier: rawMultiplier as number,
+    baseUnit: baseUnit ?? "pcs",
+    savedPrice: savedPrice ?? null,
+  });
+  res.json({ unitConversion: conversion });
+});
+
+export const deleteUnitConversion = handleAsync(async (req, res) => {
+  await catalogService.deleteUnitConversion(readAuth(res).storeId, String(req.params.id));
+  res.status(204).end();
+});
+
 // ---- Field readers ----------------------------------------------------------
 
 function readQuery(req: Request, name: string): string | null {
@@ -155,15 +188,15 @@ function readQuery(req: Request, name: string): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-// Spec §4.1: the fixed unit list, or null for an item sold by amount.
+// Allows standard units as well as custom/bundle unit names up to 20 chars.
 function readUnit(value: unknown, fields: FieldErrors): string | null | undefined {
   if (value === null) return null;
-  const unit = UNITS.find((candidate) => candidate === value);
-  if (unit === undefined) {
+  if (typeof value !== "string" || value.trim() === "" || value.trim().length > 20) {
     fields.unit = "Satuan tidak dikenal";
     return undefined;
   }
-  return unit;
+  const trimmed = value.trim();
+  return UNITS.find((candidate) => candidate === trimmed) ?? trimmed;
 }
 
 function readId(value: unknown, field: string, fields: FieldErrors): string | null | undefined {
