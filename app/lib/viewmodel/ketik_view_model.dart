@@ -72,6 +72,7 @@ class KetikViewModel extends ChangeNotifier {
   String? get personName => _personName;
   String? get businessDate => _businessDate;
   String get businessToday => _businessToday;
+  String get businessYesterday => addDaysToDate(_businessToday, -1);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 

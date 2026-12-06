@@ -396,14 +396,19 @@ class DraftLineEntry extends StatelessWidget {
   }
 
   Future<void> _openEditor(BuildContext context) async {
-    final edited = await showModalBottomSheet<LineEdit>(
-      context: context,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (_) => LineEditorSheet(line: line),
-    );
+    final edited = await showLineEditor(context, line);
     if (edited != null) onEdited(edited);
   }
+}
+
+/// Ubah baris as a sheet; null when the owner closes it without Pakai.
+Future<LineEdit?> showLineEditor(BuildContext context, DraftLine line) {
+  return showModalBottomSheet<LineEdit>(
+    context: context,
+    isScrollControlled: true,
+    clipBehavior: Clip.antiAlias,
+    builder: (_) => LineEditorSheet(line: line),
+  );
 }
 
 /// Flat attention card matching Beranda's _AttentionCard look (DESIGN.md §3).
