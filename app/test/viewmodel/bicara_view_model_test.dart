@@ -241,4 +241,17 @@ void main() {
       expect(beepMuter.unmuteCount, greaterThanOrEqualTo(2));
     });
   });
+
+  test('doesNotClearTranscriptWhenAndroidSendsEmptyResultOnStop', () async {
+    final viewModel = buildViewModel();
+
+    await viewModel.startListening();
+    speech.hear('jual teh pucuk 3 botol', isFinal: false);
+    await viewModel.stopListening();
+    speech.hear('', isFinal: true);
+    speech.reportStatus(SpeechToText.doneStatus);
+
+    expect(viewModel.transcript, 'jual teh pucuk 3 botol');
+    expect(viewModel.isListening, isFalse);
+  });
 }
