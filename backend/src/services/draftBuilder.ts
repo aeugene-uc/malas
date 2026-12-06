@@ -1,4 +1,4 @@
-import type { HeardLine, PaymentLabel } from "../ai/readPrompt.js";
+import type { ClarificationField, HeardClarification, HeardLine, PaymentLabel } from "../ai/readPrompt.js";
 import { buildWarning, type Warning } from "../warnings.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
@@ -60,7 +60,21 @@ export type Draft = {
 
 export type DraftWarning = Warning & { draftIndex: number; lineIndex: number };
 
-export type BuiltDrafts = { drafts: Draft[]; warnings: DraftWarning[] };
+export type DraftClarificationOption = {
+  label: string;
+  value: string;
+  categoryId: string | null;
+};
+
+export type DraftClarification = {
+  draftIndex: number;
+  lineIndex: number;
+  field: ClarificationField;
+  question: string;
+  options: DraftClarificationOption[];
+};
+
+export type BuiltDrafts = { drafts: Draft[]; warnings: DraftWarning[]; clarifications: DraftClarification[] };
 
 // What a photo shows about the whole page: the seller on a receipt, the date
 // printed or written on it, and its grand total (spec §9).
@@ -68,6 +82,7 @@ export type PrintedDocument = { seller: string | null; date: string | null; tota
 
 type BuildOptions = {
   heardLines: HeardLine[];
+  heardClarifications?: HeardClarification[];
   source: InputSource;
   inputId: string | null;
   // The store's business date today, from its timezone and day-change hour.
@@ -87,9 +102,11 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const drafts: Draft[] = [];
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
+  const lineTargetByHeardIndex = new Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>();
   const documentDate = readDocumentDate(document?.date ?? null, todayBusinessDate);
 
-  for (const heard of heardLines) {
+  for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
+    const heard = heardLines[heardIndex] as HeardLine;
     const key = groupKey(heard);
     let draftIndex = draftIndexByKey.get(key);
     if (draftIndex === undefined) {
@@ -99,9 +116,11 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     const draft = drafts[draftIndex] as Draft;
     const { line, unclearFields } = buildLine(heard, { isPrinted, saved });
     draft.lines.push(line);
+    const lineIndex = draft.lines.length - 1;
+    lineTargetByHeardIndex.set(heardIndex, { draftIndex, lineIndex, direction: heard.direction });
     const hasFutureDateOffset = documentDate === null && heard.dateOffset > 0;
     if (unclearFields.length > 0 || heard.confidence < LOW_CONFIDENCE || hasFutureDateOffset) {
-      warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: draft.lines.length - 1 });
+      warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex });
     }
   }
 
@@ -113,7 +132,44 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
   addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
-  return { drafts, warnings };
+  const clarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
+  return { drafts, warnings, clarifications };
+}
+
+function buildClarifications(
+  heardClarifications: HeardClarification[],
+  lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>,
+  categories: SavedCategory[],
+): DraftClarification[] {
+  const result: DraftClarification[] = [];
+  for (const clarification of heardClarifications) {
+    const target = lineTargetByHeardIndex.get(clarification.lineIndex);
+    if (target === undefined) {
+      continue;
+    }
+    const options: DraftClarificationOption[] = clarification.options.map((option) => {
+      let categoryId: string | null = null;
+      if (clarification.field === "category") {
+        const matched = resolveCategory({
+          direction: target.direction,
+          savedCategoryId: null,
+          categoryHint: option.value,
+          itemName: null,
+          categories,
+        });
+        categoryId = matched?.id ?? null;
+      }
+      return { label: option.label, value: option.value, categoryId };
+    });
+    result.push({
+      draftIndex: target.draftIndex,
+      lineIndex: target.lineIndex,
+      field: clarification.field,
+      question: clarification.question,
+      options,
+    });
+  }
+  return result;
 }
 
 // A printed grand total wins over the sum of the lines (spec §10); the server

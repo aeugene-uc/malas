@@ -7,7 +7,7 @@ import { buildWarning } from "../warnings.js";
 import { readPhoto, readVoiceTranscript } from "./aiRead.js";
 import { hasReadsLeft, isNewMonth } from "./aiQuota.js";
 import { resolveBusinessDate } from "./businessDate.js";
-import { savedItemKey, type Draft, type DraftWarning, type SavedItem, type SavedRecords } from "./draftBuilder.js";
+import { savedItemKey, type Draft, type DraftClarification, type DraftWarning, type SavedItem, type SavedRecords } from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS } from "./numberWords.js";
 
@@ -17,7 +17,7 @@ import { UNITS } from "./numberWords.js";
 
 export type ReadRequest = { kind: "VOICE"; transcript: string } | { kind: "PHOTO" | "NOTEBOOK"; image: AiImage };
 
-export type ReadResponse = { inputId: string; drafts: Draft[]; warnings: DraftWarning[] };
+export type ReadResponse = { inputId: string; drafts: Draft[]; warnings: DraftWarning[]; clarifications: DraftClarification[] };
 
 export async function readForStore(storeId: string, request: ReadRequest): Promise<ReadResponse> {
   const now = new Date();
@@ -54,7 +54,7 @@ export async function readForStore(storeId: string, request: ReadRequest): Promi
   if (isRepeatPhoto && result.drafts.length > 0) {
     warnings.push({ ...buildWarning("DUPLICATE_SUSPECTED"), draftIndex: 0, lineIndex: 0 });
   }
-  return { inputId: input.id, drafts: result.drafts, warnings };
+  return { inputId: input.id, drafts: result.drafts, warnings, clarifications: result.clarifications };
 }
 
 // The count restarts at 1 on the first read of a new month in the store's
