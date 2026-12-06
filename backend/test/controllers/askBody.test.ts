@@ -12,8 +12,24 @@ test("readsAQuestionAndAFollowUpAsF8SendsThem", () => {
   assert.deepEqual(readAskBody({ question: " klo thn kmrn? ", previousQuestion: "pemasukan bln ini brp?" }), {
     question: "klo thn kmrn?",
     previousQuestion: "pemasukan bln ini brp?",
+    history: [],
   });
-  assert.deepEqual(readAskBody({ question: "siapa yang belum bayar?" }), { question: "siapa yang belum bayar?", previousQuestion: null });
+  assert.deepEqual(readAskBody({ question: "siapa yang belum bayar?" }), {
+    question: "siapa yang belum bayar?",
+    previousQuestion: null,
+    history: [],
+  });
+  assert.deepEqual(
+    readAskBody({
+      question: "sisa stoknya berapa?",
+      history: [{ question: "jual teh pucuk berapa?", answer: "Teh Pucuk Harum terjual 3 pcs." }],
+    }),
+    {
+      question: "sisa stoknya berapa?",
+      previousQuestion: null,
+      history: [{ question: "jual teh pucuk berapa?", answer: "Teh Pucuk Harum terjual 3 pcs." }],
+    },
+  );
 });
 
 test("rejectsAnEmptyOrOverlongQuestionAndAPreviousQuestionThatIsNotText", () => {

@@ -7,7 +7,7 @@ import { buildWarning } from "../warnings.js";
 import { readPhoto, readVoiceTranscript } from "./aiRead.js";
 import { hasReadsLeft, isNewMonth } from "./aiQuota.js";
 import { resolveBusinessDate } from "./businessDate.js";
-import { savedItemKey, type Draft, type DraftClarification, type DraftWarning, type SavedItem, type SavedRecords } from "./draftBuilder.js";
+import { savedItemKey, unitConversionKey, type Draft, type DraftClarification, type DraftWarning, type SavedItem, type SavedRecords, type SavedUnitConversion } from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS } from "./numberWords.js";
 
@@ -70,14 +70,15 @@ async function countRead(store: Store, now: Date): Promise<void> {
 // A warung has tens or a few hundred items, so all of them are loaded once per
 // read and matched in memory.
 async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
-  const [items, people, categories] = await Promise.all([
+  const [items, people, categories, conversions] = await Promise.all([
     prisma.item.findMany({ where: { storeId }, select: { id: true, name: true, normalisedName: true, kind: true, categoryId: true, unit: true, savedPrice: true } }),
     prisma.person.findMany({ where: { storeId }, select: { id: true, name: true } }),
     prisma.category.findMany({ where: { storeId }, select: { id: true, name: true, direction: true } }),
+    prisma.itemUnitConversion.findMany({ where: { storeId }, select: { normalisedItemName: true, unitName: true, multiplier: true, baseUnit: true } }),
   ]);
   const itemsByKey = new Map<string, SavedItem>();
   for (const item of items) {
-    const unit = UNITS.find((candidate) => candidate === item.unit) ?? null;
+    const unit = UNITS.find((candidate) => candidate === item.unit) ?? item.unit ?? null;
     itemsByKey.set(savedItemKey(item.kind === "SOLD" ? "IN" : "OUT", item.normalisedName), {
       id: item.id,
       name: item.name,
@@ -93,5 +94,12 @@ async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
       personIdsByName.set(key, person.id);
     }
   }
-  return { itemsByKey, personIdsByName, categories };
+  const unitConversionsByKey = new Map<string, SavedUnitConversion>();
+  for (const conversion of conversions) {
+    unitConversionsByKey.set(unitConversionKey(conversion.normalisedItemName, conversion.unitName), {
+      multiplier: Number(conversion.multiplier),
+      baseUnit: conversion.baseUnit,
+    });
+  }
+  return { itemsByKey, personIdsByName, categories, unitConversionsByKey };
 }

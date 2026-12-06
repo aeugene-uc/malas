@@ -479,3 +479,29 @@ test("mapsClarificationsToBuiltDraftAndLineIndicesAndResolvesCategoryIds", () =>
     },
   ]);
 });
+
+test("asksUnitConversionClarificationForUnknownBundleUnitAndSkipsWhenSaved", () => {
+  const withoutConversion = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "teh pucuk harum", quantityText: "1", unit: "dus", amountText: "18 ribu" })],
+    source: "VOICE",
+    inputId: "in-2",
+    todayBusinessDate: "2026-12-06",
+  });
+  assert.equal(withoutConversion.drafts[0]?.lines[0]?.unit, "dus");
+  assert.equal(withoutConversion.clarifications.length, 1);
+  assert.equal(withoutConversion.clarifications[0]?.field, "unitConversion");
+  assert.equal(withoutConversion.clarifications[0]?.question, "1 dus teh pucuk harum isi berapa?");
+
+  const withConversion = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "teh pucuk harum", quantityText: "1", unit: "dus", amountText: "18 ribu" })],
+    source: "VOICE",
+    inputId: "in-3",
+    todayBusinessDate: "2026-12-06",
+    saved: {
+      itemsByKey: new Map(),
+      personIdsByName: new Map(),
+      unitConversionsByKey: new Map([["teh pucuk harum|dus", { multiplier: 6, baseUnit: "botol" }]]),
+    },
+  });
+  assert.deepEqual(withConversion.clarifications, []);
+});

@@ -8,13 +8,20 @@ class TanyaRepository {
 
   final ApiClient _apiClient;
 
-  /// [previousQuestion] is context for a follow-up such as "klo thn kmrn?".
-  /// The server keeps no history (#183). A free plan gets [ApiException]
-  /// code `PLAN_REQUIRED` (403), and the monthly limit gets status 429.
-  Future<TanyaAnswer> ask(String question, {String? previousQuestion}) async {
+  /// [history] carries the sliding window of recent Q&A turns for multi-turn
+  /// follow-ups; [previousQuestion] stays for backward compatibility.
+  Future<TanyaAnswer> ask(
+    String question, {
+    String? previousQuestion,
+    List<Map<String, String>> history = const [],
+  }) async {
     final body = await _apiClient.post(
       '/ai/ask',
-      body: {'question': question, 'previousQuestion': ?previousQuestion},
+      body: {
+        'question': question,
+        'previousQuestion': ?previousQuestion,
+        if (history.isNotEmpty) 'history': history,
+      },
     );
     return TanyaAnswer.fromJson(body as Map<String, Object?>);
   }

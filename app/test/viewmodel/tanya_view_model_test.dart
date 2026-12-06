@@ -33,7 +33,7 @@ void main() {
     expect(viewModel.isAsking, isFalse);
   });
 
-  test('sendsTheLastQuestionAsContextForAFollowUp', () async {
+  test('sendsSlidingWindowHistoryAndLastQuestionForFollowUps', () async {
     final adapter = RecordingAdapter(bodiesByRoute: mockBodiesByRoute);
     final viewModel = buildViewModel(adapter);
 
@@ -41,10 +41,16 @@ void main() {
     expect(adapter.lastRequest.data, {'question': 'pemasukan bln ini brp?'});
 
     await viewModel.ask('klo thn kmrn?');
-    expect(adapter.lastRequest.data, {
-      'question': 'klo thn kmrn?',
-      'previousQuestion': 'pemasukan bln ini brp?',
-    });
+    final secondBody = adapter.lastRequest.data as Map<String, Object?>;
+    expect(secondBody['question'], 'klo thn kmrn?');
+    expect(secondBody['previousQuestion'], 'pemasukan bln ini brp?');
+    final history = secondBody['history'] as List<Object?>;
+    expect(history, hasLength(1));
+    expect((history.first as Map<String, Object?>)['question'], 'pemasukan bln ini brp?');
+    expect(
+      (history.first as Map<String, Object?>)['answer'],
+      contains('Rp 630000'),
+    );
   });
 
   test('ignoresAnEmptyQuestion', () async {

@@ -83,6 +83,15 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
   if (quantity !== null && (typeof quantity !== "string" || !QUANTITY.test(quantity))) {
     fields[`${prefix}.quantity`] = "Jumlah barang tidak valid";
   }
+  const rawMultiplier = line.unitMultiplier ?? null;
+  let unitMultiplier: number | null = null;
+  if (rawMultiplier !== null) {
+    if (typeof rawMultiplier !== "number" || !Number.isFinite(rawMultiplier) || rawMultiplier <= 0 || rawMultiplier > 100000) {
+      fields[`${prefix}.unitMultiplier`] = "Konversi satuan tidak valid";
+    } else {
+      unitMultiplier = rawMultiplier;
+    }
+  }
   return {
     itemId: readOptionalId(line.itemId, `${prefix}.itemId`, fields) ?? null,
     itemName: readOptionalText(line.itemName, `${prefix}.itemName`, fields, 80) ?? null,
@@ -91,6 +100,7 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     unit: readOptionalText(line.unit, `${prefix}.unit`, fields, 20) ?? null,
     unitPrice: readPrice(line.unitPrice ?? null, `${prefix}.unitPrice`, fields) ?? null,
     lineTotal: readOptionalMoney(line.lineTotal, `${prefix}.lineTotal`, fields) ?? null,
+    ...(unitMultiplier === null ? {} : { unitMultiplier }),
   };
 }
 

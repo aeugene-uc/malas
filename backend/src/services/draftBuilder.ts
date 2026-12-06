@@ -13,8 +13,34 @@ export type InputSource = "VOICE" | "PHOTO" | "NOTEBOOK";
 
 // What the store already has, keyed with savedItemKey and normaliseName. Spec
 // §7.3: a known name is matched silently and code fills its price.
-export type SavedItem = { id: string; name?: string; categoryId: string | null; unit: Unit | null; savedPrice: number | null };
-export type SavedRecords = { itemsByKey: Map<string, SavedItem>; personIdsByName: Map<string, string>; categories?: SavedCategory[] };
+export type SavedItem = { id: string; name?: string; categoryId: string | null; unit: string | null; savedPrice: number | null };
+export type SavedUnitConversion = { multiplier: number; baseUnit: string | null };
+export type SavedRecords = {
+  itemsByKey: Map<string, SavedItem>;
+  personIdsByName: Map<string, string>;
+  categories?: SavedCategory[];
+  unitConversionsByKey?: Map<string, SavedUnitConversion>;
+};
+
+export const BUNDLE_UNITS = [
+  "dus",
+  "kardus",
+  "box",
+  "pak",
+  "pack",
+  "slop",
+  "krat",
+  "karton",
+  "renteng",
+  "karung",
+  "bal",
+] as const;
+
+const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
+
+export function unitConversionKey(itemName: string, unitName: string): string {
+  return `${normaliseName(itemName)}|${unitName.toLowerCase()}`;
+}
 
 // A sold item and a bought item can share a name ("gula" sold and bought), so
 // the direction is part of the key.
@@ -31,7 +57,7 @@ export type DraftLine = {
   // The model's guess. The server picks the real category from the fixed list.
   categoryHint: string | null;
   quantity: string | null;
-  unit: Unit | null;
+  unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
 };
@@ -132,8 +158,40 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
   addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
-  const clarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
+  const clarifications = [
+    ...buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []),
+    ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
+  ];
   return { drafts, warnings, clarifications };
+}
+
+function buildUnitConversionClarifications(
+  drafts: Draft[],
+  unitConversionsByKey?: Map<string, SavedUnitConversion>,
+): DraftClarification[] {
+  const result: DraftClarification[] = [];
+  for (let draftIndex = 0; draftIndex < drafts.length; draftIndex++) {
+    const draft = drafts[draftIndex] as Draft;
+    for (let lineIndex = 0; lineIndex < draft.lines.length; lineIndex++) {
+      const line = draft.lines[lineIndex] as DraftLine;
+      if (line.itemName === null || line.unit === null) continue;
+      const unitLower = line.unit.toLowerCase();
+      if (!BUNDLE_UNIT_SET.has(unitLower)) continue;
+      if (unitConversionsByKey?.has(unitConversionKey(line.itemName, unitLower))) continue;
+      result.push({
+        draftIndex,
+        lineIndex,
+        field: "unitConversion",
+        question: `1 ${unitLower} ${line.itemName} isi berapa?`,
+        options: [
+          { label: "6 pcs", value: "6", categoryId: null },
+          { label: "12 pcs", value: "12", categoryId: null },
+          { label: "24 pcs", value: "24", categoryId: null },
+        ],
+      });
+    }
+  }
+  return result;
 }
 
 function buildClarifications(
@@ -350,8 +408,12 @@ function convert<T>(
   return value;
 }
 
-function readUnit(text: string | null): Unit | null {
-  return UNITS.find((unit) => unit === text?.toLowerCase()) ?? null;
+function readUnit(text: string | null): string | null {
+  if (text === null) return null;
+  const lower = text.toLowerCase();
+  const standard = UNITS.find((unit) => unit === lower);
+  if (standard !== undefined) return standard;
+  return BUNDLE_UNIT_SET.has(lower) ? lower : null;
 }
 
 // Spec §10: a spoken or printed total wins, otherwise quantity x unit price.

@@ -1,6 +1,6 @@
 import { prisma } from "../db.js";
 import { normaliseName } from "./normaliseName.js";
-import type { OpenBalances, PeriodRange, RankOptions, Ranked, RankedRow, TanyaQueries, Totals } from "./tanya.js";
+import type { OpenBalances, PeriodRange, RankOptions, Ranked, RankedRow, StockRow, TanyaQueries, Totals } from "./tanya.js";
 
 // The 4 queries Tanya runs (spec §7.8), computed in code by spec §10's rules.
 // Analisis (S7) uses the same rules and can build on these.
@@ -128,6 +128,133 @@ export class StoreQueries implements TanyaQueries {
       this.closedDays,
     );
   }
+
+  async stock(name: string | null): Promise<StockRow[]> {
+    const [lines, conversions] = await Promise.all([
+      prisma.line.findMany({
+        where: {
+          itemId: { not: null },
+          quantity: { not: null },
+          transaction: { storeId: this.storeId, deletedAt: null },
+        },
+        select: {
+          quantity: true,
+          unit: true,
+          transaction: { select: { direction: true } },
+          item: { select: { name: true, normalisedName: true, unit: true } },
+        },
+      }),
+      prisma.itemUnitConversion.findMany({
+        where: { storeId: this.storeId },
+        select: { normalisedItemName: true, unitName: true, multiplier: true, baseUnit: true },
+      }),
+    ]);
+    return computeStockRows({
+      name,
+      lines: lines
+        .filter((line) => line.item !== null && line.quantity !== null)
+        .map((line) => ({
+          itemName: line.item!.name,
+          normalisedName: line.item!.normalisedName,
+          direction: line.transaction.direction,
+          quantity: Number(line.quantity),
+          unit: line.unit ?? line.item!.unit ?? null,
+        })),
+      conversions: conversions.map((conversion) => ({
+        normalisedItemName: conversion.normalisedItemName,
+        unitName: conversion.unitName,
+        multiplier: Number(conversion.multiplier),
+        baseUnit: conversion.baseUnit,
+      })),
+    });
+  }
+}
+
+export type StockLineInput = {
+  itemName: string;
+  normalisedName: string;
+  direction: "IN" | "OUT";
+  quantity: number;
+  unit: string | null;
+};
+
+export type UnitConversionInput = {
+  normalisedItemName: string;
+  unitName: string;
+  multiplier: number;
+  baseUnit: string | null;
+};
+
+const BUNDLE_UNIT_SET = new Set([
+  "dus",
+  "kardus",
+  "box",
+  "pak",
+  "pack",
+  "slop",
+  "krat",
+  "karton",
+  "renteng",
+  "karung",
+  "bal",
+]);
+
+export function computeStockRows(options: {
+  name: string | null;
+  lines: StockLineInput[];
+  conversions: UnitConversionInput[];
+}): StockRow[] {
+  const wanted = options.name === null ? null : normaliseName(options.name);
+  const conversionByKey = new Map<string, UnitConversionInput>();
+  for (const conversion of options.conversions) {
+    conversionByKey.set(`${conversion.normalisedItemName}|${conversion.unitName.toLowerCase()}`, conversion);
+  }
+  const byName = new Map<
+    string,
+    { name: string; bought: number; sold: number; baseUnit: string | null; unconvertedUnits: Set<string> }
+  >();
+  for (const line of options.lines) {
+    if (wanted !== null && !line.normalisedName.includes(wanted)) {
+      continue;
+    }
+    const existing = byName.get(line.normalisedName) ?? {
+      name: line.itemName,
+      bought: 0,
+      sold: 0,
+      baseUnit: null,
+      unconvertedUnits: new Set<string>(),
+    };
+    const unitLower = line.unit?.toLowerCase() ?? null;
+    const conversion = unitLower === null ? undefined : conversionByKey.get(`${line.normalisedName}|${unitLower}`);
+    let effectiveQty = line.quantity;
+    if (conversion !== undefined) {
+      effectiveQty = line.quantity * conversion.multiplier;
+      if (conversion.baseUnit !== null) {
+        existing.baseUnit = conversion.baseUnit;
+      }
+    } else if (unitLower !== null && BUNDLE_UNIT_SET.has(unitLower)) {
+      existing.unconvertedUnits.add(unitLower);
+    } else if (line.unit !== null && existing.baseUnit === null) {
+      existing.baseUnit = line.unit;
+    }
+    if (line.direction === "OUT") {
+      existing.bought += effectiveQty;
+    } else {
+      existing.sold += effectiveQty;
+    }
+    byName.set(line.normalisedName, existing);
+  }
+  const roundQty = (value: number) => Math.round(value * 1000) / 1000;
+  return [...byName.values()]
+    .map((entry) => ({
+      name: entry.name,
+      bought: roundQty(entry.bought),
+      sold: roundQty(entry.sold),
+      remaining: roundQty(entry.bought - entry.sold),
+      baseUnit: entry.baseUnit,
+      unconvertedUnits: [...entry.unconvertedUnits],
+    }))
+    .sort((a, b) => Math.abs(b.remaining) - Math.abs(a.remaining) || b.sold - a.sold);
 }
 
 // ---- Pure rules, tested without a database ----------------------------------

@@ -70,6 +70,7 @@ model Store {
   inputs          Input[]
   alerts          Alert[]
   idempotencyKeys IdempotencyKey[]
+  unitConversions ItemUnitConversion[]
 
   @@index([ownerId])
   @@map("stores")
@@ -128,6 +129,23 @@ model Item {
 enum ItemKind {
   SOLD
   BOUGHT
+}
+
+model ItemUnitConversion {
+  id                 String   @id @default(cuid())
+  storeId            String
+  normalisedItemName String
+  unitName           String
+  multiplier         Decimal  @db.Decimal(12, 3)
+  baseUnit           String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, normalisedItemName, unitName])
+  @@index([storeId, normalisedItemName])
+  @@map("item_unit_conversions")
 }
 
 model Person {

@@ -23,6 +23,7 @@ export type SaveLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
+  unitMultiplier?: number | null;
 };
 
 export type SavePayment = { date: string; amount: number; label: string | null };
@@ -296,10 +297,34 @@ async function resolveLine(
     await rememberLastPrice(tx, { item, line });
   }
 
+  const effectiveUnit = line.unit ?? item?.unit ?? null;
+  if (line.unitMultiplier != null && line.unitMultiplier > 0 && item !== null && effectiveUnit !== null) {
+    const unitName = effectiveUnit.toLowerCase();
+    await tx.itemUnitConversion.upsert({
+      where: {
+        storeId_normalisedItemName_unitName: {
+          storeId,
+          normalisedItemName: item.normalisedName,
+          unitName,
+        },
+      },
+      create: {
+        storeId,
+        normalisedItemName: item.normalisedName,
+        unitName,
+        multiplier: line.unitMultiplier,
+        baseUnit: "pcs",
+      },
+      update: {
+        multiplier: line.unitMultiplier,
+      },
+    });
+  }
+
   const warningCodes: PendingLine["warningCodes"] = [];
   if (isImplausible) warningCodes.push("PRICE_IMPLAUSIBLE");
   if (money.hasNoPrice || (item !== null && money.unitPrice === null && item.savedPrice === null)) warningCodes.push("ITEM_NO_PRICE");
-  return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: line.unit ?? item?.unit ?? null, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
+  return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
 }
 
 // An item id must be this store's and point the same way. A name with no id is
