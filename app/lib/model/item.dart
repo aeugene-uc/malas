@@ -62,8 +62,8 @@ const List<String> units = [
   'paket',
 ];
 
-/// A flexible bundle/pack unit that converts to singular pieces (pcs) on an
-/// item, with an optional special bundle price (e.g. 1 dus = 6 pcs, Rp 18.000).
+/// A unit on an item with its piece multiplier and separate sell/buy prices
+/// (e.g. 1 dus = 6 pcs, Jual Rp 20.000, Beli Rp 18.000).
 class UnitConversion {
   const UnitConversion({
     required this.id,
@@ -71,7 +71,8 @@ class UnitConversion {
     required this.unitName,
     required this.multiplier,
     required this.baseUnit,
-    required this.savedPrice,
+    required this.sellPrice,
+    required this.buyPrice,
   });
 
   factory UnitConversion.fromJson(Map<String, Object?> json) {
@@ -81,7 +82,8 @@ class UnitConversion {
       unitName: json['unitName'] as String,
       multiplier: (json['multiplier'] as num).toDouble(),
       baseUnit: json['baseUnit'] as String?,
-      savedPrice: json['savedPrice'] as int?,
+      sellPrice: (json['sellPrice'] ?? json['savedPrice']) as int?,
+      buyPrice: json['buyPrice'] as int?,
     );
   }
 
@@ -90,5 +92,8 @@ class UnitConversion {
   final String unitName;
   final double multiplier;
   final String? baseUnit;
-  final int? savedPrice;
+  final int? sellPrice;
+  final int? buyPrice;
+
+  int? get savedPrice => sellPrice;
 }

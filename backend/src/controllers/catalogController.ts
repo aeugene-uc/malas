@@ -164,7 +164,9 @@ export const upsertUnitConversion = handleAsync(async (req, res) => {
     fields.multiplier = "Isi per bundel harus lebih dari 0";
   }
   const baseUnit = body.baseUnit == null ? "pcs" : readName(body.baseUnit, "baseUnit", fields, 20);
-  const savedPrice = body.savedPrice == null ? null : readPrice(body.savedPrice, "savedPrice", fields);
+  const rawSellPrice = body.sellPrice ?? body.savedPrice ?? null;
+  const savedPrice = rawSellPrice === null ? null : readPrice(rawSellPrice, "sellPrice", fields);
+  const buyPrice = body.buyPrice == null ? null : readPrice(body.buyPrice, "buyPrice", fields);
   throwIfInvalid(fields);
   const conversion = await catalogService.upsertUnitConversion(readAuth(res).storeId, {
     itemName: itemName as string,
@@ -172,6 +174,7 @@ export const upsertUnitConversion = handleAsync(async (req, res) => {
     multiplier: rawMultiplier as number,
     baseUnit: baseUnit ?? "pcs",
     savedPrice: savedPrice ?? null,
+    buyPrice: buyPrice ?? null,
   });
   res.json({ unitConversion: conversion });
 });

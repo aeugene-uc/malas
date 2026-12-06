@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/api_client.dart';
 import '../../data/draft_repository.dart';
+import '../../data/store_repository.dart';
 import '../../data/unsent_drafts_store.dart';
 import '../../model/draft.dart';
+import '../../model/item.dart';
 import '../../model/transaction.dart';
 import '../../viewmodel/draft_view_model.dart';
 import '../format.dart';
@@ -425,6 +428,14 @@ class DraftLineEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lineTotal = line.lineTotal;
+    final expectedTotal = multiplyQuantity(
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+    );
+    final isPriceOverridden =
+        lineTotal != null &&
+        expectedTotal != null &&
+        lineTotal.abs() != expectedTotal;
     final quantityText = describeQuantity(line);
     final (tone, icon) = _toneForDraftLine(direction, line);
     return EntryRow(
@@ -436,7 +447,21 @@ class DraftLineEntry extends StatelessWidget {
               '—',
               style: MalasText.moneyRow.copyWith(color: MalasColors.textMeta),
             )
-          : _draftMoney(direction, lineTotal),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isPriceOverridden)
+                  Text(
+                    formatRupiah(expectedTotal),
+                    style: MalasText.labelTag.copyWith(
+                      color: MalasColors.textMeta,
+                      decoration: TextDecoration.lineThrough,
+                    ),
+                  ),
+                _draftMoney(direction, lineTotal),
+              ],
+            ),
       tone: tone,
       icon: icon,
       tags: [
@@ -460,18 +485,46 @@ class DraftLineEntry extends StatelessWidget {
   }
 
   Future<void> _openEditor(BuildContext context) async {
-    final edited = await showLineEditor(context, line);
+    final edited = await showLineEditor(context, line, direction: direction);
     if (edited != null) onEdited(edited);
   }
 }
 
 /// Ubah baris as a sheet; null when the owner closes it without Pakai.
-Future<LineEdit?> showLineEditor(BuildContext context, DraftLine line) {
+Future<LineEdit?> showLineEditor(
+  BuildContext context,
+  DraftLine line, {
+  Direction? direction,
+}) async {
+  var unitConversions = const <UnitConversion>[];
+  try {
+    final storeRepository = context.read<StoreRepository>();
+    final all = await storeRepository.fetchUnitConversions();
+    final key = (line.itemName ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (key.isNotEmpty) {
+      unitConversions = [
+        for (final conversion in all)
+          if (conversion.normalisedItemName == key) conversion,
+      ];
+    }
+  } on ProviderNotFoundException {
+    // Isolated widget tests open DraftView without a StoreRepository.
+  } on ApiException {
+    // Keep editing usable offline without saved unit conversions.
+  }
+  if (!context.mounted) return null;
   return showModalBottomSheet<LineEdit>(
     context: context,
     isScrollControlled: true,
     clipBehavior: Clip.antiAlias,
-    builder: (_) => LineEditorSheet(line: line),
+    builder: (_) => LineEditorSheet(
+      line: line,
+      direction: direction,
+      unitConversions: unitConversions,
+    ),
   );
 }
 
@@ -630,9 +683,16 @@ class LineEdit {
 /// empty, flagged by the server, except an empty price, which keeps Simpan
 /// off (F17).
 class LineEditorSheet extends StatefulWidget {
-  const LineEditorSheet({super.key, required this.line});
+  const LineEditorSheet({
+    super.key,
+    required this.line,
+    this.direction,
+    this.unitConversions = const [],
+  });
 
   final DraftLine line;
+  final Direction? direction;
+  final List<UnitConversion> unitConversions;
 
   @override
   State<LineEditorSheet> createState() => _LineEditorSheetState();
@@ -644,6 +704,8 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
   late final TextEditingController _unitController;
   late final TextEditingController _unitPriceController;
   late final TextEditingController _lineTotalController;
+  bool _isTotalOverridden = false;
+  bool _isSyncingTotal = false;
 
   @override
   void initState() {
@@ -658,6 +720,77 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
     _lineTotalController = TextEditingController(
       text: _groupedOrEmpty(line.lineTotal),
     );
+    final initialComputed = multiplyQuantity(
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+    );
+    _isTotalOverridden =
+        line.lineTotal != null &&
+        initialComputed != null &&
+        line.lineTotal!.abs() != initialComputed;
+    _quantityController.addListener(_syncTotalFromInputs);
+    _unitPriceController.addListener(_syncTotalFromInputs);
+    _lineTotalController.addListener(_onTotalChanged);
+  }
+
+  int? get _computedTotal => multiplyQuantity(
+    quantity: parseQuantityInput(_quantityController.text),
+    unitPrice: parseRupiahInput(_unitPriceController.text),
+  );
+
+  void _syncTotalFromInputs() {
+    if (_isTotalOverridden) {
+      if (mounted) setState(() {});
+      return;
+    }
+    final computed = _computedTotal;
+    if (computed == null) {
+      if (mounted) setState(() {});
+      return;
+    }
+    final formatted = groupThousands(computed);
+    if (_lineTotalController.text == formatted) {
+      if (mounted) setState(() {});
+      return;
+    }
+    _isSyncingTotal = true;
+    _lineTotalController.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+    _isSyncingTotal = false;
+    if (mounted) setState(() {});
+  }
+
+  void _onTotalChanged() {
+    if (_isSyncingTotal) return;
+    final typed = parseRupiahInput(_lineTotalController.text);
+    final computed = _computedTotal;
+    final nextOverridden = typed != null && computed != null && typed != computed;
+    if (nextOverridden != _isTotalOverridden) {
+      setState(() => _isTotalOverridden = nextOverridden);
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _selectUnitChip(String unitName, {UnitConversion? conversion}) {
+    _unitController.text = unitName;
+    final unitPrice = switch (widget.direction) {
+      Direction.keluar => conversion?.buyPrice ?? conversion?.sellPrice,
+      _ => conversion?.sellPrice ?? conversion?.buyPrice,
+    };
+    if (unitPrice != null) {
+      _isTotalOverridden = false;
+      final formatted = groupThousands(unitPrice);
+      _unitPriceController.value = TextEditingValue(
+        text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length),
+      );
+    } else {
+      _syncTotalFromInputs();
+    }
+    setState(() {});
   }
 
   /// A Retur line is negative, and the field shows only digits and dots,
@@ -669,6 +802,9 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
 
   @override
   void dispose() {
+    _quantityController.removeListener(_syncTotalFromInputs);
+    _unitPriceController.removeListener(_syncTotalFromInputs);
+    _lineTotalController.removeListener(_onTotalChanged);
     _nameController.dispose();
     _quantityController.dispose();
     _unitController.dispose();
@@ -681,6 +817,14 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
   Widget build(BuildContext context) {
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final computed = _computedTotal;
+    final typedTotal = parseRupiahInput(_lineTotalController.text);
+    final showStrikethrough =
+        _isTotalOverridden &&
+        computed != null &&
+        typedTotal != null &&
+        typedTotal != computed;
+    final activeUnit = _unitController.text.trim().toLowerCase();
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         MalasSpace.screen,
@@ -726,10 +870,34 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
                 child: TextField(
                   controller: _unitController,
                   decoration: const InputDecoration(labelText: 'Satuan'),
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
             ],
           ),
+          if (widget.unitConversions.isNotEmpty) ...[
+            const SizedBox(height: MalasSpace.s8),
+            Wrap(
+              spacing: MalasSpace.s8,
+              runSpacing: MalasSpace.s8,
+              children: [
+                SelectChip(
+                  label: 'pcs',
+                  isSelected: activeUnit == 'pcs' || activeUnit.isEmpty,
+                  onPressed: () => _selectUnitChip('pcs'),
+                ),
+                for (final conversion in widget.unitConversions)
+                  SelectChip(
+                    label: conversion.unitName,
+                    isSelected: activeUnit == conversion.unitName.toLowerCase(),
+                    onPressed: () => _selectUnitChip(
+                      conversion.unitName,
+                      conversion: conversion,
+                    ),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: MalasSpace.s12),
           TextField(
             controller: _unitPriceController,
@@ -739,6 +907,21 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
             decoration: const InputDecoration(labelText: 'Harga satuan'),
           ),
           const SizedBox(height: MalasSpace.s12),
+          if (showStrikethrough)
+            Padding(
+              padding: const EdgeInsets.only(bottom: MalasSpace.s4),
+              child: Row(
+                children: [
+                  Text(
+                    formatRupiah(computed),
+                    style: MalasText.bodySecondary.copyWith(
+                      color: MalasColors.textMeta,
+                      decoration: TextDecoration.lineThrough,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           TextField(
             controller: _lineTotalController,
             keyboardType: TextInputType.number,

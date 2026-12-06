@@ -16,6 +16,8 @@ export type UnitConversionJson = {
   multiplier: number;
   baseUnit: string | null;
   savedPrice: number | null;
+  sellPrice: number | null;
+  buyPrice: number | null;
 };
 export type PersonJson = { id: string; name: string; whatsappNumber: string | null };
 export type CategoryJson = { id: string; name: string; direction: "IN" | "OUT"; countedInProfit: boolean; fixed: boolean };
@@ -72,7 +74,14 @@ export async function listUnitConversions(storeId: string): Promise<UnitConversi
 
 export async function upsertUnitConversion(
   storeId: string,
-  input: { itemName: string; unitName: string; multiplier: number; baseUnit: string | null; savedPrice: number | null },
+  input: {
+    itemName: string;
+    unitName: string;
+    multiplier: number;
+    baseUnit: string | null;
+    savedPrice: number | null;
+    buyPrice: number | null;
+  },
 ): Promise<UnitConversionJson> {
   const normalisedItemName = normaliseName(input.itemName);
   const unitName = input.unitName.trim().toLowerCase();
@@ -85,11 +94,13 @@ export async function upsertUnitConversion(
       multiplier: input.multiplier,
       baseUnit: input.baseUnit ?? "pcs",
       savedPrice: input.savedPrice,
+      buyPrice: input.buyPrice,
     },
     update: {
       multiplier: input.multiplier,
       baseUnit: input.baseUnit ?? "pcs",
       savedPrice: input.savedPrice,
+      buyPrice: input.buyPrice,
     },
   });
   return toUnitConversionJson(row);
@@ -214,5 +225,7 @@ function toUnitConversionJson(row: ItemUnitConversion): UnitConversionJson {
     multiplier: Number(row.multiplier),
     baseUnit: row.baseUnit,
     savedPrice: row.savedPrice,
+    sellPrice: row.savedPrice,
+    buyPrice: row.buyPrice,
   };
 }

@@ -299,7 +299,11 @@ class KetikView extends StatelessWidget {
     final lastIndex = viewModel.lines.length - 1;
     final line = viewModel.lines[lastIndex];
     if (line.lineTotal != null || !context.mounted) return;
-    final edited = await showLineEditor(context, line);
+    final edited = await showLineEditor(
+      context,
+      line,
+      direction: viewModel.direction,
+    );
     if (edited == null) return;
     viewModel.editLine(lineIndex: lastIndex, edit: edited.applyTo);
   }
