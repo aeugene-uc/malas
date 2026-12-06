@@ -180,6 +180,7 @@ class EntryRow extends StatelessWidget {
     required this.icon,
     this.meta,
     this.tags = const [],
+    this.trailing,
     this.onTap,
   });
 
@@ -189,11 +190,13 @@ class EntryRow extends StatelessWidget {
   final CategoryTone tone;
   final IconData icon;
   final List<Widget> tags;
+  final Widget? trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final meta = this.meta;
+    final trailing = this.trailing;
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -237,6 +240,10 @@ class EntryRow extends StatelessWidget {
               ),
               const SizedBox(width: MalasSpace.s12),
               money,
+              if (trailing != null) ...[
+                const SizedBox(width: MalasSpace.s4),
+                trailing,
+              ],
             ],
           ),
         ),

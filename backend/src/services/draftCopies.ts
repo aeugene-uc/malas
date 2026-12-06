@@ -54,7 +54,7 @@ export async function buildDraftFor(options: { storeId: string; transactionId: s
 // Ulangi copies an entry to today (ice, gas), at the price it had. A copy of
 // an entry paid in full is paid in full today; a bon stays a bon.
 export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
-  const isPaidInFull = entry.paid >= entry.total;
+  const isPaidInFull = entry.total > 0 && entry.paid >= entry.total;
   return {
     ...startDraft(entry, today),
     total: entry.total,

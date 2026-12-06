@@ -105,24 +105,36 @@ class DraftView extends StatelessWidget {
               MalasSpace.screen,
               MalasSpace.s24,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (
-                  var draftIndex = 0;
-                  draftIndex < viewModel.drafts.length;
-                  draftIndex++
-                )
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: draftIndex < viewModel.drafts.length - 1
-                          ? MalasSpace.s24
-                          : 0,
+            child: viewModel.drafts.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: MalasSpace.s32,
                     ),
-                    child: _DraftSection(draftIndex: draftIndex),
+                    child: Center(
+                      child: Text(
+                        'Semua baris dihapus',
+                        style: MalasText.bodySecondary,
+                      ),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (
+                        var draftIndex = 0;
+                        draftIndex < viewModel.drafts.length;
+                        draftIndex++
+                      )
+                        Padding(
+                          padding: EdgeInsets.only(
+                            bottom: draftIndex < viewModel.drafts.length - 1
+                                ? MalasSpace.s24
+                                : 0,
+                          ),
+                          child: _DraftSection(draftIndex: draftIndex),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         ],
       ),
@@ -327,6 +339,19 @@ class _DraftLineRow extends StatelessWidget {
             if (line.categoryName case final categoryName?)
               TagChip(categoryName),
           ],
+          trailing: IconButton(
+            tooltip: 'Hapus baris',
+            color: MalasColors.textMeta,
+            constraints: const BoxConstraints(
+              minWidth: MalasSize.touch,
+              minHeight: MalasSize.touch,
+            ),
+            onPressed: () => viewModel.removeLine(
+              draftIndex: draftIndex,
+              lineIndex: lineIndex,
+            ),
+            icon: const Icon(MalasIcons.minus, size: 20),
+          ),
           onTap: () => _openLineEditor(context, viewModel),
         ),
         if (lineWarnings.isNotEmpty)
@@ -455,7 +480,7 @@ class _SimpanBar extends StatelessWidget {
                     ? 'Menyimpan…'
                     : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
                 isLoading: viewModel.isSaving,
-                onPressed: viewModel.isSaving || !viewModel.isEveryLinePriced
+                onPressed: viewModel.isSaving || !viewModel.isCanSave
                     ? null
                     : () => _simpan(context, viewModel),
               ),
@@ -492,16 +517,23 @@ class LineEdit {
   final int? lineTotal;
 
   void applyTo(DraftLine line) {
+    final formattedName = titleCaseWords(itemName);
+    if (formattedName != line.itemName) {
+      // Renaming or clearing an item detaches the old saved item id so Simpan
+      // records the new name instead of keeping the old item.
+      line.itemId = null;
+    }
+    final isNegative = (line.lineTotal ?? 0) < 0;
+    final computed = multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
+    final signedComputed = isNegative && computed != null ? -computed : computed;
     line
-      ..itemName = itemName
+      ..itemName = formattedName
       ..quantity = quantity
       ..unit = unit
       ..unitPrice = unitPrice
       // A blank Total with a quantity and Harga satuan is their product, as
       // the server computes it on Simpan.
-      ..lineTotal =
-          lineTotal ??
-          multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
+      ..lineTotal = lineTotal ?? signedComputed;
   }
 }
 
@@ -699,17 +731,21 @@ String _groupedOrEmpty(int? amount) =>
 
 int? parseRupiahInput(String text) {
   final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
-  return digits.isEmpty ? null : int.parse(digits);
+  if (digits.isEmpty || digits.length > maxRupiahDigits) return null;
+  return int.tryParse(digits);
 }
 
 /// A typed quantity as the decimal string the API carries. A comma is the
-/// Indonesian decimal mark, so "0,5" is "0.5". Anything that isn't a number
-/// is treated as empty, and the server flags the line.
+/// Indonesian decimal mark, so "0,5" is "0.5". Anything outside the server's
+/// decimal format is treated as empty, and the server flags the line.
 String? parseQuantityInput(String text) {
   final normalised = text.trim().replaceAll(',', '.');
   if (normalised.isEmpty) return null;
-  return double.tryParse(normalised) == null ? null : normalised;
+  if (!_quantityPattern.hasMatch(normalised)) return null;
+  return normalised;
 }
+
+final _quantityPattern = RegExp(r'^-?\d{1,6}(\.\d{1,3})?$');
 
 /// A picked calendar date as `YYYY-MM-DD`.
 String formatBusinessDate(DateTime date) {

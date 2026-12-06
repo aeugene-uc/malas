@@ -39,7 +39,10 @@ class RupiahInputFormatter extends TextInputFormatter {
   ) {
     final digits = _digitsOf(newValue.text);
     if (digits.isEmpty) return TextEditingValue.empty;
-    final text = groupThousands(int.parse(digits));
+    if (digits.length > maxRupiahDigits) return oldValue;
+    final parsed = int.tryParse(digits);
+    if (parsed == null) return oldValue;
+    final text = groupThousands(parsed);
     final cursor = newValue.selection.isValid
         ? newValue.selection.end
         : newValue.text.length;
@@ -59,6 +62,10 @@ class RupiahInputFormatter extends TextInputFormatter {
 
   String _digitsOf(String text) => text.replaceAll(RegExp(r'[^0-9]'), '');
 }
+
+/// Matches the backend's 12-digit MAX_MONEY bound so pasted numbers never
+/// overflow 64-bit integers.
+const int maxRupiahDigits = 12;
 
 const List<String> _weekdayShortNames = [
   'Sen',

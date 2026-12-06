@@ -197,6 +197,19 @@ class Draft {
         payments.length == 1 && payments.single.amount == total;
     total = lines.fold(0, (sum, line) => sum + (line.lineTotal ?? 0));
     if (isPaidInFull) {
+      if (total <= 0) {
+        payments.clear();
+      } else {
+        payments.single.amount = total;
+      }
+      return;
+    }
+    if (total <= 0) {
+      payments.clear();
+      return;
+    }
+    final paidSum = payments.fold(0, (sum, payment) => sum + payment.amount);
+    if (payments.length == 1 && paidSum > total) {
       payments.single.amount = total;
       return;
     }
@@ -249,7 +262,7 @@ class DraftLine {
   factory DraftLine.fromJson(Map<String, Object?> json) {
     return DraftLine(
       itemId: json['itemId'] as String?,
-      itemName: json['itemName'] as String?,
+      itemName: titleCaseWords(json['itemName'] as String?),
       categoryId: json['categoryId'] as String?,
       categoryName: json['categoryName'] as String?,
       quantity: json['quantity'] as String?,
@@ -321,7 +334,19 @@ class DraftPayment {
 int? multiplyQuantity({required String? quantity, required int? unitPrice}) {
   if (quantity == null || unitPrice == null) return null;
   final parsedQuantity = double.tryParse(quantity);
-  if (parsedQuantity == null) return null;
+  if (parsedQuantity == null || !parsedQuantity.isFinite) return null;
   final milli = (parsedQuantity * 1000 + 0.5).floor();
   return (milli * unitPrice / 1000 + 0.5).floor();
+}
+
+/// Capitalises the first letter of each word (including hyphenated words like
+/// "coca-cola" -> "Coca-Cola") while keeping existing uppercase acronyms intact.
+String? titleCaseWords(String? text) {
+  if (text == null) return null;
+  final trimmed = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (trimmed.isEmpty) return null;
+  return trimmed.replaceAllMapped(
+    RegExp(r'(^|[\s-])(\p{L})', unicode: true),
+    (match) => '${match.group(1)}${match.group(2)!.toUpperCase()}',
+  );
 }
