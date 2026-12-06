@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ketik'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '30000');
+    await tester.enterText(find.byType(TextField).first, '30000');
     await tester.pump();
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();

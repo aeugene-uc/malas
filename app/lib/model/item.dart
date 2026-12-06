@@ -6,6 +6,7 @@ class Item {
     required this.kind,
     required this.unit,
     required this.savedPrice,
+    required this.categoryId,
   });
 
   factory Item.fromJson(Map<String, Object?> json) {
@@ -15,6 +16,7 @@ class Item {
       kind: ItemKind.fromWire(json['kind'] as String),
       unit: json['unit'] as String?,
       savedPrice: json['savedPrice'] as int?,
+      categoryId: json['categoryId'] as String?,
     );
   }
 
@@ -25,6 +27,9 @@ class Item {
 
   /// The last price used, in rupiah. Null saves flagged "harga belum ada".
   final int? savedPrice;
+
+  /// Null when the owner never set one; the entry then takes the default.
+  final String? categoryId;
 }
 
 enum ItemKind {

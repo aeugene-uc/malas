@@ -277,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '30.000'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '1200000');
+    await tester.enterText(find.byType(TextField).first, '1200000');
     expect(find.widgetWithText(TextField, '1.200.000'), findsOneWidget);
   });
 

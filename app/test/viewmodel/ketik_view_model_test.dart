@@ -100,6 +100,93 @@ void main() {
     ]);
   });
 
+  test('aSavedItemBringsItsUnitPriceAndCategoryPaidInFull', () {
+    final nasiGoreng = viewModel.itemsForDirection.firstWhere(
+      (item) => item.name == 'Nasi goreng',
+    );
+    viewModel.addSavedItem(nasiGoreng);
+
+    final draft = viewModel.buildDraft().toJson();
+
+    expect(draft['total'], 15000);
+    expect(draft['lines'], [
+      {
+        'itemId': 'item-1',
+        'itemName': 'Nasi goreng',
+        'categoryId': 'cat-1',
+        'quantity': '1',
+        'unit': 'porsi',
+        'unitPrice': 15000,
+        'lineTotal': 15000,
+      },
+    ]);
+    expect(draft['payments'], [
+      {'date': '2026-11-16', 'amount': 15000, 'label': 'cash'},
+    ]);
+  });
+
+  test('aNewItemIsTitleCasedAndWaitsForAPriceBeforeSimpan', () {
+    viewModel.addNewItem('  kopi   susu ');
+
+    expect(viewModel.lines.single.itemName, 'Kopi Susu');
+    expect(viewModel.canSave, isFalse);
+
+    viewModel.editLine(lineIndex: 0, edit: (line) => line.lineTotal = 8000);
+
+    expect(viewModel.canSave, isTrue);
+    final line = viewModel.buildDraft().lines.single;
+    expect(line.itemId, isNull);
+    expect(line.categoryId, 'cat-1');
+  });
+
+  test('itemLinesAddUpAndARemovedLineLeavesTheTotal', () {
+    final items = viewModel.itemsForDirection;
+    viewModel
+      ..addSavedItem(items.firstWhere((item) => item.name == 'Nasi goreng'))
+      ..addSavedItem(items.firstWhere((item) => item.name == 'Es teh'));
+
+    expect(viewModel.total, 18000);
+
+    viewModel.removeLine(0);
+
+    expect(viewModel.total, 3000);
+    expect(viewModel.lines.single.itemName, 'Es teh');
+  });
+
+  test('keluarOffersBoughtItemsAndDropsTheSoldLines', () {
+    viewModel.addSavedItem(viewModel.itemsForDirection.first);
+
+    viewModel.selectDirection(Direction.keluar);
+
+    expect(viewModel.lines, isEmpty);
+    expect(viewModel.itemsForDirection.map((item) => item.name), ['Gas']);
+  });
+
+  test('belumBayarSavesNoPaymentAndKeepsThePersonAndDate', () {
+    viewModel
+      ..setAmount(50000)
+      ..selectPayment(PaymentChoice.belumBayar)
+      ..setPersonName(' Pak Budi ')
+      ..selectDate('2026-11-15');
+
+    final draft = viewModel.buildDraft().toJson();
+
+    expect(draft['payments'], isEmpty);
+    expect(draft['personName'], 'Pak Budi');
+    expect(draft['businessDate'], '2026-11-15');
+  });
+
+  test('aQrisPaymentIsDatedOnThePickedDay', () {
+    viewModel
+      ..setAmount(20000)
+      ..selectPayment(PaymentChoice.qris)
+      ..selectDate('2026-11-14');
+
+    expect(viewModel.buildDraft().toJson()['payments'], [
+      {'date': '2026-11-14', 'amount': 20000, 'label': 'qris'},
+    ]);
+  });
+
   test('cobaLagiReusesTheKeyButAChangedAmountGetsANewOne', () async {
     adapter.isSaveFailing = true;
     viewModel.setAmount(50000);

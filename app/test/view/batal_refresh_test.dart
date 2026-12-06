@@ -38,7 +38,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Ketik'));
     await settle(tester);
-    await tester.enterText(find.byType(TextField), '7777');
+    await tester.enterText(find.byType(TextField).first, '7777');
     await tester.pump();
     await tester.tap(find.text('Simpan'));
     await settle(tester);

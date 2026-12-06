@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../data/draft_repository.dart';
 import '../../data/store_repository.dart';
 import '../../data/unsent_drafts_store.dart';
+import '../../model/draft.dart';
+import '../../model/item.dart';
 import '../../model/transaction.dart';
 import '../../viewmodel/ketik_view_model.dart';
 import '../draft/draft_view.dart';
@@ -96,31 +98,76 @@ class KetikView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: MalasSpace.s24),
-                Text('Jumlah', style: MalasText.bodySecondary),
+                Text('Barang', style: MalasText.bodySecondary),
                 const SizedBox(height: MalasSpace.s8),
-                TextField(
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [RupiahInputFormatter()],
-                  style: MalasText.moneyHero.copyWith(color: amountColor),
-                  decoration: InputDecoration(
-                    filled: false,
-                    hintText: '0',
-                    hintStyle: MalasText.moneyHero.copyWith(
-                      color: MalasColors.textDisabled,
-                    ),
-                    prefixText: isMasuk ? '+Rp ' : '−Rp ',
-                    prefixStyle: MalasText.rpHero.copyWith(color: amountColor),
-                    contentPadding: const EdgeInsets.only(
-                      bottom: MalasSpace.s8,
-                    ),
-                    border: underline,
-                    enabledBorder: underline,
-                    focusedBorder: underline,
+                if (viewModel.hasLines) ...[
+                  RowsCard(
+                    rows: [
+                      for (final (index, line) in viewModel.lines.indexed)
+                        DraftLineEntry(
+                          direction: viewModel.direction,
+                          line: line,
+                          onRemove: () => viewModel.removeLine(index),
+                          onEdited: (edit) => viewModel.editLine(
+                            lineIndex: index,
+                            edit: edit.applyTo,
+                          ),
+                        ),
+                    ],
                   ),
-                  onChanged: (text) =>
-                      viewModel.setAmount(parseRupiahInput(text)),
+                  const SizedBox(height: MalasSpace.s8),
+                ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => _addItem(context, viewModel),
+                    icon: const Icon(MalasIcons.plus, size: 20),
+                    label: const Text('Tambah barang'),
+                  ),
                 ),
+                if (viewModel.hasLines) ...[
+                  const SizedBox(height: MalasSpace.s16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Total', style: MalasText.bodySecondary),
+                      ),
+                      Text(
+                        formatRupiah(viewModel.total),
+                        style: MalasText.moneyRow.copyWith(color: amountColor),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  const SizedBox(height: MalasSpace.s24),
+                  Text('Jumlah', style: MalasText.bodySecondary),
+                  const SizedBox(height: MalasSpace.s8),
+                  TextField(
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    style: MalasText.moneyHero.copyWith(color: amountColor),
+                    decoration: InputDecoration(
+                      filled: false,
+                      hintText: '0',
+                      hintStyle: MalasText.moneyHero.copyWith(
+                        color: MalasColors.textDisabled,
+                      ),
+                      prefixText: isMasuk ? '+Rp ' : '−Rp ',
+                      prefixStyle: MalasText.rpHero.copyWith(
+                        color: amountColor,
+                      ),
+                      contentPadding: const EdgeInsets.only(
+                        bottom: MalasSpace.s8,
+                      ),
+                      border: underline,
+                      enabledBorder: underline,
+                      focusedBorder: underline,
+                    ),
+                    onChanged: (text) =>
+                        viewModel.setAmount(parseRupiahInput(text)),
+                  ),
+                ],
                 if (isLoadingCategories ||
                     viewModel.categoriesForDirection.isNotEmpty) ...[
                   const SizedBox(height: MalasSpace.s24),
@@ -148,6 +195,31 @@ class KetikView extends StatelessWidget {
                     ],
                   ),
                 ],
+                const SizedBox(height: MalasSpace.s24),
+                Text('Pembayaran', style: MalasText.bodySecondary),
+                const SizedBox(height: MalasSpace.s12),
+                Wrap(
+                  spacing: MalasSpace.s8,
+                  runSpacing: MalasSpace.s8,
+                  children: [
+                    for (final payment in PaymentChoice.values)
+                      SelectChip(
+                        label: payment.label,
+                        isSelected: payment == viewModel.payment,
+                        onPressed: () => viewModel.selectPayment(payment),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: MalasSpace.s24),
+                TextField(
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Nama'),
+                  onChanged: viewModel.setPersonName,
+                ),
+                const SizedBox(height: MalasSpace.s24),
+                Text('Tanggal', style: MalasText.bodySecondary),
+                const SizedBox(height: MalasSpace.s12),
+                _KetikDateChips(viewModel: viewModel),
               ],
             ),
           ),
@@ -208,6 +280,30 @@ class KetikView extends StatelessWidget {
     return () => _simpan(context, viewModel);
   }
 
+  /// A line without a price opens Ubah baris at once, since Simpan waits
+  /// for it.
+  Future<void> _addItem(BuildContext context, KetikViewModel viewModel) async {
+    final picked = await showModalBottomSheet<_PickedItem>(
+      context: context,
+      isScrollControlled: true,
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => _ItemPickerSheet(items: viewModel.itemsForDirection),
+    );
+    if (picked == null) return;
+    switch (picked) {
+      case _SavedItem(:final item):
+        viewModel.addSavedItem(item);
+      case _NewItem(:final name):
+        viewModel.addNewItem(name);
+    }
+    final lastIndex = viewModel.lines.length - 1;
+    final line = viewModel.lines[lastIndex];
+    if (line.lineTotal != null || !context.mounted) return;
+    final edited = await showLineEditor(context, line);
+    if (edited == null) return;
+    viewModel.editLine(lineIndex: lastIndex, edit: edited.applyTo);
+  }
+
   Future<void> _simpan(BuildContext context, KetikViewModel viewModel) async {
     await viewModel.simpan();
     if (viewModel.isSaved && context.mounted) {
@@ -218,3 +314,153 @@ class KetikView extends StatelessWidget {
 
 const _formHeaderHeight = 150.0;
 const _categorySkeletonWidths = [96.0, 120.0, 88.0, 132.0, 104.0];
+
+class _KetikDateChips extends StatelessWidget {
+  const _KetikDateChips({required this.viewModel});
+
+  final KetikViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final yesterday = viewModel.businessYesterday;
+    final businessDate = viewModel.businessDate;
+    final isPicked = businessDate != null && businessDate != yesterday;
+    return Wrap(
+      spacing: MalasSpace.s8,
+      runSpacing: MalasSpace.s8,
+      children: [
+        SelectChip(
+          label: 'Hari ini',
+          isSelected: businessDate == null,
+          onPressed: () => viewModel.selectDate(null),
+        ),
+        SelectChip(
+          label: 'Kemarin',
+          isSelected: businessDate == yesterday,
+          onPressed: () => viewModel.selectDate(yesterday),
+        ),
+        SelectChip(
+          label: isPicked ? formatEntryDate(businessDate) : 'Pilih tanggal',
+          isSelected: isPicked,
+          onPressed: () => _pickDate(context),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDate(BuildContext context) async {
+    final today = DateTime.parse(viewModel.businessToday);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: today.subtract(const Duration(days: 365)),
+      // A future date is rejected by the server, so it can't be picked.
+      lastDate: today,
+    );
+    if (picked == null) return;
+    viewModel.selectDate(formatBusinessDate(picked));
+  }
+}
+
+sealed class _PickedItem {
+  const _PickedItem();
+}
+
+class _SavedItem extends _PickedItem {
+  const _SavedItem(this.item);
+
+  final Item item;
+}
+
+class _NewItem extends _PickedItem {
+  const _NewItem(this.name);
+
+  final String name;
+}
+
+/// The store's saved items for this direction, searched by name, or the
+/// typed name as a new item.
+class _ItemPickerSheet extends StatefulWidget {
+  const _ItemPickerSheet({required this.items});
+
+  final List<Item> items;
+
+  @override
+  State<_ItemPickerSheet> createState() => _ItemPickerSheetState();
+}
+
+class _ItemPickerSheetState extends State<_ItemPickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim().toLowerCase();
+    final matches = [
+      for (final item in widget.items)
+        if (item.name.toLowerCase().contains(query)) item,
+    ];
+    final newName = titleCaseWords(_query);
+    final isNewName =
+        newName != null &&
+        !widget.items.any((item) => item.name.toLowerCase() == query);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  MalasSpace.screen,
+                  MalasSpace.s24,
+                  MalasSpace.screen,
+                  MalasSpace.s8,
+                ),
+                child: TextField(
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama barang',
+                    prefixIcon: Icon(MalasIcons.magnifyingGlass),
+                  ),
+                  onChanged: (text) => setState(() => _query = text),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    if (isNewName)
+                      ListTile(
+                        leading: const Icon(MalasIcons.plus),
+                        title: Text('Tambah "$newName"'),
+                        onTap: () =>
+                            Navigator.of(context).pop(_NewItem(newName)),
+                      ),
+                    for (final item in matches)
+                      ListTile(
+                        title: Text(item.name),
+                        trailing: Text(
+                          item.savedPrice == null
+                              ? '—'
+                              : formatRupiah(item.savedPrice!),
+                          style: MalasText.bodySecondary,
+                        ),
+                        onTap: () =>
+                            Navigator.of(context).pop(_SavedItem(item)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

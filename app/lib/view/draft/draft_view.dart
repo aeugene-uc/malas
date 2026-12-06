@@ -307,10 +307,6 @@ class _DraftLineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<DraftViewModel>();
     final draft = viewModel.drafts[draftIndex];
-    final line = draft.lines[lineIndex];
-    final lineTotal = line.lineTotal;
-    final quantityText = describeQuantity(line);
-    final (tone, icon) = _toneForDraftLine(draft.direction, line);
     final lineWarnings = viewModel.warningsFor(
       draftIndex: draftIndex,
       lineIndex: lineIndex,
@@ -318,41 +314,18 @@ class _DraftLineRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        EntryRow(
-          // A bare amount ("bon Pak Budi 30 ribu") has no item.
-          title: line.itemName ?? 'Tanpa barang',
-          meta: quantityText,
-          money: lineTotal == null
-              ? Text(
-                  '—',
-                  style: MalasText.moneyRow.copyWith(
-                    color: MalasColors.textMeta,
-                  ),
-                )
-              : _draftMoney(draft.direction, lineTotal),
-          tone: tone,
-          icon: icon,
-          tags: [
-            if (lineTotal == null)
-              const TagChip('Belum ada harga', tone: TagTone.perhatian),
-            if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
-            if (line.categoryName case final categoryName?)
-              TagChip(categoryName),
-          ],
-          trailing: IconButton(
-            tooltip: 'Hapus baris',
-            color: MalasColors.textMeta,
-            constraints: const BoxConstraints(
-              minWidth: MalasSize.touch,
-              minHeight: MalasSize.touch,
-            ),
-            onPressed: () => viewModel.removeLine(
-              draftIndex: draftIndex,
-              lineIndex: lineIndex,
-            ),
-            icon: const Icon(MalasIcons.minus, size: 20),
+        DraftLineEntry(
+          direction: draft.direction,
+          line: draft.lines[lineIndex],
+          onRemove: () => viewModel.removeLine(
+            draftIndex: draftIndex,
+            lineIndex: lineIndex,
           ),
-          onTap: () => _openLineEditor(context, viewModel),
+          onEdited: (edit) => viewModel.editLine(
+            draftIndex: draftIndex,
+            lineIndex: lineIndex,
+            edit: edit.applyTo,
+          ),
         ),
         if (lineWarnings.isNotEmpty)
           Padding(
@@ -367,25 +340,75 @@ class _DraftLineRow extends StatelessWidget {
       ],
     );
   }
+}
 
-  Future<void> _openLineEditor(
-    BuildContext context,
-    DraftViewModel viewModel,
-  ) async {
-    final line = viewModel.drafts[draftIndex].lines[lineIndex];
-    final edited = await showModalBottomSheet<LineEdit>(
-      context: context,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (_) => LineEditorSheet(line: line),
-    );
-    if (edited == null) return;
-    viewModel.editLine(
-      draftIndex: draftIndex,
-      lineIndex: lineIndex,
-      edit: edited.applyTo,
+/// One draft line as the owner sees it: tap to change it, minus to drop it.
+/// Bicara's draft and Ketik show lines the same way.
+class DraftLineEntry extends StatelessWidget {
+  const DraftLineEntry({
+    super.key,
+    required this.direction,
+    required this.line,
+    required this.onRemove,
+    required this.onEdited,
+  });
+
+  final Direction direction;
+  final DraftLine line;
+  final VoidCallback onRemove;
+  final void Function(LineEdit edit) onEdited;
+
+  @override
+  Widget build(BuildContext context) {
+    final lineTotal = line.lineTotal;
+    final quantityText = describeQuantity(line);
+    final (tone, icon) = _toneForDraftLine(direction, line);
+    return EntryRow(
+      // A bare amount ("bon Pak Budi 30 ribu") has no item.
+      title: line.itemName ?? 'Tanpa barang',
+      meta: quantityText,
+      money: lineTotal == null
+          ? Text(
+              '—',
+              style: MalasText.moneyRow.copyWith(color: MalasColors.textMeta),
+            )
+          : _draftMoney(direction, lineTotal),
+      tone: tone,
+      icon: icon,
+      tags: [
+        if (lineTotal == null)
+          const TagChip('Belum ada harga', tone: TagTone.perhatian),
+        if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
+        if (line.categoryName case final categoryName?) TagChip(categoryName),
+      ],
+      trailing: IconButton(
+        tooltip: 'Hapus baris',
+        color: MalasColors.textMeta,
+        constraints: const BoxConstraints(
+          minWidth: MalasSize.touch,
+          minHeight: MalasSize.touch,
+        ),
+        onPressed: onRemove,
+        icon: const Icon(MalasIcons.minus, size: 20),
+      ),
+      onTap: () => _openEditor(context),
     );
   }
+
+  Future<void> _openEditor(BuildContext context) async {
+    final edited = await showLineEditor(context, line);
+    if (edited != null) onEdited(edited);
+  }
+}
+
+/// Ubah baris as a sheet; null when the owner closes it without Pakai.
+Future<LineEdit?> showLineEditor(BuildContext context, DraftLine line) {
+  return showModalBottomSheet<LineEdit>(
+    context: context,
+    isScrollControlled: true,
+    clipBehavior: Clip.antiAlias,
+    builder: (_) => LineEditorSheet(line: line),
+  );
 }
 
 /// Flat attention card matching Beranda's _AttentionCard look (DESIGN.md §3).
@@ -525,7 +548,9 @@ class LineEdit {
     }
     final isNegative = (line.lineTotal ?? 0) < 0;
     final computed = multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
-    final signedComputed = isNegative && computed != null ? -computed : computed;
+    final signedComputed = isNegative && computed != null
+        ? -computed
+        : computed;
     line
       ..itemName = formattedName
       ..quantity = quantity

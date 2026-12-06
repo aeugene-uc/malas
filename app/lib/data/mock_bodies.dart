@@ -138,6 +138,7 @@ final Map<String, Object> mockBodiesByRoute = {
         'kind': 'SOLD',
         'unit': 'porsi',
         'savedPrice': 15000,
+        'categoryId': 'cat-1',
       },
       {
         'id': 'item-2',
@@ -145,6 +146,7 @@ final Map<String, Object> mockBodiesByRoute = {
         'kind': 'SOLD',
         'unit': null,
         'savedPrice': 3000,
+        'categoryId': 'cat-1',
       },
       {
         'id': 'item-3',
@@ -152,6 +154,7 @@ final Map<String, Object> mockBodiesByRoute = {
         'kind': 'BOUGHT',
         'unit': null,
         'savedPrice': null,
+        'categoryId': 'cat-ops',
       },
     ],
   },

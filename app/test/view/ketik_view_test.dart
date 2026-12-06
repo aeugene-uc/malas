@@ -65,7 +65,7 @@ void main() {
       isNull,
     );
 
-    await tester.enterText(find.byType(TextField), '1200000');
+    await tester.enterText(find.byType(TextField).first, '1200000');
     await tester.pump();
 
     expect(find.text('1.200.000'), findsOneWidget);
@@ -75,6 +75,76 @@ void main() {
 
     expect(find.text('Tersimpan'), findsOneWidget);
     expect(find.text('Batal'), findsNothing);
+    expect(changeCount, 1);
+  });
+
+  testWidgets('pickedAndNewItemsAddUpAndSaveTogether', (tester) async {
+    var changeCount = 0;
+    final apiClient = ApiClient(
+      Dio(BaseOptions(baseUrl: 'http://mock'))
+        ..httpClientAdapter = MockApiAdapter(bodiesByRoute: mockBodiesByRoute),
+    );
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider(create: (_) => StoreRepository(apiClient)),
+          Provider(create: (_) => DraftRepository(apiClient)),
+          Provider(
+            create: (_) =>
+                UnsentDraftsStore(const FlutterSecureStorage())
+                  ..storeId = 'store-1',
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openKetik(
+                  context,
+                  businessToday: '2026-11-16',
+                  onChanged: () => changeCount++,
+                ),
+                child: const Text('ketik'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ketik'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tambah barang'));
+    await tester.pumpAndSettle();
+
+    // Masuk offers only sold items.
+    expect(find.text('Gas'), findsNothing);
+
+    await tester.tap(find.text('Nasi goreng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah barang'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'kopi susu');
+    await tester.pump();
+    await tester.tap(find.text('Tambah "Kopi Susu"'));
+    await tester.pumpAndSettle();
+
+    // A new item has no price, so Ubah baris opens at once.
+    expect(find.text('Ubah baris'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Total'), '8000');
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kopi Susu'), findsOneWidget);
+    expect(find.text('Baru'), findsOneWidget);
+    expect(find.text('Rp 23.000'), findsOneWidget);
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tersimpan'), findsOneWidget);
     expect(changeCount, 1);
   });
 
@@ -195,7 +265,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SkeletonBlock), findsNothing);
-    await tester.enterText(find.byType(TextField), '50000');
+    await tester.enterText(find.byType(TextField).first, '50000');
     await tester.pump();
     await tester.tap(find.text('Simpan'));
     await tester.pump();

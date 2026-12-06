@@ -9,11 +9,27 @@ import '../data/store_repository.dart';
 import '../data/unsent_drafts_store.dart';
 import '../model/category.dart';
 import '../model/draft.dart';
+import '../model/item.dart';
 import '../model/transaction.dart';
 import 'draft_view_model.dart';
 
-/// Ketik's quick amount (spec §7.2, §8.3): Masuk or Keluar, an amount and a
-/// category, saved at once. It never calls the AI (§5.7).
+/// How a typed entry was paid. Belum bayar saves no payment, so the entry
+/// becomes Piutang (Masuk) or Utang (Keluar).
+enum PaymentChoice {
+  tunai('cash', 'Tunai'),
+  transfer('transfer', 'Transfer'),
+  qris('qris', 'QRIS'),
+  belumBayar(null, 'Belum bayar');
+
+  const PaymentChoice(this.wireLabel, this.label);
+
+  final String? wireLabel;
+  final String label;
+}
+
+/// Ketik (spec §7.2, §8.3): Masuk or Keluar, then either a quick amount and a
+/// category, or item lines picked from the store's items or typed new, with
+/// how it was paid, who and when. It never calls the AI (§5.7).
 class KetikViewModel extends ChangeNotifier {
   KetikViewModel({
     required this._storeRepository,
@@ -30,9 +46,16 @@ class KetikViewModel extends ChangeNotifier {
   final UnsentDraftsStore? _unsentDraftsStore;
 
   List<Category> _categories = const [];
+  List<Item> _items = const [];
   Direction _direction = Direction.masuk;
   int? _amount;
   String? _categoryId;
+  final List<DraftLine> _lines = [];
+  PaymentChoice _payment = PaymentChoice.tunai;
+  String? _personName;
+
+  /// Null is today, so the server resolves it as it does for the quick amount.
+  String? _businessDate;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -44,6 +67,12 @@ class KetikViewModel extends ChangeNotifier {
   Direction get direction => _direction;
   int? get amount => _amount;
   String? get categoryId => _categoryId;
+  List<DraftLine> get lines => List.unmodifiable(_lines);
+  PaymentChoice get payment => _payment;
+  String? get personName => _personName;
+  String? get businessDate => _businessDate;
+  String get businessToday => _businessToday;
+  String get businessYesterday => addDaysToDate(_businessToday, -1);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -55,7 +84,25 @@ class KetikViewModel extends ChangeNotifier {
       if (category.direction == _direction) category,
   ];
 
-  bool get canSave => !_isLoading && (_amount ?? 0) > 0 && _categoryId != null;
+  /// Saved items that fit the direction: sold for Masuk, bought for Keluar.
+  List<Item> get itemsForDirection => [
+    for (final item in _items)
+      if ((item.kind == ItemKind.dijual) == (_direction == Direction.masuk))
+        item,
+  ];
+
+  bool get hasLines => _lines.isNotEmpty;
+
+  /// Item lines add up their totals; without lines it is the quick amount.
+  int get total => hasLines
+      ? _lines.fold(0, (sum, line) => sum + (line.lineTotal ?? 0))
+      : _amount ?? 0;
+
+  bool get canSave =>
+      !_isLoading &&
+      total > 0 &&
+      _categoryId != null &&
+      _lines.every((line) => line.lineTotal != null);
 
   /// Opened without signal on a phone that never fetched them: Coba lagi
   /// fetches the categories instead of saving.
@@ -68,6 +115,7 @@ class KetikViewModel extends ChangeNotifier {
     try {
       _categories = await _storeRepository.fetchCategories();
       _categoryId = _defaultCategoryId();
+      _items = await _fetchItemsOrNone();
     } on ApiException catch (error) {
       _errorMessage = error.message;
     } finally {
@@ -80,6 +128,75 @@ class KetikViewModel extends ChangeNotifier {
     if (direction == _direction) return;
     _direction = direction;
     _categoryId = _defaultCategoryId();
+    // Sold items do not belong on a Keluar entry, or bought ones on Masuk.
+    _lines.clear();
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  /// A saved item comes with its unit, its last price and its category.
+  void addSavedItem(Item item) {
+    _addLine(
+      DraftLine(
+        itemId: item.id,
+        itemName: item.name,
+        categoryId: item.categoryId,
+        quantity: '1',
+        unit: item.unit,
+        unitPrice: item.savedPrice,
+        lineTotal: item.savedPrice,
+      ),
+    );
+  }
+
+  /// A name the store has not saved yet; the server adds it on Simpan.
+  void addNewItem(String name) {
+    final itemName = titleCaseWords(name);
+    if (itemName == null) return;
+    _addLine(
+      DraftLine(
+        itemId: null,
+        itemName: itemName,
+        categoryId: null,
+        quantity: '1',
+        unit: null,
+        unitPrice: null,
+        lineTotal: null,
+      ),
+    );
+  }
+
+  void editLine({
+    required int lineIndex,
+    required void Function(DraftLine line) edit,
+  }) {
+    edit(_lines[lineIndex]);
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  void removeLine(int lineIndex) {
+    _lines.removeAt(lineIndex);
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  void selectPayment(PaymentChoice payment) {
+    _payment = payment;
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  void setPersonName(String text) {
+    final trimmed = text.trim();
+    _personName = trimmed.isEmpty ? null : trimmed;
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  /// [businessDate] null is today.
+  void selectDate(String? businessDate) {
+    _businessDate = businessDate == _businessToday ? null : businessDate;
     _dropPendingSave();
     notifyListeners();
   }
@@ -120,36 +237,72 @@ class KetikViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  /// One bare-amount line, paid in full today: "Omzet hari ini 1,2 juta" is a
-  /// complete entry (§4.1). No date is sent, so the server resolves today.
+  /// Without item lines it is one bare-amount line: "Omzet hari ini 1,2 juta"
+  /// is a complete entry (§4.1). A line whose item has no category takes the
+  /// chosen one.
   @visibleForTesting
   Draft buildDraft() {
-    final amount = _amount!;
+    final total = this.total;
+    final wireLabel = _payment.wireLabel;
     return Draft(
-      businessDate: null,
+      businessDate: _businessDate,
       direction: _direction,
-      total: amount,
+      total: total,
       personId: null,
-      personName: null,
+      personName: _personName,
       dueDate: null,
       source: 'TYPED',
       inputId: null,
       note: null,
-      lines: [
-        DraftLine(
-          itemId: null,
-          itemName: null,
-          categoryId: _categoryId,
-          quantity: null,
-          unit: null,
-          unitPrice: null,
-          lineTotal: amount,
-        ),
-      ],
+      lines: hasLines
+          ? [
+              for (final line in _lines)
+                DraftLine(
+                  itemId: line.itemId,
+                  itemName: line.itemName,
+                  categoryId: line.categoryId ?? _categoryId,
+                  quantity: line.quantity,
+                  unit: line.unit,
+                  unitPrice: line.unitPrice,
+                  lineTotal: line.lineTotal,
+                ),
+            ]
+          : [
+              DraftLine(
+                itemId: null,
+                itemName: null,
+                categoryId: _categoryId,
+                quantity: null,
+                unit: null,
+                unitPrice: null,
+                lineTotal: total,
+              ),
+            ],
       payments: [
-        DraftPayment(date: _businessToday, amount: amount, label: 'cash'),
+        if (wireLabel != null)
+          DraftPayment(
+            date: _businessDate ?? _businessToday,
+            amount: total,
+            label: wireLabel,
+          ),
       ],
     );
+  }
+
+  void _addLine(DraftLine line) {
+    _lines.add(line);
+    _dropPendingSave();
+    notifyListeners();
+  }
+
+  /// Ketik still records a quick amount without signal (§12), so a failed
+  /// item list leaves only typed names instead of blocking the screen.
+  Future<List<Item>> _fetchItemsOrNone() async {
+    try {
+      return await _storeRepository.fetchItems();
+    } on ApiException {
+      return const [];
+    }
   }
 
   /// A changed entry is a different save with a new key, so the failed one
