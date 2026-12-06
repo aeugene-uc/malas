@@ -71,6 +71,26 @@ class StoreRepository {
     return _readCategories(categoriesJson);
   }
 
+  Future<Item> createItem({
+    required String name,
+    required String? unit,
+    required int? savedPrice,
+    ItemKind kind = ItemKind.dijual,
+  }) async {
+    final body =
+        await _apiClient.post(
+              '/items',
+              body: {
+                'name': name,
+                'kind': kind.wireValue,
+                'unit': unit,
+                'savedPrice': savedPrice,
+              },
+            )
+            as Map<String, Object?>;
+    return Item.fromJson(body['item'] as Map<String, Object?>);
+  }
+
   Future<void> updateItem({
     required String itemId,
     required String name,
@@ -102,7 +122,8 @@ class StoreRepository {
     required String unitName,
     required double multiplier,
     String baseUnit = 'pcs',
-    int? savedPrice,
+    int? sellPrice,
+    int? buyPrice,
   }) async {
     final body =
         await _apiClient.post(
@@ -112,7 +133,8 @@ class StoreRepository {
                 'unitName': unitName,
                 'multiplier': multiplier,
                 'baseUnit': baseUnit,
-                'savedPrice': savedPrice,
+                'sellPrice': sellPrice,
+                'buyPrice': buyPrice,
               },
             )
             as Map<String, Object?>;

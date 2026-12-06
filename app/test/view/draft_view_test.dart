@@ -11,6 +11,8 @@ import 'package:malas/data/unsent_drafts_store.dart';
 import 'package:malas/data/mock_api_adapter.dart';
 import 'package:malas/data/mock_bodies.dart';
 import 'package:malas/model/draft.dart';
+import 'package:malas/model/item.dart';
+import 'package:malas/model/transaction.dart';
 import 'package:malas/view/draft/draft_view.dart';
 import 'package:malas/view/theme/lip.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
@@ -300,6 +302,146 @@ void main() {
           .onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('changingQuantitySyncsLineTotalAutomatically', (tester) async {
+    final draft = Draft.fromJson(const {
+      'direction': 'IN',
+      'total': 3500,
+      'personId': null,
+      'personName': null,
+      'dueDate': null,
+      'source': 'TYPED',
+      'inputId': null,
+      'note': null,
+      'linkedTransactionId': null,
+      'lines': [
+        {
+          'itemId': 'item-1',
+          'itemName': 'Teh Pucuk Harum',
+          'categoryId': 'cat-1',
+          'quantity': '1',
+          'unit': 'pcs',
+          'unitPrice': 3500,
+          'lineTotal': 3500,
+        },
+      ],
+      'payments': <Object?>[],
+    });
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [draft]);
+
+    await tester.tap(find.text('Teh Pucuk Harum'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Jumlah'), '50');
+    await tester.pump();
+
+    final totalField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Total'),
+    );
+    expect(totalField.controller?.text, '175.000');
+
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('+Rp 175.000'), findsWidgets);
+  });
+
+  testWidgets('explicitlyOverridingTotalShowsStrikethroughComputedPrice', (
+    tester,
+  ) async {
+    final draft = Draft.fromJson(const {
+      'direction': 'IN',
+      'total': 3500,
+      'personId': null,
+      'personName': null,
+      'dueDate': null,
+      'source': 'TYPED',
+      'inputId': null,
+      'note': null,
+      'linkedTransactionId': null,
+      'lines': [
+        {
+          'itemId': 'item-1',
+          'itemName': 'Teh Pucuk Harum',
+          'categoryId': 'cat-1',
+          'quantity': '1',
+          'unit': 'pcs',
+          'unitPrice': 3500,
+          'lineTotal': 3500,
+        },
+      ],
+      'payments': <Object?>[],
+    });
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [draft]);
+
+    await tester.tap(find.text('Teh Pucuk Harum'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Jumlah'), '50');
+    await tester.pump();
+    await tester.enterText(find.widgetWithText(TextField, 'Total'), '3.500');
+    await tester.pump();
+
+    final strikeInSheet = tester.widget<Text>(find.text('Rp 175.000'));
+    expect(strikeInSheet.style?.decoration, TextDecoration.lineThrough);
+
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    final strikeOnRow = tester.widget<Text>(find.text('Rp 175.000'));
+    expect(strikeOnRow.style?.decoration, TextDecoration.lineThrough);
+  });
+
+  testWidgets('tappingAUnitChipFillsUnitSellPriceAndSyncsTotal', (
+    tester,
+  ) async {
+    final line = DraftLine(
+      itemId: 'item-1',
+      itemName: 'Teh Pucuk Harum',
+      categoryId: 'cat-1',
+      quantity: '2',
+      unit: 'pcs',
+      unitPrice: 3500,
+      lineTotal: 7000,
+    );
+    const conversions = [
+      UnitConversion(
+        id: 'uc-1',
+        normalisedItemName: 'teh pucuk harum',
+        unitName: 'dus',
+        multiplier: 6,
+        baseUnit: 'pcs',
+        sellPrice: 20000,
+        buyPrice: 18000,
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LineEditorSheet(
+            line: line,
+            direction: Direction.masuk,
+            unitConversions: conversions,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('dus'));
+    await tester.pump();
+
+    final unitField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Satuan'),
+    );
+    final priceField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Harga satuan'),
+    );
+    final totalField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Total'),
+    );
+    expect(unitField.controller?.text, 'dus');
+    expect(priceField.controller?.text, '20.000');
+    expect(totalField.controller?.text, '40.000');
   });
 }
 

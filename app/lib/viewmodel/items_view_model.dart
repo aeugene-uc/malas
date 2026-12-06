@@ -122,30 +122,70 @@ class ItemsViewModel extends ChangeNotifier {
     }
   }
 
+  Future<Item?> createItem({
+    required String name,
+    required String? unit,
+    required String priceText,
+  }) async {
+    final formattedName = titleCaseWords(name);
+    if (formattedName == null) {
+      _errorMessage = 'Nama barang wajib diisi';
+      notifyListeners();
+      return null;
+    }
+    final digits = priceText.replaceAll(RegExp(r'[^0-9]'), '');
+    final parsedPrice = digits.isEmpty ? null : int.tryParse(digits);
+    if (digits.isNotEmpty && parsedPrice == null) {
+      _errorMessage = 'Harga tidak valid';
+      notifyListeners();
+      return null;
+    }
+    try {
+      final created = await _storeRepository.createItem(
+        name: formattedName,
+        unit: unit ?? 'pcs',
+        savedPrice: parsedPrice,
+      );
+      _items = [..._items, created]
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _errorMessage = null;
+      return created;
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      return null;
+    } finally {
+      notifyListeners();
+    }
+  }
+
   Future<bool> saveUnitConversion({
     required String itemName,
     required String unitName,
     required String multiplierText,
-    required String priceText,
+    required String sellPriceText,
+    required String buyPriceText,
   }) async {
     final trimmedUnit = unitName.trim().toLowerCase();
     final multiplier = double.tryParse(
       multiplierText.trim().replaceAll(',', '.'),
     );
     if (trimmedUnit.isEmpty || multiplier == null || multiplier <= 0) {
-      _errorMessage = 'Isi nama bundel dan jumlah pcs';
+      _errorMessage = 'Isi nama satuan dan jumlah pcs';
       notifyListeners();
       return false;
     }
-    final digits = priceText.replaceAll(RegExp(r'[^0-9]'), '');
-    final parsedPrice = digits.isEmpty ? null : int.tryParse(digits);
+    final sellDigits = sellPriceText.replaceAll(RegExp(r'[^0-9]'), '');
+    final buyDigits = buyPriceText.replaceAll(RegExp(r'[^0-9]'), '');
+    final sellPrice = sellDigits.isEmpty ? null : int.tryParse(sellDigits);
+    final buyPrice = buyDigits.isEmpty ? null : int.tryParse(buyDigits);
     try {
       final saved = await _storeRepository.saveUnitConversion(
         itemName: itemName,
         unitName: trimmedUnit,
         multiplier: multiplier,
         baseUnit: 'pcs',
-        savedPrice: parsedPrice,
+        sellPrice: sellPrice,
+        buyPrice: buyPrice,
       );
       _unitConversions = [
         for (final existing in _unitConversions)

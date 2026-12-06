@@ -174,7 +174,22 @@ class _EntryDetail extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: MalasSpace.s12),
-                    MoneyText.forEntry(transaction, size: MoneySize.large),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_overriddenExpectedTotal(transaction)
+                            case final expected?)
+                          Text(
+                            formatRupiah(expected),
+                            style: MalasText.bodySecondary.copyWith(
+                              color: MalasColors.textMeta,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        MoneyText.forEntry(transaction, size: MoneySize.large),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: MalasSpace.s20),
@@ -517,7 +532,7 @@ class _DetailsCard extends StatelessWidget {
     }
     return [
       for (final line in lines)
-        _DetailRow(label: _lineName(line), value: _amountText(line.lineTotal)),
+        _DetailRow(label: _lineName(line), value: _buildMultiLineValue(line)),
       _DetailRow(label: 'Total', value: MoneyText.forEntry(transaction)),
     ];
   }
@@ -625,11 +640,48 @@ Widget _amountText(int amount) => MoneyText(
   sign: amount < 0 ? MoneySign.keluar : MoneySign.neutral,
 );
 
+int? _overriddenExpectedTotal(Transaction transaction) {
+  if (transaction.lines.length != 1) return null;
+  final line = transaction.lines.single;
+  final expected = multiplyQuantity(
+    quantity: line.quantity,
+    unitPrice: line.unitPrice,
+  );
+  if (expected == null || line.lineTotal.abs() == expected) return null;
+  return expected;
+}
+
+Widget _buildMultiLineValue(TransactionLine line) {
+  final expected = multiplyQuantity(
+    quantity: line.quantity,
+    unitPrice: line.unitPrice,
+  );
+  final isOverridden = expected != null && line.lineTotal.abs() != expected;
+  if (!isOverridden) return _amountText(line.lineTotal);
+  return Wrap(
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: MalasSpace.s8,
+    children: [
+      Text(
+        formatRupiah(expected),
+        style: MalasText.labelTag.copyWith(
+          color: MalasColors.textMeta,
+          decoration: TextDecoration.lineThrough,
+        ),
+      ),
+      _amountText(line.lineTotal),
+    ],
+  );
+}
+
 Widget _buildSingleLineValue(TransactionLine line) {
   final quantity = line.quantity;
   if (quantity == null) return _amountText(line.lineTotal);
   final qtyText = [quantity, ?line.unit].join(' ');
   final unitPrice = line.unitPrice;
+  final expected = multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
+  final isOverridden = expected != null && line.lineTotal.abs() != expected;
   return Wrap(
     alignment: WrapAlignment.end,
     crossAxisAlignment: WrapCrossAlignment.center,
@@ -637,6 +689,14 @@ Widget _buildSingleLineValue(TransactionLine line) {
     children: [
       Text(unitPrice != null ? '$qtyText ×' : '$qtyText ·'),
       _amountText(unitPrice ?? line.lineTotal),
+      if (isOverridden)
+        Text(
+          formatRupiah(expected),
+          style: MalasText.labelTag.copyWith(
+            color: MalasColors.textMeta,
+            decoration: TextDecoration.lineThrough,
+          ),
+        ),
     ],
   );
 }
