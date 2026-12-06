@@ -10,11 +10,30 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../support/fake_speech.dart';
 import '../support/recording_adapter.dart';
 
+class _RecordingBeepMuter extends SpeechBeepMuter {
+  int muteCount = 0;
+  int unmuteCount = 0;
+
+  @override
+  Future<void> mute() async {
+    muteCount++;
+  }
+
+  @override
+  Future<void> unmute() async {
+    unmuteCount++;
+  }
+}
+
 void main() {
   late FakeSpeech speech;
   late RecordingAdapter adapter;
+  late _RecordingBeepMuter beepMuter;
 
-  BicaraViewModel buildViewModel({Map<String, Object>? bodiesByRoute}) {
+  BicaraViewModel buildViewModel({
+    Map<String, Object>? bodiesByRoute,
+    Duration restartDelay = Duration.zero,
+  }) {
     adapter = RecordingAdapter(
       bodiesByRoute: bodiesByRoute ?? mockBodiesByRoute,
     );
@@ -23,10 +42,15 @@ void main() {
     return BicaraViewModel(
       speech: speech,
       draftRepository: DraftRepository(ApiClient(dio)),
+      beepMuter: beepMuter,
+      restartDelay: restartDelay,
     );
   }
 
-  setUp(() => speech = FakeSpeech());
+  setUp(() {
+    speech = FakeSpeech();
+    beepMuter = _RecordingBeepMuter();
+  });
 
   test('joinsEveryPartWithASpaceWhenRead', () async {
     final viewModel = buildViewModel();
@@ -66,6 +90,7 @@ void main() {
     speech.hear('jual kopi 3', isFinal: false);
     speech.reportError('error_speech_timeout');
     speech.reportStatus(SpeechToText.doneStatus);
+    await Future<void>.value();
     speech.hear('beli gula', isFinal: true);
     await viewModel.stopListening();
     speech.reportStatus(SpeechToText.doneStatus);
@@ -163,5 +188,57 @@ void main() {
 
     expect(viewModel.errorMessage, 'Mikrofon tidak tersedia');
     expect(viewModel.isListening, isFalse);
+  });
+
+  test('restartsAfterSpeechTimeoutEvenWithoutDoneOrNotListening', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel(restartDelay: defaultRestartDelay);
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual kopi 2', isFinal: false);
+      speech.reportError('error_speech_timeout');
+      async.elapse(missingDoneWait + defaultRestartDelay);
+      async.flushMicrotasks();
+
+      expect(speech.listenCount, 2);
+      expect(viewModel.isListening, isTrue);
+      expect(viewModel.errorMessage, isNull);
+    });
+  });
+
+  test('recoversFromErrorBusyWithoutStopping', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel(restartDelay: defaultRestartDelay);
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.reportError('error_busy');
+      speech.reportStatus(SpeechToText.doneStatus);
+      async.elapse(defaultRestartDelay);
+      async.flushMicrotasks();
+
+      expect(speech.listenCount, 2);
+      expect(viewModel.isListening, isTrue);
+      expect(viewModel.errorMessage, isNull);
+    });
+  });
+
+  test('mutesBeepBeforeListenAndUnmutesAfterWindowAndOnStop', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel();
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      expect(beepMuter.muteCount, 1);
+      expect(beepMuter.unmuteCount, 0);
+
+      async.elapse(beepMuteWindow);
+      expect(beepMuter.unmuteCount, 1);
+
+      viewModel.stopListening();
+      async.flushMicrotasks();
+      expect(beepMuter.unmuteCount, greaterThanOrEqualTo(2));
+    });
   });
 }
