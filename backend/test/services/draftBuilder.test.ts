@@ -413,3 +413,69 @@ test("setsPaymentLabelForPaidInFullDraftsIncludingAllUnpricedOnesAndNullOtherwis
     ],
   );
 });
+
+test("mapsClarificationsToBuiltDraftAndLineIndicesAndResolvesCategoryIds", () => {
+  const { drafts, clarifications } = buildDrafts({
+    heardLines: [
+      heard({ direction: "IN", name: "nasi goreng", amountText: "15 ribu" }),
+      heard({ direction: "OUT", name: "gas", amountText: "25 ribu" }),
+      heard({ direction: "IN", name: "es teh", amountText: "5 ribu" }),
+    ],
+    heardClarifications: [
+      {
+        lineIndex: 1,
+        field: "category",
+        question: "Gas ini masuk kategori apa?",
+        options: [
+          { label: "Operasional", value: "Operasional" },
+          { label: "Bahan", value: "Bahan" },
+        ],
+      },
+      {
+        lineIndex: 2,
+        field: "payment",
+        question: "Es teh dibayar pakai apa?",
+        options: [
+          { label: "Tunai", value: "cash" },
+          { label: "QRIS", value: "qris" },
+        ],
+      },
+    ],
+    source: "VOICE",
+    inputId: "in-1",
+    todayBusinessDate: "2026-12-06",
+    saved: {
+      itemsByKey: new Map(),
+      personIdsByName: new Map(),
+      categories: [
+        { id: "cat-ops", name: "Operasional", direction: "OUT" },
+        { id: "cat-bahan", name: "Bahan", direction: "OUT" },
+      ],
+    },
+  });
+
+  // Lines 0 and 2 group into draft 0 (IN), line 1 is draft 1 (OUT).
+  assert.equal(drafts.length, 2);
+  assert.deepEqual(clarifications, [
+    {
+      draftIndex: 1,
+      lineIndex: 0,
+      field: "category",
+      question: "Gas ini masuk kategori apa?",
+      options: [
+        { label: "Operasional", value: "Operasional", categoryId: "cat-ops" },
+        { label: "Bahan", value: "Bahan", categoryId: "cat-bahan" },
+      ],
+    },
+    {
+      draftIndex: 0,
+      lineIndex: 1,
+      field: "payment",
+      question: "Es teh dibayar pakai apa?",
+      options: [
+        { label: "Tunai", value: "cash", categoryId: null },
+        { label: "QRIS", value: "qris", categoryId: null },
+      ],
+    },
+  ]);
+});

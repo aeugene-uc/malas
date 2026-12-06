@@ -1,5 +1,11 @@
 import { UNITS } from "../services/numberWords.js";
-import { readText, validateHeardLine, type HeardLine } from "./readPrompt.js";
+import {
+  readText,
+  validateHeardClarifications,
+  validateHeardLine,
+  type HeardClarification,
+  type HeardLine,
+} from "./readPrompt.js";
 
 // Spec §9 "Read photo", "Read notebook page" and "Read price list". As with
 // voice, the model copies what the image shows as text and code does the
@@ -10,6 +16,7 @@ export type HeardPage = {
   date: string | null;
   totalText: string | null;
   lines: HeardLine[];
+  clarifications: HeardClarification[];
 };
 
 export type HeardPriceItem = { name: string; priceText: string; unit: string | null };
@@ -26,6 +33,7 @@ Line fields:
 - unitPriceText: price of one unit, when shown.
 - amountText: row total, as written.
 - confidence: 0 to 1.
+- clarifications (optional top-level array, omit when clear): [{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}] with 2 to 4 short Indonesian choices only when a line is genuinely ambiguous.
 Use today's date in the message to fill a missing year. Write dates as YYYY-MM-DD.`;
 
 export const RECEIPT_SYSTEM_PROMPT = `Read this Indonesian receipt, supplier nota or sales note. Return ONLY compact single-line JSON, no explanation and no code fence:
@@ -60,11 +68,13 @@ export function validateHeardPage(value: unknown): HeardPage {
   if (!Array.isArray(page.lines)) {
     throw new Error("reply has no lines array");
   }
+  const lines = page.lines.map((line, index) => validateHeardLine(line, index));
   return {
     seller: readText(page.seller, "seller"),
     date: readText(page.date, "date"),
     totalText: readText(page.totalText, "totalText"),
-    lines: page.lines.map((line, index) => validateHeardLine(line, index)),
+    lines,
+    clarifications: validateHeardClarifications(page.clarifications, lines.length),
   };
 }
 

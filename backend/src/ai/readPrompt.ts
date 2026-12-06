@@ -9,6 +9,24 @@ const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction 
 
 export type Direction = "IN" | "OUT";
 export type PaymentLabel = "cash" | "qris" | "transfer";
+export type ClarificationField = "direction" | "payment" | "category" | "itemName" | "lineTotal";
+
+export type HeardClarificationOption = {
+  label: string;
+  value: string;
+};
+
+export type HeardClarification = {
+  lineIndex: number;
+  field: ClarificationField;
+  question: string;
+  options: HeardClarificationOption[];
+};
+
+export type HeardVoiceReply = {
+  lines: HeardLine[];
+  clarifications: HeardClarification[];
+};
 
 export type HeardLine = {
   direction: Direction;
@@ -28,7 +46,7 @@ export type HeardLine = {
 
 export const VOICE_SYSTEM_PROMPT = `You read what a small-business owner in Indonesia said about money in and money out, in everyday Indonesian. Return ONLY a JSON object, no explanation and no code fence:
 
-{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":"cash"|"qris"|"transfer"|null,"dateOffset":number,"confidence":number}]}
+{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":"cash"|"qris"|"transfer"|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}]}
 
 One object per thing sold, bought or owed, in the order spoken.
 
@@ -48,18 +66,70 @@ Fields:
 - paymentLabel: when said (QRIS, transfer, tunai), else null.
 - dateOffset: 0 for today. -1 for "kemarin", -2 for "kemarin lusa".
 - confidence: 0 to 1, how sure you are of this line. Use below 0.6 when the speech was unclear.
+- clarifications: optional (omit or [] when everything is clear). Add a short Indonesian multiple-choice question (2 to 4 options) ONLY when a line is genuinely ambiguous — for example unclear direction (value "IN" or "OUT"), payment ("cash", "qris", "transfer", or "unpaid"), category (value is one of the fixed category names), itemName (value is the item name), or lineTotal (value is whole rupiah digits like "15000").
 
 Example input: jual nasi goreng 12, es teh selawe, beli gas 25 ribu, bon Pak Budi 30 ribu
-Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}]}`;
+Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}],"clarifications":[]}`;
 
 // The model's reply is a trust boundary (CLAUDE.md), so every field is checked
 // and anything outside the contract throws. callModel then retries once.
+export function validateHeardVoice(value: unknown): HeardVoiceReply {
+  const lines = validateHeardLines(value);
+  const rawClarifications = (value as { clarifications?: unknown } | null)?.clarifications;
+  return {
+    lines,
+    clarifications: validateHeardClarifications(rawClarifications, lines.length),
+  };
+}
+
 export function validateHeardLines(value: unknown): HeardLine[] {
   const lines = (value as { lines?: unknown } | null)?.lines;
   if (!Array.isArray(lines)) {
     throw new Error("reply has no lines array");
   }
   return lines.map((line, index) => validateHeardLine(line, index));
+}
+
+const CLARIFICATION_FIELDS = new Set<ClarificationField>(["direction", "payment", "category", "itemName", "lineTotal"]);
+
+export function validateHeardClarifications(value: unknown, lineCount: number): HeardClarification[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error("clarifications must be an array");
+  }
+  const result: HeardClarification[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const entry = (value[index] ?? {}) as Record<string, unknown>;
+    const at = `clarifications[${index}]`;
+    const lineIndex = readWholeNumber(entry.lineIndex, `${at}.lineIndex`);
+    if (lineIndex === null || lineIndex < 0 || lineIndex >= lineCount) {
+      continue;
+    }
+    const field = entry.field;
+    if (typeof field !== "string" || !CLARIFICATION_FIELDS.has(field as ClarificationField)) {
+      throw new Error(`${at}.field is not a known clarification field`);
+    }
+    const question = readText(entry.question, `${at}.question`);
+    if (question === null) {
+      throw new Error(`${at}.question must be non-empty text`);
+    }
+    if (!Array.isArray(entry.options) || entry.options.length < 2 || entry.options.length > 4) {
+      throw new Error(`${at}.options must have 2 to 4 choices`);
+    }
+    const options: HeardClarificationOption[] = entry.options.map((rawOption, optIndex) => {
+      const option = (rawOption ?? {}) as Record<string, unknown>;
+      const label = readText(option.label, `${at}.options[${optIndex}].label`);
+      const optValue = readText(option.value, `${at}.options[${optIndex}].value`);
+      if (label === null || optValue === null) {
+        throw new Error(`${at}.options[${optIndex}] needs label and value`);
+      }
+      return { label, value: optValue };
+    });
+    result.push({ lineIndex, field: field as ClarificationField, question, options });
+  }
+  return result;
 }
 
 export function validateHeardLine(value: unknown, index: number): HeardLine {

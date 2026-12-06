@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VOICE_SYSTEM_PROMPT, validateHeardLines } from "../../src/ai/readPrompt.js";
+import { VOICE_SYSTEM_PROMPT, validateHeardLines, validateHeardVoice } from "../../src/ai/readPrompt.js";
 import { RUPIAH_SLANG } from "../../src/services/numberWords.js";
 
 const validLine = { direction: "IN", name: "kopi", quantityText: "3", dateOffset: 0, confidence: 0.9 };
@@ -70,4 +70,45 @@ test("listsTheFixedCategoriesByDirectionInTheVoicePrompt", () => {
 
 test("tellsTheModelThatACustomerPayingDebtIsIn", () => {
   assert.match(VOICE_SYSTEM_PROMPT, /"Pak Joko bayar utang"/);
+});
+
+test("validatesOptionalClarificationsAndDefaultsToEmptyArray", () => {
+  const withoutClarifications = validateHeardVoice({
+    lines: [{ direction: "IN", name: "es teh", confidence: 0.9 }],
+  });
+  assert.deepEqual(withoutClarifications.clarifications, []);
+
+  const withClarifications = validateHeardVoice({
+    lines: [{ direction: "OUT", name: "gas", amountText: "25 ribu", confidence: 0.5 }],
+    clarifications: [
+      {
+        lineIndex: 0,
+        field: "direction",
+        question: "Gas 25 ribu ini masuk atau keluar?",
+        options: [
+          { label: "Masuk (Jual)", value: "IN" },
+          { label: "Keluar (Beli)", value: "OUT" },
+        ],
+      },
+    ],
+  });
+  assert.equal(withClarifications.clarifications.length, 1);
+  assert.equal(withClarifications.clarifications[0]?.field, "direction");
+  assert.equal(withClarifications.clarifications[0]?.options.length, 2);
+
+  assert.throws(
+    () =>
+      validateHeardVoice({
+        lines: [{ direction: "IN", name: "es teh", confidence: 0.5 }],
+        clarifications: [
+          {
+            lineIndex: 0,
+            field: "direction",
+            question: "Masuk?",
+            options: [{ label: "Ya", value: "IN" }],
+          },
+        ],
+      }),
+    /2 to 4 choices/,
+  );
 });

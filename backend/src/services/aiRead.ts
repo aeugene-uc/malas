@@ -6,7 +6,7 @@ import {
   validateHeardPage,
   validateHeardPriceList,
 } from "../ai/photoPrompt.js";
-import { VOICE_SYSTEM_PROMPT, validateHeardLines } from "../ai/readPrompt.js";
+import { VOICE_SYSTEM_PROMPT, validateHeardVoice } from "../ai/readPrompt.js";
 import { buildDrafts, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
 import { buildPriceList, type PriceListResult } from "./priceList.js";
 
@@ -27,13 +27,14 @@ type ReadOptions = {
 export async function readVoiceTranscript(options: ReadOptions): Promise<ReadResult> {
   const reply = await callModel(
     { systemPrompt: VOICE_SYSTEM_PROMPT, userText: options.transcript },
-    validateHeardLines,
+    validateHeardVoice,
   );
   if (!reply.isRead) {
     return reply;
   }
   const built = buildDrafts({
-    heardLines: reply.data,
+    heardLines: reply.data.lines,
+    heardClarifications: reply.data.clarifications,
     source: "VOICE",
     inputId: options.inputId,
     todayBusinessDate: options.todayBusinessDate,
@@ -64,9 +65,10 @@ export async function readPhoto(options: PhotoOptions): Promise<ReadResult> {
   if (!reply.isRead) {
     return reply;
   }
-  const { lines, seller, date, totalText } = reply.data;
+  const { lines, seller, date, totalText, clarifications } = reply.data;
   const built = buildDrafts({
     heardLines: lines,
+    heardClarifications: clarifications,
     source: options.source,
     inputId: options.inputId,
     todayBusinessDate: options.todayBusinessDate,
