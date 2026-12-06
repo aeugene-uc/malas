@@ -116,12 +116,17 @@ class BicaraViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  /// The recogniser still delivers the final words of this part after it
-  /// stops, so the part is finished by [_onResult] or [_onStatus], not here.
+  /// Commits any partial words immediately so an empty or dropped final result
+  /// from Android on stop never wipes what was already heard.
   Future<void> stopListening() async {
     _isStopRequested = true;
     _cancelTimers();
     unawaited(_beepMuter.unmute());
+    final keptPart = _currentPart.trim();
+    if (keptPart.isNotEmpty) {
+      _finishCurrentPart();
+      _partKeptWithoutDone = keptPart;
+    }
     await _speech.stop();
     _isListening = false;
     notifyListeners();
@@ -183,14 +188,23 @@ class BicaraViewModel extends ChangeNotifier {
 
   void _onResult(SpeechRecognitionResult result) {
     if (_isDisposed) return;
-    final words = result.recognizedWords;
+    final words = result.recognizedWords.trim();
+    if (words.isEmpty) {
+      // Android sometimes emits an empty final/partial result when stopping;
+      // never overwrite words already heard.
+      if (result.finalResult) {
+        _finishCurrentPart();
+        notifyListeners();
+      }
+      return;
+    }
     final keptPart = _partKeptWithoutDone;
     if (result.finalResult && keptPart != null) {
       _partKeptWithoutDone = null;
-      // The final words of the part the fallback ended came in late, after
-      // listening restarted. They complete that part, not start a new one.
+      // The final words of the part the fallback or stop ended came in late.
+      // They complete that part, not start a new one.
       if (_comparable(words).startsWith(_comparable(keptPart))) {
-        _finishedParts[_finishedParts.length - 1] = words.trim();
+        _finishedParts[_finishedParts.length - 1] = words;
         _currentPart = '';
         notifyListeners();
         return;
