@@ -505,3 +505,23 @@ test("asksUnitConversionClarificationForUnknownBundleUnitAndSkipsWhenSaved", () 
   });
   assert.deepEqual(withConversion.clarifications, []);
 });
+
+test("fillsDefaultUnitFromStoreBusinessTypesWhenNoUnitWasSpoken", () => {
+  const warung = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "nasi goreng", quantityText: "2", amountText: "30 ribu" })],
+    source: "VOICE",
+    inputId: "in-4",
+    todayBusinessDate: "2026-12-06",
+    saved: { itemsByKey: new Map(), personIdsByName: new Map(), businessTypes: ["MAKANAN_MINUMAN"] },
+  });
+  assert.equal(warung.drafts[0]?.lines[0]?.unit, "porsi");
+
+  const toko = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "teh pucuk harum", quantityText: "3", amountText: "12 ribu" })],
+    source: "VOICE",
+    inputId: "in-5",
+    todayBusinessDate: "2026-12-06",
+    saved: { itemsByKey: new Map(), personIdsByName: new Map(), businessTypes: ["JUALAN_BARANG"] },
+  });
+  assert.equal(toko.drafts[0]?.lines[0]?.unit, "pcs");
+});

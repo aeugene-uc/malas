@@ -34,7 +34,10 @@ export async function readForStore(storeId: string, request: ReadRequest): Promi
   });
 
   const todayBusinessDate = resolveBusinessDate({ now, timezone: store.timezone, dayChangeHour: store.dayChangeHour });
-  const saved = await loadSavedRecords(storeId);
+  const businessTypes = Array.isArray(store.businessTypes)
+    ? store.businessTypes.filter((type): type is string => typeof type === "string")
+    : [];
+  const saved = { ...(await loadSavedRecords(storeId)), businessTypes };
   const result =
     request.kind === "VOICE"
       ? await readVoiceTranscript({ transcript: request.transcript, inputId: input.id, todayBusinessDate, saved })
