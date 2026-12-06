@@ -9,7 +9,7 @@ const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction 
 
 export type Direction = "IN" | "OUT";
 export type PaymentLabel = "cash" | "qris" | "transfer";
-export type ClarificationField = "direction" | "payment" | "category" | "itemName" | "lineTotal";
+export type ClarificationField = "direction" | "payment" | "category" | "itemName" | "lineTotal" | "unitConversion";
 
 export type HeardClarificationOption = {
   label: string;
@@ -56,7 +56,7 @@ Fields:
 - direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received. When a customer pays their debt ("Pak Joko bayar utang"), the owner receives money, so it is IN (unlike the owner paying a supplier or loan, which is OUT).
 - name: the item or what the money was for. null when only an amount was said ("omzet hari ini 1,2 juta").
 - quantityText: how many. A bare number or number word right after an item name, with no ribu, juta, rb, k, Rp or rupiah slang, is a quantity. Example: in "nasi goreng 12, es teh selawe" the quantities are "12" and "selawe", not prices. Keep sub-units or aliases like ons, gram, gr, ml, lusin inside quantityText ("5 ons", "1.000 gram", "500 ml", "2 lusin") — never drop them or rewrite gram/ons as kg.
-- unit: only one of ${UNITS.join(", ")}, when that exact unit was said (leave null when a sub-unit like ons, gram or ml is already in quantityText). Otherwise null.
+- unit: only one of ${UNITS.join(", ")} or a pack/bundle unit (dus, kardus, box, pak, pack, slop, krat, karton, renteng, karung, bal), when that exact unit was said (leave null when a sub-unit like ons, gram or ml is already in quantityText). Otherwise null.
 - unitPriceText: the price of one unit, only when the owner said "per" or "satunya" or similar.
 - amountText: money for the whole line, when said with ribu, juta, rb, k, Rp, or slang (${RUPIAH_SLANG.join(", ")}). The slang can come first: in "goban buat bensin" the amountText is "goban" and the name is "bensin". A spoken total for a line goes here too: in "nasi 2, 25 ribu aja" the quantityText is "2" and the amountText is "25 ribu".
 - paidText: null when nothing was said about paying. "0" when it was not paid yet (bon, utang, tempo, nanti bayar). The amount as text for a part payment ("DP 500 ribu" gives "500 ribu"). If a part payment was mentioned without an amount ("dibayar sebagian", "baru DP"), use "sebagian".
@@ -90,7 +90,7 @@ export function validateHeardLines(value: unknown): HeardLine[] {
   return lines.map((line, index) => validateHeardLine(line, index));
 }
 
-const CLARIFICATION_FIELDS = new Set<ClarificationField>(["direction", "payment", "category", "itemName", "lineTotal"]);
+const CLARIFICATION_FIELDS = new Set<ClarificationField>(["direction", "payment", "category", "itemName", "lineTotal", "unitConversion"]);
 
 export function validateHeardClarifications(value: unknown, lineCount: number): HeardClarification[] {
   if (value === undefined || value === null) {

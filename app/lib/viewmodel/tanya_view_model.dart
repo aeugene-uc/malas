@@ -37,12 +37,14 @@ class TanyaViewModel extends ChangeNotifier {
     final trimmedQuestion = question.trim();
     if (trimmedQuestion.isEmpty || isAsking) return;
     final previousQuestion = _exchanges.lastOrNull?.question;
+    final history = _recentHistory();
     _exchanges = [..._exchanges, TanyaExchange(question: trimmedQuestion)];
     notifyListeners();
     try {
       final answer = await _tanyaRepository.ask(
         trimmedQuestion,
         previousQuestion: previousQuestion,
+        history: history,
       );
       _finishLast(TanyaExchange(question: trimmedQuestion, answer: answer));
     } on ApiException catch (error) {
@@ -51,6 +53,38 @@ class TanyaViewModel extends ChangeNotifier {
         TanyaExchange(question: trimmedQuestion, errorMessage: error.message),
       );
     }
+  }
+
+  /// Sliding window of the last 6 answered exchanges with placeholders filled
+  /// in so follow-ups keep item names, numbers, and periods across turns.
+  List<Map<String, String>> _recentHistory() {
+    final answered = [
+      for (final exchange in _exchanges)
+        if (exchange.answer != null) exchange,
+    ];
+    final window = answered.length > _historyWindowSize
+        ? answered.sublist(answered.length - _historyWindowSize)
+        : answered;
+    return [
+      for (final exchange in window)
+        {
+          'question': exchange.question,
+          'answer': _plainAnswer(exchange.answer!),
+        },
+    ];
+  }
+
+  String _plainAnswer(TanyaAnswer answer) {
+    var text = answer.answer;
+    for (final figure in answer.figures) {
+      final formatted = figure.isMoney
+          ? 'Rp ${figure.value}'
+          : (figure.unit.isEmpty
+                ? '${figure.value}'
+                : '${figure.value} ${figure.unit}');
+      text = text.replaceAll('{${figure.key}}', formatted);
+    }
+    return text;
   }
 
   void planSheetShown() {
@@ -63,3 +97,5 @@ class TanyaViewModel extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+const int _historyWindowSize = 6;

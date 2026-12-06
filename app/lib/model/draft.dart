@@ -59,7 +59,8 @@ enum ClarificationField {
   payment('payment'),
   category('category'),
   itemName('itemName'),
-  lineTotal('lineTotal');
+  lineTotal('lineTotal'),
+  unitConversion('unitConversion');
 
   const ClarificationField(this.wireValue);
 
@@ -373,6 +374,10 @@ class Draft {
         if (lineTotal == null) return;
         line.lineTotal = lineTotal;
         recomputeTotal(businessToday: businessToday);
+      case ClarificationField.unitConversion:
+        final multiplier = double.tryParse(option.value);
+        if (multiplier == null || multiplier <= 0) return;
+        line.unitMultiplier = multiplier;
     }
   }
 
@@ -404,6 +409,7 @@ class DraftLine {
     required this.unit,
     required this.unitPrice,
     required this.lineTotal,
+    this.unitMultiplier,
   });
 
   /// `categoryHint` is the model's guess and is not read: the server picks
@@ -418,6 +424,7 @@ class DraftLine {
       unit: json['unit'] as String?,
       unitPrice: json['unitPrice'] as int?,
       lineTotal: json['lineTotal'] as int?,
+      unitMultiplier: (json['unitMultiplier'] as num?)?.toDouble(),
     );
   }
 
@@ -440,6 +447,10 @@ class DraftLine {
   /// Simpan stays off until the owner types one (F17).
   int? lineTotal;
 
+  /// Base units per pack/bundle (e.g. 6 pcs per dus), set when the owner
+  /// answers a unitConversion clarification and persisted on Simpan.
+  double? unitMultiplier;
+
   /// An item the store has not sold or bought before; Simpan adds it.
   bool get isNewItem => itemId == null && itemName != null;
 
@@ -452,6 +463,7 @@ class DraftLine {
       'unit': unit,
       'unitPrice': unitPrice,
       'lineTotal': lineTotal,
+      'unitMultiplier': ?unitMultiplier,
     };
   }
 }

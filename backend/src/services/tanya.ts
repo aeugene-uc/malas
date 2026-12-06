@@ -16,6 +16,17 @@ export type Ranked = { rows: RankedRow[]; daysRecorded: number };
 
 export type OpenBalances = { rows: { personName: string | null; remaining: number }[]; total: number };
 
+export type StockRow = {
+  name: string;
+  bought: number;
+  sold: number;
+  remaining: number;
+  baseUnit: string | null;
+  unconvertedUnits: string[];
+};
+
+export type AskTurn = { question: string; answer: string };
+
 export type RankOptions = { range: PeriodRange; direction: "IN" | "OUT"; name: string | null; limit: number };
 
 // The database half (S7's queries) provides these. Every amount is integer
@@ -25,6 +36,7 @@ export type TanyaQueries = {
   byItem(options: RankOptions): Promise<Ranked>;
   byCategory(options: RankOptions): Promise<Ranked>;
   openBalances(kind: "PIUTANG" | "UTANG"): Promise<OpenBalances>;
+  stock?(name: string | null): Promise<StockRow[]>;
 };
 
 export type TanyaFigure = { key: string; label: string; value: number; unit: string };
@@ -45,6 +57,8 @@ type AskOptions = {
   question: string;
   // The last question on the Tanya screen, for follow-ups (#183).
   previousQuestion: string | null;
+  // Sliding window of recent Q&A turns from the Tanya chat.
+  history?: AskTurn[];
   todayBusinessDate: string;
   queries: TanyaQueries;
 };
@@ -54,16 +68,27 @@ const TOP_ROWS = 3;
 const TOP_BALANCES = 5;
 
 export async function askTanya(options: AskOptions): Promise<AskResult> {
-  const userText =
-    options.previousQuestion === null
-      ? `Pertanyaan: ${options.question}`
-      : `Pertanyaan sebelumnya: ${options.previousQuestion}\nPertanyaan: ${options.question}`;
+  const userText = formatAskUserText(options);
   const reply = await callModel({ systemPrompt: ASK_SYSTEM_PROMPT, userText }, validateAskIntent);
   if (!reply.isRead) {
     return { isAnswered: false, failures: reply.failures };
   }
   const answer = await answerIntent(reply.data, options.todayBusinessDate, options.queries);
   return { isAnswered: true, model: reply.model, tokens: reply.tokens, ...answer };
+}
+
+function formatAskUserText(options: Pick<AskOptions, "question" | "previousQuestion" | "history">): string {
+  const history = options.history ?? [];
+  if (history.length > 0) {
+    const lines = history.map((turn) =>
+      turn.answer === "" ? `- Tanya: ${turn.question}` : `- Tanya: ${turn.question}\n  Jawab: ${turn.answer}`,
+    );
+    return `Percakapan sebelumnya:\n${lines.join("\n")}\nPertanyaan: ${options.question}`;
+  }
+  if (options.previousQuestion !== null) {
+    return `Pertanyaan sebelumnya: ${options.previousQuestion}\nPertanyaan: ${options.question}`;
+  }
+  return `Pertanyaan: ${options.question}`;
 }
 
 export async function answerIntent(intent: AskIntent, todayBusinessDate: string, queries: TanyaQueries): Promise<TanyaAnswer> {
@@ -78,9 +103,34 @@ export async function answerIntent(intent: AskIntent, todayBusinessDate: string,
       return answerCompare(intent, range, todayBusinessDate, queries);
     case "openBalances":
       return answerOpenBalances(intent, queries);
+    case "stock":
+      return answerStock(intent, queries);
     case "none":
       return noData(intent, null);
   }
+}
+
+async function answerStock(intent: AskIntent, queries: TanyaQueries): Promise<TanyaAnswer> {
+  if (queries.stock === undefined) {
+    return noData(intent, null);
+  }
+  const rows = await queries.stock(intent.name);
+  if (rows.length === 0) {
+    return noData(intent, null);
+  }
+  const figures = new FigureList();
+  const top = rows.slice(0, TOP_ROWS);
+  const parts = top.map((row) => {
+    const unit = row.baseUnit ?? "";
+    const remainingKey = figures.count(row.name, row.remaining, unit);
+    const boughtKey = figures.count(`Beli ${row.name}`, row.bought, unit);
+    const soldKey = figures.count(`Jual ${row.name}`, row.sold, unit);
+    const unconvertedNote =
+      row.unconvertedUnits.length > 0 ? ` (satuan ${row.unconvertedUnits.join(", ")} belum dikonversi)` : "";
+    return `${row.name}: sisa ${remainingKey} (beli ${boughtKey}, jual ${soldKey})${unconvertedNote}`;
+  });
+  const answer = top.length === 1 ? `Sisa stok ${parts[0]}.` : `Stok barang: ${parts.join("; ")}.`;
+  return { answer, figures: figures.all(), daysRecorded: null, period: null, function: intent.function };
 }
 
 async function answerTotals(
