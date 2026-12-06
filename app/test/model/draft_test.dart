@@ -141,4 +141,134 @@ void main() {
     expect(multiplyQuantity(quantity: null, unitPrice: 5000), isNull);
     expect(multiplyQuantity(quantity: '4', unitPrice: null), isNull);
   });
+
+  group('clarifications', () {
+    test('readsTheQuestionsAndSkipsAFieldThisAppDoesNotKnow', () {
+      final body = {
+        ...mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+      };
+      body['clarifications'] = [
+        ...body['clarifications']! as List<Object?>,
+        {
+          'draftIndex': 0,
+          'lineIndex': 0,
+          'field': 'dueDate',
+          'question': 'Kapan jatuh tempo?',
+          'options': <Object>[],
+        },
+      ];
+
+      final clarifications = AiReadResult.fromJson(body).clarifications;
+
+      expect(clarifications, hasLength(2));
+      expect(clarifications.first.field, ClarificationField.lineTotal);
+      expect(clarifications.first.options.first.value, '75000');
+    });
+
+    test('aMissingListReadsAsNoQuestions', () {
+      final body = {
+        ...mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+      }..remove('clarifications');
+
+      expect(AiReadResult.fromJson(body).clarifications, isEmpty);
+    });
+
+    test('aPickedLineTotalPricesTheLineAndKeepsTheFullPaymentFull', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.lineTotal,
+        lineIndex: 1,
+        option: _option('75000'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.lines[1].lineTotal, 75000);
+      expect(draft.total, 255000);
+      expect(draft.payments.single.amount, 255000);
+    });
+
+    test('unpaidDropsThePaymentAndQrisPaysTheTotalInFull', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.payment,
+        lineIndex: 0,
+        option: _option('unpaid'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.payments, isEmpty);
+
+      draft.answer(
+        field: ClarificationField.payment,
+        lineIndex: 0,
+        option: _option('qris'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.payments.single.amount, 180000);
+      expect(draft.payments.single.label, 'qris');
+    });
+
+    test('flippingTheDirectionLeavesTheCategoryToTheServer', () {
+      final draft = readMock().drafts[1];
+
+      draft.answer(
+        field: ClarificationField.direction,
+        lineIndex: 0,
+        option: _option('IN'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.direction, Direction.masuk);
+      expect(draft.lines.single.categoryId, isNull);
+      expect(draft.lines.single.categoryName, isNull);
+    });
+
+    test('aCategoryTheServerMatchedMovesTheLineAndAnUnmatchedOneDoesNot', () {
+      final draft = readMock().drafts[1];
+
+      draft.answer(
+        field: ClarificationField.category,
+        lineIndex: 0,
+        option: _option('Bahan', categoryId: 'cat-fixed-4'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.lines.single.categoryId, 'cat-fixed-4');
+      expect(draft.lines.single.categoryName, 'Bahan');
+
+      draft.answer(
+        field: ClarificationField.category,
+        lineIndex: 0,
+        option: _option('Entah'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.lines.single.categoryId, 'cat-fixed-4');
+    });
+
+    test('aPickedItemNameIsTitleCasedAndNoLongerTheSavedItem', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.itemName,
+        lineIndex: 1,
+        option: _option('es jeruk'),
+        businessToday: '2026-11-11',
+      );
+
+      expect(draft.lines[1].itemName, 'Es Jeruk');
+      expect(draft.lines[1].itemId, isNull);
+    });
+  });
+}
+
+ClarificationOption _option(String value, {String? categoryId}) {
+  return ClarificationOption(
+    label: value,
+    value: value,
+    categoryId: categoryId,
+  );
 }
