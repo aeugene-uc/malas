@@ -18,14 +18,15 @@ class DraftViewModel extends ChangeNotifier {
     required this._businessToday,
     required List<Draft> drafts,
     List<ReadWarning> warnings = const [],
+    List<ReadClarification> clarifications = const [],
     this._unsentDraftsStore,
     this.editingTransactionId,
     List<String>? idempotencyKeys,
     bool isUnsent = false,
   }) : drafts = List<Draft>.of(drafts),
        _warnings = List<ReadWarning>.of(warnings),
-       _idempotencyKeys =
-           idempotencyKeys != null
+       _clarifications = List<ReadClarification>.of(clarifications),
+       _idempotencyKeys = idempotencyKeys != null
            ? List<String>.of(idempotencyKeys)
            : [for (final _ in drafts) generateIdempotencyKey()],
        _saveResults = List<SaveResult?>.filled(
@@ -51,6 +52,30 @@ class DraftViewModel extends ChangeNotifier {
   final List<ReadWarning> _warnings;
 
   List<ReadWarning> get warnings => _warnings;
+
+  /// Unanswered questions from the read; an answered one goes away.
+  final List<ReadClarification> _clarifications;
+
+  List<ReadClarification> clarificationsFor({
+    required int draftIndex,
+    required int lineIndex,
+  }) => [
+    for (final clarification in _clarifications)
+      if (clarification.draftIndex == draftIndex &&
+          clarification.lineIndex == lineIndex)
+        clarification,
+  ];
+
+  void answer(ReadClarification clarification, ClarificationOption option) {
+    drafts[clarification.draftIndex].answer(
+      field: clarification.field,
+      lineIndex: clarification.lineIndex,
+      option: option,
+      businessToday: _businessToday,
+    );
+    _clarifications.remove(clarification);
+    notifyListeners();
+  }
 
   /// Set by Ubah: Simpan replaces this entry instead of adding one.
   final String? editingTransactionId;
@@ -167,7 +192,49 @@ class DraftViewModel extends ChangeNotifier {
         }
       }
     }
+    _dropClarificationsOfRemovedLine(
+      draftIndex: draftIndex,
+      lineIndex: lineIndex,
+      // The last line going takes its draft with it.
+      isDraftRemoved: draft.lines.isEmpty,
+    );
     notifyListeners();
+  }
+
+  /// Questions follow their line when an earlier line or draft goes.
+  void _dropClarificationsOfRemovedLine({
+    required int draftIndex,
+    required int lineIndex,
+    required bool isDraftRemoved,
+  }) {
+    final kept = <ReadClarification>[];
+    for (final clarification in _clarifications) {
+      final isSameDraft = clarification.draftIndex == draftIndex;
+      if (isSameDraft &&
+          (isDraftRemoved || clarification.lineIndex == lineIndex)) {
+        continue;
+      }
+      if (isDraftRemoved && clarification.draftIndex > draftIndex) {
+        kept.add(
+          clarification.movedTo(
+            draftIndex: clarification.draftIndex - 1,
+            lineIndex: clarification.lineIndex,
+          ),
+        );
+      } else if (isSameDraft && clarification.lineIndex > lineIndex) {
+        kept.add(
+          clarification.movedTo(
+            draftIndex: draftIndex,
+            lineIndex: clarification.lineIndex - 1,
+          ),
+        );
+      } else {
+        kept.add(clarification);
+      }
+    }
+    _clarifications
+      ..clear()
+      ..addAll(kept);
   }
 
   List<ReadWarning> warningsFor({required int draftIndex, int? lineIndex}) {

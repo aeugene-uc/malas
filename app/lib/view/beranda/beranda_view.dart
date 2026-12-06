@@ -174,6 +174,7 @@ Future<void> _readThenOpenDraft(
     context,
     drafts: readResult.drafts,
     warnings: readResult.warnings,
+    clarifications: readResult.clarifications,
     businessToday: businessToday,
     onChanged: onChanged,
   );

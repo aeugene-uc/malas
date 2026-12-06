@@ -276,6 +276,31 @@ void main() {
       expect(formatBusinessDate(DateTime(2026, 3, 7)), '2026-03-07');
     });
   });
+
+  testWidgets('tappingAnAnswerPricesTheLineAndTheQuestionGoes', (tester) async {
+    await _openDraftFromHost(tester, _RecordingAdapter());
+
+    expect(find.text('Es teh 25 gelas totalnya berapa?'), findsOneWidget);
+    expect(
+      tester
+          .widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('Rp 75.000'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Es teh 25 gelas totalnya berapa?'), findsNothing);
+    expect(find.text('Belum ada harga'), findsNothing);
+    expect(find.bySemanticsLabel('+Rp 255.000'), findsWidgets);
+    expect(
+      tester
+          .widget<LipButton>(find.widgetWithText(LipButton, 'Simpan'))
+          .onPressed,
+      isNotNull,
+    );
+  });
 }
 
 /// The mock read leaves Es teh without a price, which keeps Simpan off.
@@ -321,6 +346,9 @@ Future<void> _openDraftFromHost(
                 context,
                 drafts: drafts ?? readResult.drafts,
                 warnings: drafts == null ? readResult.warnings : const [],
+                clarifications: drafts == null
+                    ? readResult.clarifications
+                    : const [],
                 businessToday: '2026-11-11',
                 onChanged: onChanged ?? () {},
               ),

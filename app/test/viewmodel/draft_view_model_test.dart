@@ -29,7 +29,43 @@ void main() {
       businessToday: '2026-11-01',
       drafts: readResult.drafts,
       warnings: readResult.warnings,
+      clarifications: readResult.clarifications,
     );
+  });
+
+  test('aQuestionStaysOnItsLineWhenAnEarlierLineOrDraftGoes', () {
+    viewModel.removeLine(draftIndex: 0, lineIndex: 0);
+
+    expect(
+      viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0).single.question,
+      'Es teh 25 gelas totalnya berapa?',
+    );
+
+    // Gas is the only line of the second draft, so the draft goes too.
+    viewModel.removeLine(draftIndex: 1, lineIndex: 0);
+
+    expect(
+      viewModel.clarificationsFor(draftIndex: 1, lineIndex: 0).single.question,
+      'Pak Budi sudah bayar?',
+    );
+  });
+
+  test('removingTheLineDropsItsQuestion', () {
+    viewModel.removeLine(draftIndex: 0, lineIndex: 1);
+
+    expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 1), isEmpty);
+    expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
+  });
+
+  test('answeringBelumBayarLeavesPakBudiUnpaidAndTheQuestionGoes', () {
+    final question = viewModel
+        .clarificationsFor(draftIndex: 2, lineIndex: 0)
+        .single;
+
+    viewModel.answer(question, question.options.first);
+
+    expect(viewModel.drafts[2].payments, isEmpty);
+    expect(viewModel.clarificationsFor(draftIndex: 2, lineIndex: 0), isEmpty);
   });
 
   test('kemarinCountsBackFromTheServersTodayAcrossAMonth', () {
