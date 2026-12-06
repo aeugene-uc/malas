@@ -153,13 +153,17 @@ void main() {
     expect(viewModel.lines.single.itemName, 'Es teh');
   });
 
-  test('keluarOffersBoughtItemsAndDropsTheSoldLines', () {
+  test('keluarSharesAllItemsAndDropsTheSoldLines', () {
     viewModel.addSavedItem(viewModel.itemsForDirection.first);
 
     viewModel.selectDirection(Direction.keluar);
 
     expect(viewModel.lines, isEmpty);
-    expect(viewModel.itemsForDirection.map((item) => item.name), ['Gas']);
+    expect(viewModel.itemsForDirection.map((item) => item.name), [
+      'Nasi goreng',
+      'Es teh',
+      'Gas',
+    ]);
   });
 
   test('belumBayarSavesNoPaymentAndKeepsThePersonAndDate', () {

@@ -138,6 +138,7 @@ model ItemUnitConversion {
   unitName           String
   multiplier         Decimal  @db.Decimal(12, 3)
   baseUnit           String?
+  savedPrice         Int?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

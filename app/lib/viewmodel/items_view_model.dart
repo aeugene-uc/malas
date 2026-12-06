@@ -2,21 +2,39 @@ import 'package:flutter/foundation.dart';
 
 import '../data/api_client.dart';
 import '../data/store_repository.dart';
+import '../model/draft.dart';
 import '../model/item.dart';
 
-/// "Barang dan satuan" in Settings: rename an item, set its unit and price.
+/// "Barang dan satuan" in Settings: rename, re-price, delete items, and
+/// manage flexible bundle-to-pieces unit conversions (e.g. 1 dus = 6 pcs).
 class ItemsViewModel extends ChangeNotifier {
   ItemsViewModel({required this._storeRepository});
 
   final StoreRepository _storeRepository;
 
   List<Item> _items = const [];
+  List<UnitConversion> _unitConversions = const [];
   bool _isLoading = false;
   String? _errorMessage;
 
   List<Item> get items => _items;
+  List<UnitConversion> get unitConversions => _unitConversions;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  List<UnitConversion> conversionsFor(Item item) {
+    final key = item.name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return [
+      for (final conversion in _unitConversions)
+        if (conversion.normalisedItemName == key) conversion,
+    ];
+  }
+
+  void clearError() {
+    if (_errorMessage == null) return;
+    _errorMessage = null;
+    notifyListeners();
+  }
 
   Future<void> load() async {
     _isLoading = true;
@@ -24,6 +42,11 @@ class ItemsViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       _items = await _storeRepository.fetchItems();
+      try {
+        _unitConversions = await _storeRepository.fetchUnitConversions();
+      } on ApiException {
+        _unitConversions = const [];
+      }
     } on ApiException catch (error) {
       _errorMessage = error.message;
     } finally {
@@ -40,19 +63,25 @@ class ItemsViewModel extends ChangeNotifier {
     required String? unit,
     required String priceText,
   }) async {
-    final trimmedName = name.trim();
-    if (trimmedName.isEmpty) {
+    final formattedName = titleCaseWords(name);
+    if (formattedName == null) {
       _errorMessage = 'Nama barang wajib diisi';
       notifyListeners();
       return false;
     }
     final digits = priceText.replaceAll(RegExp(r'[^0-9]'), '');
+    final parsedPrice = digits.isEmpty ? null : int.tryParse(digits);
+    if (digits.isNotEmpty && parsedPrice == null) {
+      _errorMessage = 'Harga tidak valid';
+      notifyListeners();
+      return false;
+    }
     final savedItem = Item(
       id: item.id,
-      name: trimmedName,
+      name: formattedName,
       kind: item.kind,
       unit: unit,
-      savedPrice: digits.isEmpty ? null : int.parse(digits),
+      savedPrice: parsedPrice,
       categoryId: item.categoryId,
     );
     try {
@@ -65,6 +94,80 @@ class ItemsViewModel extends ChangeNotifier {
       _items = [
         for (final existingItem in _items)
           existingItem.id == item.id ? savedItem : existingItem,
+      ];
+      _errorMessage = null;
+      return true;
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteItem(Item item) async {
+    try {
+      await _storeRepository.deleteItem(item.id);
+      _items = [
+        for (final existing in _items)
+          if (existing.id != item.id) existing,
+      ];
+      _errorMessage = null;
+      return true;
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<bool> saveUnitConversion({
+    required String itemName,
+    required String unitName,
+    required String multiplierText,
+    required String priceText,
+  }) async {
+    final trimmedUnit = unitName.trim().toLowerCase();
+    final multiplier = double.tryParse(
+      multiplierText.trim().replaceAll(',', '.'),
+    );
+    if (trimmedUnit.isEmpty || multiplier == null || multiplier <= 0) {
+      _errorMessage = 'Isi nama bundel dan jumlah pcs';
+      notifyListeners();
+      return false;
+    }
+    final digits = priceText.replaceAll(RegExp(r'[^0-9]'), '');
+    final parsedPrice = digits.isEmpty ? null : int.tryParse(digits);
+    try {
+      final saved = await _storeRepository.saveUnitConversion(
+        itemName: itemName,
+        unitName: trimmedUnit,
+        multiplier: multiplier,
+        baseUnit: 'pcs',
+        savedPrice: parsedPrice,
+      );
+      _unitConversions = [
+        for (final existing in _unitConversions)
+          if (existing.id != saved.id) existing,
+        saved,
+      ];
+      _errorMessage = null;
+      return true;
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteUnitConversion(String conversionId) async {
+    try {
+      await _storeRepository.deleteUnitConversion(conversionId);
+      _unitConversions = [
+        for (final existing in _unitConversions)
+          if (existing.id != conversionId) existing,
       ];
       _errorMessage = null;
       return true;

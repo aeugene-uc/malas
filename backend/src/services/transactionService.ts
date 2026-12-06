@@ -327,12 +327,12 @@ async function resolveLine(
   return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
 }
 
-// An item id must be this store's and point the same way. A name with no id is
-// matched silently on its normalised form (§7.3: no merge question).
+// Items are shared across Jual and Beli: match by id or normalisedName across
+// the store, preferring the matching kind if duplicates already exist.
 async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUGHT"; line: SaveLine; field: string }): Promise<Item | null> {
   const { storeId, kind, line } = options;
   if (line.itemId !== null) {
-    const item = await tx.item.findFirst({ where: { id: line.itemId, storeId, kind } });
+    const item = await tx.item.findFirst({ where: { id: line.itemId, storeId } });
     if (item === null) {
       throw new ApiError({ code: "VALIDATION_FAILED", message: "Barang tidak ditemukan", fields: { [options.field]: "Barang tidak ditemukan" } });
     }
@@ -341,7 +341,12 @@ async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUG
   if (line.itemName === null) {
     return null;
   }
-  return tx.item.findUnique({ where: { storeId_normalisedName_kind: { storeId, normalisedName: normaliseName(line.itemName), kind } } });
+  const normalisedName = normaliseName(line.itemName);
+  const sameKind = await tx.item.findUnique({ where: { storeId_normalisedName_kind: { storeId, normalisedName, kind } } });
+  if (sameKind !== null) {
+    return sameKind;
+  }
+  return tx.item.findFirst({ where: { storeId, normalisedName } });
 }
 
 // §7.3: an item's saved price becomes the last price used. A retur's price is

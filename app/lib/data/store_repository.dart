@@ -82,6 +82,48 @@ class StoreRepository {
       body: {'name': name, 'unit': unit, 'savedPrice': savedPrice},
     );
   }
+
+  Future<void> deleteItem(String itemId) async {
+    await _apiClient.delete('/items/$itemId');
+  }
+
+  Future<List<UnitConversion>> fetchUnitConversions() async {
+    final body =
+        await _apiClient.get('/unit-conversions') as Map<String, Object?>;
+    final list = body['unitConversions'] as List<Object?>? ?? const [];
+    return [
+      for (final row in list)
+        UnitConversion.fromJson(row as Map<String, Object?>),
+    ];
+  }
+
+  Future<UnitConversion> saveUnitConversion({
+    required String itemName,
+    required String unitName,
+    required double multiplier,
+    String baseUnit = 'pcs',
+    int? savedPrice,
+  }) async {
+    final body =
+        await _apiClient.post(
+              '/unit-conversions',
+              body: {
+                'itemName': itemName,
+                'unitName': unitName,
+                'multiplier': multiplier,
+                'baseUnit': baseUnit,
+                'savedPrice': savedPrice,
+              },
+            )
+            as Map<String, Object?>;
+    return UnitConversion.fromJson(
+      body['unitConversion'] as Map<String, Object?>,
+    );
+  }
+
+  Future<void> deleteUnitConversion(String conversionId) async {
+    await _apiClient.delete('/unit-conversions/$conversionId');
+  }
 }
 
 List<Category> _readCategories(List<Object?> categoriesJson) {

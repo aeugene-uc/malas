@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../data/store_repository.dart';
 import '../../model/item.dart';
 import '../../viewmodel/items_view_model.dart';
+import '../format.dart';
 import '../theme/brand_header.dart';
 import '../theme/icons.dart';
 import '../theme/lip.dart';
@@ -31,8 +32,6 @@ class ItemsView extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          // §5.4: a form keeps only the header hills; the action hides the
-          // coins.
           BrandHeader(
             title: 'Barang dan satuan',
             height: _formHeaderHeight,
@@ -69,17 +68,18 @@ class ItemsView extends StatelessWidget {
               _ => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (index, kind) in ItemKind.values.indexed) ...[
-                    if (index > 0) const SizedBox(height: MalasSpace.s24),
-                    _ItemSection(
-                      kind: kind,
-                      items: [
+                  const SectionHeader(title: 'Barang'),
+                  if (viewModel.items.isNotEmpty)
+                    RowsCard(
+                      rows: [
                         for (final item in viewModel.items)
-                          if (item.kind == kind) item,
+                          _ItemRow(
+                            item: item,
+                            conversions: viewModel.conversionsFor(item),
+                            onEdit: () => _edit(context, item),
+                          ),
                       ],
-                      onEdit: (item) => _edit(context, item),
                     ),
-                  ],
                 ],
               ),
             },
@@ -92,6 +92,7 @@ class ItemsView extends StatelessWidget {
   /// §4.2: a sheet instead of a dialog.
   Future<void> _edit(BuildContext context, Item item) {
     final viewModel = context.read<ItemsViewModel>();
+    viewModel.clearError();
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -99,6 +100,41 @@ class ItemsView extends StatelessWidget {
         value: viewModel,
         child: _ItemSheet(item: item),
       ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({
+    required this.item,
+    required this.conversions,
+    required this.onEdit,
+  });
+
+  final Item item;
+  final List<UnitConversion> conversions;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseUnit = item.unit ?? 'pcs';
+    final bundleSummary = [
+      for (final conversion in conversions)
+        '1 ${conversion.unitName} = ${_formatMultiplier(conversion.multiplier)} ${conversion.baseUnit ?? 'pcs'}',
+    ].join(' · ');
+    final meta = bundleSummary.isEmpty
+        ? baseUnit
+        : '$baseUnit · $bundleSummary';
+    return EntryRow(
+      title: item.name,
+      meta: meta,
+      tone: CategoryTone.penjualan,
+      icon: MalasIcons.storefrontFill,
+      money: switch (item.savedPrice) {
+        final price? => MoneyText(price),
+        null => Text('harga belum ada', style: MalasText.bodySecondary),
+      },
+      onTap: onEdit,
     );
   }
 }
@@ -125,52 +161,6 @@ class _Skeleton extends StatelessWidget {
   }
 }
 
-class _ItemSection extends StatelessWidget {
-  const _ItemSection({
-    required this.kind,
-    required this.items,
-    required this.onEdit,
-  });
-
-  final ItemKind kind;
-  final List<Item> items;
-  final ValueChanged<Item> onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final (tone, icon) = switch (kind) {
-      ItemKind.dijual => (CategoryTone.penjualan, MalasIcons.storefrontFill),
-      ItemKind.dibeli => (CategoryTone.bahan, MalasIcons.basketFill),
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(title: kind.label),
-        if (items.isNotEmpty)
-          RowsCard(
-            rows: [
-              for (final item in items)
-                EntryRow(
-                  title: item.name,
-                  meta: item.unit,
-                  tone: tone,
-                  icon: icon,
-                  money: switch (item.savedPrice) {
-                    final price? => MoneyText(price),
-                    null => Text(
-                      'harga belum ada',
-                      style: MalasText.bodySecondary,
-                    ),
-                  },
-                  onTap: () => onEdit(item),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
 class _ItemSheet extends StatefulWidget {
   const _ItemSheet({required this.item});
 
@@ -185,20 +175,32 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final _priceController = TextEditingController(
     text: widget.item.savedPrice?.toString() ?? '',
   );
-  late String? _unit = widget.item.unit;
+  final _bundleNameController = TextEditingController();
+  final _bundleMultiplierController = TextEditingController();
+  final _bundlePriceController = TextEditingController();
+  late String? _unit = widget.item.unit ?? 'pcs';
   bool _isSaving = false;
 
   @override
   void dispose() {
     _nameController.dispose();
     _priceController.dispose();
+    _bundleNameController.dispose();
+    _bundleMultiplierController.dispose();
+    _bundlePriceController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final errorMessage = context.watch<ItemsViewModel>().errorMessage;
+    final viewModel = context.watch<ItemsViewModel>();
+    final errorMessage = viewModel.errorMessage;
+    final conversions = viewModel.conversionsFor(widget.item);
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final unitOptions = [
+      ...units,
+      if (_unit != null && !units.contains(_unit)) _unit!,
+    ];
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -222,22 +224,22 @@ class _ItemSheetState extends State<_ItemSheet> {
               ),
             ),
             const SizedBox(height: MalasSpace.s20),
-            Text('Ubah', style: MalasText.titleScreen),
+            Text('Ubah barang', style: MalasText.titleScreen),
             const SizedBox(height: MalasSpace.s16),
             TextField(
               controller: _nameController,
-              textCapitalization: TextCapitalization.sentences,
+              textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Nama'),
             ),
             const SizedBox(height: MalasSpace.s16),
             DropdownButtonFormField<String?>(
               initialValue: _unit,
-              decoration: const InputDecoration(labelText: 'Satuan'),
+              decoration: const InputDecoration(labelText: 'Satuan dasar'),
               icon: const Icon(MalasIcons.caretDown, size: 20),
               onChanged: (unit) => setState(() => _unit = unit),
               items: [
                 const DropdownMenuItem(value: null, child: Text('-')),
-                for (final unit in units)
+                for (final unit in unitOptions)
                   DropdownMenuItem(value: unit, child: Text(unit)),
               ],
             ),
@@ -245,11 +247,81 @@ class _ItemSheetState extends State<_ItemSheet> {
             TextField(
               controller: _priceController,
               keyboardType: TextInputType.number,
+              inputFormatters: [RupiahInputFormatter()],
               style: MalasText.moneyRow,
               decoration: const InputDecoration(
-                labelText: 'Harga',
+                labelText: 'Harga satuan',
                 prefixText: 'Rp ',
               ),
+            ),
+            const SizedBox(height: MalasSpace.s20),
+            Text('Satuan bundel', style: MalasText.titleSection),
+            const SizedBox(height: MalasSpace.s8),
+            for (final conversion in conversions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: MalasSpace.s8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _describeConversion(conversion),
+                        style: MalasText.bodyStrong,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Hapus bundel',
+                      color: MalasColors.textError,
+                      onPressed: _isSaving
+                          ? null
+                          : () => viewModel.deleteUnitConversion(conversion.id),
+                      icon: const Icon(MalasIcons.trash, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _bundleNameController,
+                    decoration: const InputDecoration(labelText: 'Bundel'),
+                  ),
+                ),
+                const SizedBox(width: MalasSpace.s8),
+                Expanded(
+                  child: TextField(
+                    controller: _bundleMultiplierController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'Isi (pcs)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: MalasSpace.s8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _bundlePriceController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    style: MalasText.moneyRow,
+                    decoration: const InputDecoration(
+                      labelText: 'Harga bundel',
+                      prefixText: 'Rp ',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: MalasSpace.s8),
+                LipButton(
+                  label: 'Tambah',
+                  variant: LipVariant.secondary,
+                  isSmall: true,
+                  onPressed: _isSaving ? null : _addBundle,
+                ),
+              ],
             ),
             if (errorMessage != null) ...[
               const SizedBox(height: MalasSpace.s12),
@@ -264,6 +336,13 @@ class _ItemSheetState extends State<_ItemSheet> {
             LipButton(label: 'Simpan', onPressed: _isSaving ? null : _save),
             const SizedBox(height: MalasSpace.s8),
             TextButton(
+              onPressed: _isSaving ? null : _delete,
+              style: TextButton.styleFrom(
+                foregroundColor: MalasColors.textError,
+              ),
+              child: const Text('Hapus barang'),
+            ),
+            TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Batal'),
             ),
@@ -273,8 +352,26 @@ class _ItemSheetState extends State<_ItemSheet> {
     );
   }
 
+  Future<void> _addBundle() async {
+    setState(() => _isSaving = true);
+    final isAdded = await context.read<ItemsViewModel>().saveUnitConversion(
+      itemName: _nameController.text.trim().isEmpty
+          ? widget.item.name
+          : _nameController.text.trim(),
+      unitName: _bundleNameController.text,
+      multiplierText: _bundleMultiplierController.text,
+      priceText: _bundlePriceController.text,
+    );
+    if (!mounted) return;
+    if (isAdded) {
+      _bundleNameController.clear();
+      _bundleMultiplierController.clear();
+      _bundlePriceController.clear();
+    }
+    setState(() => _isSaving = false);
+  }
+
   Future<void> _save() async {
-    final navigator = Navigator.of(context);
     setState(() => _isSaving = true);
     final isSaved = await context.read<ItemsViewModel>().saveItem(
       item: widget.item,
@@ -282,12 +379,40 @@ class _ItemSheetState extends State<_ItemSheet> {
       unit: _unit,
       priceText: _priceController.text,
     );
+    if (!mounted) return;
     if (isSaved) {
-      navigator.pop();
-    } else if (mounted) {
+      Navigator.of(context).pop();
+    } else {
       setState(() => _isSaving = false);
     }
   }
+
+  Future<void> _delete() async {
+    setState(() => _isSaving = true);
+    final isDeleted = await context.read<ItemsViewModel>().deleteItem(
+      widget.item,
+    );
+    if (!mounted) return;
+    if (isDeleted) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _isSaving = false);
+    }
+  }
+}
+
+String _describeConversion(UnitConversion conversion) {
+  final base = conversion.baseUnit ?? 'pcs';
+  final count = _formatMultiplier(conversion.multiplier);
+  final price = conversion.savedPrice;
+  if (price == null) return '1 ${conversion.unitName} = $count $base';
+  return '1 ${conversion.unitName} = $count $base · ${formatRupiah(price)}';
+}
+
+String _formatMultiplier(double value) {
+  return value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
 }
 
 const _formHeaderHeight = 150.0;
