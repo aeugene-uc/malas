@@ -23,6 +23,7 @@ Future<void> openDraftScreen(
   BuildContext context, {
   required List<Draft> drafts,
   List<ReadWarning> warnings = const [],
+  List<ReadClarification> clarifications = const [],
   required String businessToday,
   required VoidCallback onChanged,
   List<String>? idempotencyKeys,
@@ -34,6 +35,7 @@ Future<void> openDraftScreen(
     businessToday: businessToday,
     drafts: drafts,
     warnings: warnings,
+    clarifications: clarifications,
     // A failed edit is retried on the screen; kept on the phone it would
     // come back as a new entry.
     unsentDraftsStore: editingTransactionId == null
@@ -311,6 +313,10 @@ class _DraftLineRow extends StatelessWidget {
       draftIndex: draftIndex,
       lineIndex: lineIndex,
     );
+    final lineClarifications = viewModel.clarificationsFor(
+      draftIndex: draftIndex,
+      lineIndex: lineIndex,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -337,7 +343,65 @@ class _DraftLineRow extends StatelessWidget {
             ),
             child: _WarningList(warnings: lineWarnings),
           ),
+        for (final clarification in lineClarifications)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              MalasSpace.s16,
+              0,
+              MalasSpace.s16,
+              MalasSpace.s12,
+            ),
+            child: _ClarificationCard(
+              clarification: clarification,
+              onAnswered: (option) => viewModel.answer(clarification, option),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// The AI's question about a line, answered with one tap.
+class _ClarificationCard extends StatelessWidget {
+  const _ClarificationCard({
+    required this.clarification,
+    required this.onAnswered,
+  });
+
+  final ReadClarification clarification;
+  final ValueChanged<ClarificationOption> onAnswered;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(MalasSpace.s16),
+      decoration: BoxDecoration(
+        color: MalasColors.bgHighlight,
+        borderRadius: BorderRadius.circular(MalasRadius.lg),
+        border: Border.all(
+          color: MalasColors.borderAttention,
+          width: MalasSize.cardStroke,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(clarification.question, style: MalasText.bodyStrong),
+          const SizedBox(height: MalasSpace.s12),
+          Wrap(
+            spacing: MalasSpace.s8,
+            runSpacing: MalasSpace.s8,
+            children: [
+              for (final option in clarification.options)
+                SelectChip(
+                  label: option.label,
+                  isSelected: false,
+                  onPressed: () => onAnswered(option),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

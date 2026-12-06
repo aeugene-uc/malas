@@ -511,6 +511,28 @@ final Map<String, Object> mockBodiesByRoute = {
         'lineIndex': 1,
       },
     ],
+    'clarifications': [
+      {
+        'draftIndex': 0,
+        'lineIndex': 1,
+        'field': 'lineTotal',
+        'question': 'Es teh 25 gelas totalnya berapa?',
+        'options': [
+          {'label': 'Rp 75.000', 'value': '75000', 'categoryId': null},
+          {'label': 'Rp 50.000', 'value': '50000', 'categoryId': null},
+        ],
+      },
+      {
+        'draftIndex': 2,
+        'lineIndex': 0,
+        'field': 'payment',
+        'question': 'Pak Budi sudah bayar?',
+        'options': [
+          {'label': 'Belum bayar', 'value': 'unpaid', 'categoryId': null},
+          {'label': 'Tunai', 'value': 'cash', 'categoryId': null},
+        ],
+      },
+    ],
   },
   'POST /transactions': {
     'transaction': {

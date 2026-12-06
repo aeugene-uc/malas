@@ -17,11 +17,14 @@ class AiReadResult {
     required this.inputId,
     required this.drafts,
     required this.warnings,
+    this.clarifications = const [],
   });
 
   factory AiReadResult.fromJson(Map<String, Object?> json) {
     final draftsJson = json['drafts'] as List<Object?>;
     final warningsJson = json['warnings'] as List<Object?>? ?? const [];
+    final clarificationsJson =
+        json['clarifications'] as List<Object?>? ?? const [];
     return AiReadResult(
       inputId: json['inputId'] as String?,
       drafts: [
@@ -32,12 +35,108 @@ class AiReadResult {
         for (final warningJson in warningsJson)
           ReadWarning.fromJson(warningJson as Map<String, Object?>),
       ],
+      clarifications: [
+        for (final clarificationJson in clarificationsJson)
+          ?ReadClarification.fromJson(
+            clarificationJson as Map<String, Object?>,
+          ),
+      ],
     );
   }
 
   final String? inputId;
   final List<Draft> drafts;
   final List<ReadWarning> warnings;
+
+  /// Questions the AI asks when a line is ambiguous; the owner answers by
+  /// tapping an option.
+  final List<ReadClarification> clarifications;
+}
+
+/// What a clarification asks about.
+enum ClarificationField {
+  direction('direction'),
+  payment('payment'),
+  category('category'),
+  itemName('itemName'),
+  lineTotal('lineTotal');
+
+  const ClarificationField(this.wireValue);
+
+  final String wireValue;
+}
+
+/// A multiple-choice question about one draft line.
+class ReadClarification {
+  const ReadClarification({
+    required this.draftIndex,
+    required this.lineIndex,
+    required this.field,
+    required this.question,
+    required this.options,
+  });
+
+  /// Null for a field this app does not know yet, so a newer server never
+  /// breaks the read; the question is just not shown.
+  static ReadClarification? fromJson(Map<String, Object?> json) {
+    final wireField = json['field'] as String;
+    final field = ClarificationField.values
+        .where((candidate) => candidate.wireValue == wireField)
+        .firstOrNull;
+    if (field == null) return null;
+    final optionsJson = json['options'] as List<Object?>;
+    return ReadClarification(
+      draftIndex: json['draftIndex'] as int,
+      lineIndex: json['lineIndex'] as int,
+      field: field,
+      question: json['question'] as String,
+      options: [
+        for (final optionJson in optionsJson)
+          ClarificationOption.fromJson(optionJson as Map<String, Object?>),
+      ],
+    );
+  }
+
+  final int draftIndex;
+  final int lineIndex;
+  final ClarificationField field;
+  final String question;
+  final List<ClarificationOption> options;
+
+  ReadClarification movedTo({required int draftIndex, required int lineIndex}) {
+    return ReadClarification(
+      draftIndex: draftIndex,
+      lineIndex: lineIndex,
+      field: field,
+      question: question,
+      options: options,
+    );
+  }
+}
+
+class ClarificationOption {
+  const ClarificationOption({
+    required this.label,
+    required this.value,
+    required this.categoryId,
+  });
+
+  factory ClarificationOption.fromJson(Map<String, Object?> json) {
+    return ClarificationOption(
+      label: json['label'] as String,
+      value: json['value'] as String,
+      categoryId: json['categoryId'] as String?,
+    );
+  }
+
+  final String label;
+
+  /// "IN"/"OUT", "cash"/"qris"/"transfer"/"unpaid", a category name, an item
+  /// name or whole rupiah digits, by the question's field.
+  final String value;
+
+  /// Set only on a category option the server matched to a store category.
+  final String? categoryId;
 }
 
 /// A flag on a draft or one of its lines. It never blocks Simpan (§5.4).
@@ -186,7 +285,7 @@ class Draft {
 
   /// How the owner said they were paid in full ("cash", "QRIS"), or null
   /// when they weren't. Read only while [payments] is empty; not sent back.
-  final String? paymentLabel;
+  String? paymentLabel;
 
   /// Keeps the provisional total in step after the owner edits a line, by
   /// the backend's draft rule: the sum of the line totals that are known.
@@ -224,6 +323,56 @@ class Draft {
           label: label,
         ),
       );
+    }
+  }
+
+  /// The owner's answer to a clarification about line [lineIndex].
+  void answer({
+    required ClarificationField field,
+    required int lineIndex,
+    required ClarificationOption option,
+    required String businessToday,
+  }) {
+    final line = lines[lineIndex];
+    switch (field) {
+      case ClarificationField.direction:
+        direction = option.value == 'OUT' ? Direction.keluar : Direction.masuk;
+        // A category belongs to one direction; null lets the server use the
+        // item's category or the direction's default.
+        for (final otherLine in lines) {
+          otherLine
+            ..categoryId = null
+            ..categoryName = null;
+        }
+      case ClarificationField.payment:
+        payments.clear();
+        final isUnpaid = option.value == 'unpaid';
+        paymentLabel = isUnpaid ? null : option.value;
+        if (!isUnpaid && total > 0) {
+          payments.add(
+            DraftPayment(
+              date: businessDate ?? businessToday,
+              amount: total,
+              label: option.value,
+            ),
+          );
+        }
+      case ClarificationField.category:
+        final categoryId = option.categoryId;
+        if (categoryId == null) return;
+        line
+          ..categoryId = categoryId
+          ..categoryName = option.value;
+      case ClarificationField.itemName:
+        // A different name is a different item, as in Ubah baris.
+        line
+          ..itemName = titleCaseWords(option.value)
+          ..itemId = null;
+      case ClarificationField.lineTotal:
+        final lineTotal = int.tryParse(option.value);
+        if (lineTotal == null) return;
+        line.lineTotal = lineTotal;
+        recomputeTotal(businessToday: businessToday);
     }
   }
 
@@ -280,7 +429,7 @@ class DraftLine {
   /// since `POST /transactions` doesn't take it.
   // shortcut: a draft kept on the phone after a failed Simpan reopens
   // without it; keep it in UnsentDraftsStore if that matters to owners.
-  final String? categoryName;
+  String? categoryName;
 
   /// A decimal string such as "0.5", or null on a bare amount.
   String? quantity;
