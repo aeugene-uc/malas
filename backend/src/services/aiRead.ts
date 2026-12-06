@@ -7,6 +7,7 @@ import {
   validateHeardPriceList,
 } from "../ai/photoPrompt.js";
 import { VOICE_SYSTEM_PROMPT, validateHeardVoice } from "../ai/readPrompt.js";
+import { formatBusinessContext } from "./businessProfiles.js";
 import { buildDrafts, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
 import { buildPriceList, type PriceListResult } from "./priceList.js";
 
@@ -25,8 +26,10 @@ type ReadOptions = {
 };
 
 export async function readVoiceTranscript(options: ReadOptions): Promise<ReadResult> {
+  const businessContext = formatBusinessContext(options.saved?.businessTypes);
+  const userText = businessContext === null ? options.transcript : `${businessContext}\n${options.transcript}`;
   const reply = await callModel(
-    { systemPrompt: VOICE_SYSTEM_PROMPT, userText: options.transcript },
+    { systemPrompt: VOICE_SYSTEM_PROMPT, userText },
     validateHeardVoice,
   );
   if (!reply.isRead) {
@@ -58,8 +61,11 @@ type PhotoOptions = {
 // in a year the page leaves out.
 export async function readPhoto(options: PhotoOptions): Promise<ReadResult> {
   const systemPrompt = options.source === "PHOTO" ? RECEIPT_SYSTEM_PROMPT : NOTEBOOK_SYSTEM_PROMPT;
+  const businessContext = formatBusinessContext(options.saved?.businessTypes);
+  const baseText = `Hari ini: ${options.todayBusinessDate}. Baca gambar ini.`;
+  const userText = businessContext === null ? baseText : `${businessContext}\n${baseText}`;
   const reply = await callModel(
-    { systemPrompt, userText: `Hari ini: ${options.todayBusinessDate}. Baca gambar ini.`, image: options.image },
+    { systemPrompt, userText, image: options.image },
     validateHeardPage,
   );
   if (!reply.isRead) {

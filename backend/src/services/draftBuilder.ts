@@ -1,5 +1,6 @@
 import type { ClarificationField, HeardClarification, HeardLine, PaymentLabel } from "../ai/readPrompt.js";
 import { buildWarning, type Warning } from "../warnings.js";
+import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
@@ -20,6 +21,7 @@ export type SavedRecords = {
   personIdsByName: Map<string, string>;
   categories?: SavedCategory[];
   unitConversionsByKey?: Map<string, SavedUnitConversion>;
+  businessTypes?: string[];
 };
 
 export const BUNDLE_UNITS = [
@@ -318,6 +320,12 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     categories: saved.categories ?? [],
   });
 
+  const explicitUnit = quantity?.unit ?? readUnit(heard.unit) ?? savedItem?.unit ?? null;
+  const fallbackUnit =
+    explicitUnit === null && quantity?.quantity != null && itemName !== null
+      ? defaultUnitForBusinessTypes(saved.businessTypes)
+      : null;
+
   const line: DraftLine = {
     itemId: savedItem?.id ?? null,
     itemName,
@@ -325,7 +333,7 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     categoryName: resolvedCategory?.name ?? null,
     categoryHint: heard.category,
     quantity: quantity?.quantity ?? null,
-    unit: quantity?.unit ?? readUnit(heard.unit) ?? savedItem?.unit ?? null,
+    unit: explicitUnit ?? fallbackUnit,
     unitPrice,
     lineTotal: computeLineTotal({ amount, quantity: quantity?.quantity ?? null, unitPrice }),
   };
