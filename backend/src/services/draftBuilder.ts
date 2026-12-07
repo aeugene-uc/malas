@@ -123,8 +123,10 @@ export type DraftLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
-  // Explicit price intent spoken/written ("SELL" = harga jual, "BUY" = harga beli).
-  priceKind: PriceKind | null;
+  // Price intent ("SELL" = harga jual, "BUY" = harga beli); explicit spoken intent wins, else direction.
+  priceKind: PriceKind;
+  // Optional future selling price mentioned during a purchase ("beli kopi 10 bungkus 10 ribu, jualnya 15 ribu"). Omitted when not spoken (#906).
+  sellPrice?: number;
   // New unit conversion proposed from speech/photo ("1 dos isi 6 botol") for owner to accept (#106/#108).
   proposedUnitConversion: ProposedUnitConversion | null;
 };
@@ -243,7 +245,7 @@ function buildAmbiguousPriceClarifications(
   const result: DraftClarification[] = [];
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
     const heard = heardLines[heardIndex] as HeardLine;
-    if (heard.priceAmbiguous !== true || heard.unitPriceText !== null) continue;
+    if (heard.priceAmbiguous !== true) continue;
     const target = lineTargetByHeardIndex.get(heardIndex);
     if (target === undefined) continue;
     if (existing.some((c) => c.draftIndex === target.draftIndex && c.lineIndex === target.lineIndex && c.field === "lineTotal")) {
@@ -252,12 +254,15 @@ function buildAmbiguousPriceClarifications(
     const line = drafts[target.draftIndex]?.lines[target.lineIndex];
     if (line === undefined || line.quantity === null || line.lineTotal === null || line.lineTotal <= 0) continue;
     if (toThousandths(line.quantity) <= 1000) continue;
-    const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: line.lineTotal });
-    if (perUnitTotal === null || perUnitTotal === line.lineTotal) continue;
+    // Handle both amountText (preferred) and fallback unitPriceText when priceAmbiguous is true.
+    const spokenAmount = heard.unitPriceText === null ? line.lineTotal : line.unitPrice;
+    if (spokenAmount === null || spokenAmount <= 0) continue;
+    const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount });
+    if (perUnitTotal === null || perUnitTotal === spokenAmount) continue;
     const unitLabel = line.unit ?? "satuan";
     const qtyText = line.unit === null ? line.quantity : `${line.quantity} ${line.unit}`;
     const itemText = line.itemName === null ? "" : ` ${line.itemName}`;
-    const rpAmount = formatRupiahLabel(line.lineTotal);
+    const rpAmount = formatRupiahLabel(spokenAmount);
     const rpPerUnitTotal = formatRupiahLabel(perUnitTotal);
     result.push({
       draftIndex: target.draftIndex,
@@ -265,7 +270,7 @@ function buildAmbiguousPriceClarifications(
       field: "lineTotal",
       question: `${rpAmount} itu total ${qtyText}${itemText} atau harga per ${unitLabel}?`,
       options: [
-        { label: `Total ${rpAmount}`, value: String(line.lineTotal), categoryId: null },
+        { label: `Total ${rpAmount}`, value: String(spokenAmount), categoryId: null },
         { label: `${rpAmount}/${unitLabel} (Total ${rpPerUnitTotal})`, value: String(perUnitTotal), categoryId: null },
       ],
     });
@@ -467,14 +472,22 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Respect an
   // explicit priceKind ("SELL" / "BUY") when spoken, otherwise follow direction.
   // Never copy the base pcs price onto a bundle unit line.
-  const conversion =
+  const effectivePriceKind: PriceKind = heard.priceKind ?? (heard.direction === "IN" ? "SELL" : "BUY");
+  const directConversion =
     itemName !== null && resolvedUnit !== null
       ? saved.unitConversionsByKey?.get(unitConversionKey(itemName, resolvedUnit))
       : undefined;
+  const fallbackBaseConversion =
+    directConversion === undefined && itemName !== null && resolvedUnit === null
+      ? (() => {
+          const pcs = saved.unitConversionsByKey?.get(unitConversionKey(itemName, "pcs"));
+          return pcs !== undefined && pcs.multiplier === 1 ? pcs : undefined;
+        })()
+      : undefined;
+  const conversion = directConversion ?? fallbackBaseConversion;
   let savedUnitPrice: number | null = null;
   if (conversion !== undefined) {
-    const useSell = heard.priceKind === "SELL" || (heard.priceKind === null && heard.direction === "IN");
-    savedUnitPrice = useSell ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
+    savedUnitPrice = effectivePriceKind === "SELL" ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
   } else if (
     resolvedUnit !== null &&
     BUNDLE_UNIT_SET.has(resolvedUnit.toLowerCase()) &&
@@ -482,10 +495,13 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   ) {
     savedUnitPrice = null;
   } else {
-    savedUnitPrice = sameDirSavedItem?.savedPrice ?? null;
+    const priceDirSavedItem =
+      itemName === null ? undefined : saved.itemsByKey.get(savedItemKey(effectivePriceKind === "SELL" ? "IN" : "OUT", itemName));
+    savedUnitPrice = priceDirSavedItem?.savedPrice ?? null;
   }
   // Spec §7.3: code fills prices from saved items/units when none was said.
   const unitPrice = heardUnitPrice ?? savedUnitPrice;
+  const sellPrice = heard.sellPriceText == null ? null : parseRupiah(heard.sellPriceText);
   const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
@@ -498,7 +514,8 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     unit: resolvedUnit,
     unitPrice,
     lineTotal: computeLineTotal({ amount, quantity: quantity?.quantity ?? null, unitPrice }),
-    priceKind: heard.priceKind ?? null,
+    priceKind: effectivePriceKind,
+    ...(sellPrice === null ? {} : { sellPrice }),
     proposedUnitConversion,
   };
   // A spoken total that differs from quantity x price is a discount the owner

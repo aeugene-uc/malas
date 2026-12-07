@@ -15,6 +15,7 @@ export type ExpectedLine = {
   unit?: string | null;
   unitPrice?: number | null;
   priceKind?: "SELL" | "BUY" | null;
+  sellPrice?: number | null;
   proposedUnitConversion?: ExpectedUnitConversion | null;
 };
 export type ExpectedDraft = {
@@ -174,6 +175,7 @@ function compareLine(expected: ExpectedLine, actual: DraftLine): string[] {
   const problems: string[] = [];
   const extended = actual as DraftLine & {
     priceKind?: "SELL" | "BUY" | null;
+    sellPrice?: number | null;
     proposedUnitConversion?: ExpectedUnitConversion | null;
   };
   if (actual.quantity !== expected.quantity) {
@@ -190,6 +192,9 @@ function compareLine(expected: ExpectedLine, actual: DraftLine): string[] {
   }
   if (expected.priceKind !== undefined && (extended.priceKind ?? null) !== expected.priceKind) {
     problems.push(`priceKind ${JSON.stringify(extended.priceKind ?? null)}, expected ${JSON.stringify(expected.priceKind)}`);
+  }
+  if (expected.sellPrice !== undefined && (extended.sellPrice ?? null) !== expected.sellPrice) {
+    problems.push(`sellPrice ${JSON.stringify(extended.sellPrice ?? null)}, expected ${JSON.stringify(expected.sellPrice)}`);
   }
   if (expected.proposedUnitConversion !== undefined) {
     const got = extended.proposedUnitConversion ?? null;

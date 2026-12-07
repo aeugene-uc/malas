@@ -755,3 +755,27 @@ test("keepsOpenUnitsAsSpokenAndCanonicalisesKiloToKg", () => {
     [["gula", "5", "kg", 80_000]],
   );
 });
+
+test("defaultsPriceKindFromDirectionAndParsesPairedSellPrice", () => {
+  const { drafts } = build([
+    heard({ direction: "OUT", name: "kopi", quantityText: "10", unit: "bungkus", unitPriceText: "10 ribu", sellPriceText: "15 ribu" }),
+    heard({ direction: "IN", name: "es teh", quantityText: "2", unit: "gelas", unitPriceText: "5 ribu" }),
+  ]);
+  const outLine = drafts.find((d) => d.direction === "OUT")?.lines[0];
+  const inLine = drafts.find((d) => d.direction === "IN")?.lines[0];
+  assert.deepEqual([outLine?.priceKind, outLine?.unitPrice, outLine?.lineTotal, outLine?.sellPrice], ["BUY", 10_000, 100_000, 15_000]);
+  assert.deepEqual([inLine?.priceKind, inLine?.unitPrice, inLine?.lineTotal, inLine?.sellPrice], ["SELL", 5_000, 10_000, undefined]);
+  assert.equal("sellPrice" in (inLine ?? {}), false);
+});
+
+test("buildsAmbiguousPriceClarificationEvenWhenModelUsesUnitPriceText", () => {
+  const { clarifications } = build([
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", amountText: null, priceAmbiguous: true }),
+  ]);
+  const priceClarification = clarifications.find((c) => c.field === "lineTotal");
+  assert.ok(priceClarification, "expected fallback code-computed lineTotal clarification");
+  assert.deepEqual(
+    priceClarification.options.map((o) => o.value),
+    ["30000", "60000"],
+  );
+});

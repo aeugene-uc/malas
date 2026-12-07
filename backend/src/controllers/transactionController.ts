@@ -93,6 +93,16 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     }
   }
   const unitBaseUnit = readOptionalText(line.unitBaseUnit, `${prefix}.unitBaseUnit`, fields, 20) ?? null;
+  const rawPriceKind = line.priceKind ?? null;
+  let priceKind: "SELL" | "BUY" | null = null;
+  if (rawPriceKind !== null) {
+    if (rawPriceKind !== "SELL" && rawPriceKind !== "BUY") {
+      fields[`${prefix}.priceKind`] = "Jenis harga tidak valid";
+    } else {
+      priceKind = rawPriceKind;
+    }
+  }
+  const sellPrice = readPrice(line.sellPrice ?? null, `${prefix}.sellPrice`, fields) ?? null;
   return {
     itemId: readOptionalId(line.itemId, `${prefix}.itemId`, fields) ?? null,
     itemName: readOptionalText(line.itemName, `${prefix}.itemName`, fields, 80) ?? null,
@@ -101,6 +111,8 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     unit: readOptionalText(line.unit, `${prefix}.unit`, fields, 20) ?? null,
     unitPrice: readPrice(line.unitPrice ?? null, `${prefix}.unitPrice`, fields) ?? null,
     lineTotal: readOptionalMoney(line.lineTotal, `${prefix}.lineTotal`, fields) ?? null,
+    ...(priceKind === null ? {} : { priceKind }),
+    ...(sellPrice === null ? {} : { sellPrice }),
     ...(unitMultiplier === null ? {} : { unitMultiplier }),
     ...(unitBaseUnit === null ? {} : { unitBaseUnit }),
   };

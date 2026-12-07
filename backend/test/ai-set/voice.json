@@ -287,6 +287,288 @@
           ]
         }
       ]
+    },
+    {
+      "id": "V37",
+      "note": "restocking line with both buy price and future sell price jualnya 15 ribu (#116/#904)",
+      "transcript": "beli kopi 10 bungkus 10 ribu, jualnya 15 ribu",
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "lines": [
+            {
+              "names": ["kopi"],
+              "quantity": "10",
+              "unit": "bungkus",
+              "unitPrice": 10000,
+              "lineTotal": 100000,
+              "priceKind": "BUY",
+              "sellPrice": 15000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V38",
+      "note": "voice revision changes quantity and recomputes lineTotal in code (#107)",
+      "transcript": "es tehnya jadi 12 gelas",
+      "currentDrafts": [
+        {
+          "businessDate": null,
+          "direction": "IN",
+          "total": 15000,
+          "personName": "Pak Budi",
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Es Teh",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "3",
+              "unit": "gelas",
+              "unitPrice": 5000,
+              "lineTotal": 15000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 15000, "label": "cash" }]
+        }
+      ],
+      "drafts": [
+        {
+          "direction": "IN",
+          "paid": "full",
+          "person": "Pak Budi",
+          "lines": [
+            { "names": ["es teh"], "quantity": "12", "unit": "gelas", "unitPrice": 5000, "lineTotal": 60000, "priceKind": "SELL" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V39",
+      "note": "voice revision switches line to harga beli while keeping another line (#107)",
+      "transcript": "yang gula itu harga beli",
+      "currentDrafts": [
+        {
+          "businessDate": null,
+          "direction": "IN",
+          "total": 57000,
+          "personName": null,
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Gula",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "2",
+              "unit": "kg",
+              "unitPrice": 16000,
+              "lineTotal": 32000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            },
+            {
+              "itemId": null,
+              "itemName": "Nasi Goreng",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "1",
+              "unit": "porsi",
+              "unitPrice": 25000,
+              "lineTotal": 25000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 57000, "label": "cash" }]
+        }
+      ],
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "lines": [
+            { "names": ["gula"], "quantity": "2", "unit": "kg", "unitPrice": 16000, "lineTotal": 32000, "priceKind": "BUY" }
+          ]
+        },
+        {
+          "direction": "IN",
+          "paid": "full",
+          "lines": [
+            { "names": ["nasi goreng"], "quantity": "1", "unit": "porsi", "unitPrice": 25000, "lineTotal": 25000, "priceKind": "SELL" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V40",
+      "note": "voice revision deletes one line and preserves the remaining line (#107)",
+      "transcript": "hapus yang gas",
+      "currentDrafts": [
+        {
+          "businessDate": null,
+          "direction": "IN",
+          "total": 30000,
+          "personName": null,
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Kopi Susu",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "2",
+              "unit": "gelas",
+              "unitPrice": 15000,
+              "lineTotal": 30000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 30000, "label": "cash" }]
+        },
+        {
+          "businessDate": null,
+          "direction": "OUT",
+          "total": 25000,
+          "personName": null,
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Gas",
+              "categoryId": null,
+              "categoryName": "Operasional",
+              "quantity": null,
+              "unit": null,
+              "unitPrice": null,
+              "lineTotal": 25000,
+              "priceKind": "BUY",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 25000, "label": "cash" }]
+        }
+      ],
+      "drafts": [
+        {
+          "direction": "IN",
+          "paid": "full",
+          "lines": [
+            { "names": ["kopi susu"], "quantity": "2", "unit": "gelas", "unitPrice": 15000, "lineTotal": 30000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V41",
+      "note": "voice revision adds a new line while keeping existing draft line (#107)",
+      "transcript": "tambah bakso 2 mangkok total 30 ribu",
+      "currentDrafts": [
+        {
+          "businessDate": null,
+          "direction": "IN",
+          "total": 10000,
+          "personName": null,
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Es Teh",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "2",
+              "unit": "gelas",
+              "unitPrice": 5000,
+              "lineTotal": 10000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 10000, "label": "cash" }]
+        }
+      ],
+      "drafts": [
+        {
+          "direction": "IN",
+          "paid": "full",
+          "lines": [
+            { "names": ["es teh"], "quantity": "2", "unit": "gelas", "unitPrice": 5000, "lineTotal": 10000 },
+            { "names": ["bakso"], "quantity": "2", "unit": "mangkok", "lineTotal": 30000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V42",
+      "note": "voice revision switches draft payment to unpaid bon Pak Budi (#107)",
+      "transcript": "yang ini bon Pak Budi",
+      "currentDrafts": [
+        {
+          "businessDate": null,
+          "direction": "IN",
+          "total": 30000,
+          "personName": null,
+          "dueDate": null,
+          "note": null,
+          "paymentLabel": "cash",
+          "lines": [
+            {
+              "itemId": null,
+              "itemName": "Nasi Goreng",
+              "categoryId": null,
+              "categoryName": "Penjualan",
+              "quantity": "2",
+              "unit": "porsi",
+              "unitPrice": 15000,
+              "lineTotal": 30000,
+              "priceKind": "SELL",
+              "sellPrice": null,
+              "unitMultiplier": null,
+              "unitBaseUnit": null
+            }
+          ],
+          "payments": [{ "date": "2026-11-12", "amount": 30000, "label": "cash" }]
+        }
+      ],
+      "drafts": [
+        {
+          "direction": "IN",
+          "paid": 0,
+          "person": "Pak Budi",
+          "lines": [
+            { "names": ["nasi goreng"], "quantity": "2", "unit": "porsi", "unitPrice": 15000, "lineTotal": 30000 }
+          ]
+        }
+      ]
     }
   ]
 }

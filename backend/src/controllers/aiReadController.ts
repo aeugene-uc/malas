@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import type { Request } from "express";
 import type { AiImage } from "../ai/provider.js";
+import type { CurrentDraftInput, CurrentDraftLineInput, CurrentDraftPaymentInput } from "../ai/revisePrompt.js";
 import { readAuth } from "../auth.js";
 import { ApiError, handleAsync } from "../errors.js";
 import * as aiReadService from "../services/aiReadService.js";
@@ -11,6 +12,10 @@ import type { ReadRequest } from "../services/aiReadService.js";
 // image} for Foto.
 
 const MAX_TRANSCRIPT_LENGTH = 4000;
+const MAX_CURRENT_DRAFTS = 20;
+const MAX_CURRENT_DRAFT_LINES = 100;
+const MAX_CURRENT_DRAFT_PAYMENTS = 20;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 // The app sends photos 1600 px wide at JPEG 70, well under this.
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const MAX_FORM_BYTES = MAX_PHOTO_BYTES + 64 * 1024;
@@ -34,7 +39,133 @@ function parseVoice(req: Request): ReadRequest {
   if (transcript === "" || transcript.length > MAX_TRANSCRIPT_LENGTH) {
     throw invalid("transcript", "Rekaman kosong atau terlalu panjang");
   }
-  return { kind: "VOICE", transcript };
+  if (body.currentDrafts === undefined || body.currentDrafts === null) {
+    return { kind: "VOICE", transcript };
+  }
+  const currentDrafts = parseCurrentDrafts(body.currentDrafts);
+  return currentDrafts.length > 0 ? { kind: "VOICE", transcript, currentDrafts } : { kind: "VOICE", transcript };
+}
+
+function parseCurrentDrafts(raw: unknown): CurrentDraftInput[] {
+  if (!Array.isArray(raw) || raw.length > MAX_CURRENT_DRAFTS) {
+    throw invalid("currentDrafts", "Draf saat ini tidak valid");
+  }
+  return raw.map((entry) => parseCurrentDraft(entry));
+}
+
+function parseCurrentDraft(raw: unknown): CurrentDraftInput {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalid("currentDrafts", "Draf saat ini tidak valid");
+  }
+  const draft = raw as Record<string, unknown>;
+  if (draft.direction !== "IN" && draft.direction !== "OUT") {
+    throw invalid("currentDrafts", "Arah draf tidak valid");
+  }
+  const businessDate = readOptionalDraftDate(draft.businessDate);
+  const dueDate = readOptionalDraftDate(draft.dueDate);
+  const total = readOptionalFiniteNumber(draft.total) ?? 0;
+  if (!Array.isArray(draft.lines) || draft.lines.length > MAX_CURRENT_DRAFT_LINES) {
+    throw invalid("currentDrafts", "Baris draf tidak valid");
+  }
+  const lines = draft.lines.map((line) => parseCurrentDraftLine(line));
+  const rawPayments = draft.payments ?? [];
+  if (!Array.isArray(rawPayments) || rawPayments.length > MAX_CURRENT_DRAFT_PAYMENTS) {
+    throw invalid("currentDrafts", "Pembayaran draf tidak valid");
+  }
+  const payments = rawPayments.map((payment) => parseCurrentDraftPayment(payment));
+  return {
+    businessDate,
+    direction: draft.direction,
+    total,
+    personName: readOptionalDraftText(draft.personName, 120),
+    dueDate,
+    note: readOptionalDraftText(draft.note, 500),
+    paymentLabel: readOptionalDraftText(draft.paymentLabel, 30),
+    lines,
+    payments,
+  };
+}
+
+function parseCurrentDraftLine(raw: unknown): CurrentDraftLineInput {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalid("currentDrafts", "Baris draf tidak valid");
+  }
+  const line = raw as Record<string, unknown>;
+  const rawQuantity = line.quantity ?? null;
+  let quantity: string | null = null;
+  if (typeof rawQuantity === "string") {
+    const trimmed = rawQuantity.trim();
+    quantity = trimmed === "" ? null : trimmed.slice(0, 30);
+  } else if (typeof rawQuantity === "number" && Number.isFinite(rawQuantity)) {
+    quantity = String(rawQuantity);
+  } else if (rawQuantity !== null) {
+    throw invalid("currentDrafts", "Jumlah barang draf tidak valid");
+  }
+  const rawPriceKind = line.priceKind ?? null;
+  if (rawPriceKind !== null && rawPriceKind !== "SELL" && rawPriceKind !== "BUY") {
+    throw invalid("currentDrafts", "Jenis harga draf tidak valid");
+  }
+  return {
+    itemId: readOptionalDraftText(line.itemId, 191),
+    itemName: readOptionalDraftText(line.itemName, 120),
+    categoryId: readOptionalDraftText(line.categoryId, 191),
+    categoryName: readOptionalDraftText(line.categoryName, 80),
+    quantity,
+    unit: readOptionalDraftText(line.unit, 30),
+    unitPrice: readOptionalFiniteNumber(line.unitPrice),
+    lineTotal: readOptionalFiniteNumber(line.lineTotal),
+    priceKind: rawPriceKind,
+    sellPrice: readOptionalFiniteNumber(line.sellPrice),
+    unitMultiplier: readOptionalFiniteNumber(line.unitMultiplier),
+    unitBaseUnit: readOptionalDraftText(line.unitBaseUnit, 30),
+  };
+}
+
+function parseCurrentDraftPayment(raw: unknown): CurrentDraftPaymentInput {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalid("currentDrafts", "Pembayaran draf tidak valid");
+  }
+  const payment = raw as Record<string, unknown>;
+  const amount = readOptionalFiniteNumber(payment.amount);
+  if (amount === null || amount < 0) {
+    throw invalid("currentDrafts", "Jumlah bayar draf tidak valid");
+  }
+  return {
+    date: readOptionalDraftDate(payment.date),
+    amount,
+    label: readOptionalDraftText(payment.label, 30),
+  };
+}
+
+function readOptionalDraftText(value: unknown, maxLength: number): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    throw invalid("currentDrafts", "Data draf tidak valid");
+  }
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed.slice(0, maxLength);
+}
+
+function readOptionalDraftDate(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) {
+    throw invalid("currentDrafts", "Tanggal draf tidak valid");
+  }
+  return value;
+}
+
+function readOptionalFiniteNumber(value: unknown): number | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw invalid("currentDrafts", "Angka draf tidak valid");
+  }
+  return value;
 }
 
 async function parsePhoto(req: Request, contentType: string): Promise<ReadRequest> {
