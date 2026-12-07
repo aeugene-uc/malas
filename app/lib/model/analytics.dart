@@ -1,3 +1,5 @@
+import 'item.dart';
+
 /// Analisis periods (§7.6). Profit shows only for a week or longer, so every
 /// period here can show Untung.
 enum AnalyticsPeriod {
@@ -87,11 +89,15 @@ class AnalyticsSummary {
     required this.piutangAtEnd,
     required this.utangAtEnd,
     required this.editedEntryCount,
+    this.paymentMethods = const [],
+    this.stock = const [],
   });
 
   factory AnalyticsSummary.fromJson(Map<String, Object?> json) {
     final changeJson = json['change'] as Map<String, Object?>;
     final notCountedJson = json['notCountedInProfit'] as Map<String, Object?>;
+    final rawMethods = json['paymentMethods'] as List<Object?>? ?? const [];
+    final rawStock = json['stock'] as List<Object?>? ?? const [];
     return AnalyticsSummary(
       masuk: json['masuk'] as int,
       keluar: json['keluar'] as int,
@@ -103,6 +109,14 @@ class AnalyticsSummary {
       piutangAtEnd: json['piutangAtEnd'] as int,
       utangAtEnd: json['utangAtEnd'] as int,
       editedEntryCount: json['editedEntryCount'] as int? ?? 0,
+      paymentMethods: [
+        for (final row in rawMethods)
+          PaymentMethodSummary.fromJson(row as Map<String, Object?>),
+      ],
+      stock: [
+        for (final row in rawStock)
+          StockRow.fromJson(row as Map<String, Object?>),
+      ],
     );
   }
 
@@ -121,6 +135,32 @@ class AnalyticsSummary {
   /// Entries changed after they were saved. The PDF states it (§15), so a
   /// report someone else reads shows how much was corrected.
   final int editedEntryCount;
+  final List<PaymentMethodSummary> paymentMethods;
+  final List<StockRow> stock;
+}
+
+/// Cash in and cash out grouped by payment method label for the selected period.
+class PaymentMethodSummary {
+  const PaymentMethodSummary({
+    required this.label,
+    required this.masuk,
+    required this.keluar,
+    required this.net,
+  });
+
+  factory PaymentMethodSummary.fromJson(Map<String, Object?> json) {
+    return PaymentMethodSummary(
+      label: json['label'] as String,
+      masuk: json['masuk'] as int,
+      keluar: json['keluar'] as int,
+      net: json['net'] as int,
+    );
+  }
+
+  final String label;
+  final int masuk;
+  final int keluar;
+  final int net;
 }
 
 /// Money that moved but is not income or cost (§4.2, §7.6), each on its own

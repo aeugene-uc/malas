@@ -5,11 +5,13 @@ import 'package:share_plus/share_plus.dart';
 import '../../data/analytics_repository.dart';
 import '../../data/api_client.dart';
 import '../../model/analytics.dart';
+import '../../model/item.dart';
 import '../../model/transaction_filter.dart';
 import '../../viewmodel/analisis_view_model.dart';
 import '../../viewmodel/app_shell_view_model.dart';
 import '../../viewmodel/session_view_model.dart';
 import '../catatan/catatan_view.dart';
+import '../format.dart';
 import '../theme/brand_header.dart';
 import '../theme/icons.dart';
 import '../theme/lip.dart';
@@ -158,6 +160,14 @@ class _AnalisisScreen extends StatelessWidget {
                             rows: viewModel.keluarRows,
                             isMasuk: false,
                           ),
+                        ],
+                        if (summary.paymentMethods.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          _PaymentMethodsSection(rows: summary.paymentMethods),
+                        ],
+                        if (summary.stock.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          _StockSection(rows: summary.stock),
                         ],
                         if (viewModel.alerts.isNotEmpty) ...[
                           const SizedBox(height: MalasSpace.s24),
@@ -730,6 +740,136 @@ class _RankedRowTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PaymentMethodsSection extends StatelessWidget {
+  const _PaymentMethodsSection({required this.rows});
+
+  final List<PaymentMethodSummary> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Metode pembayaran'),
+        RowsCard(
+          rows: [
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MalasSpace.s16,
+                  vertical: MalasSpace.s12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(row.label, style: MalasText.titleItem),
+                        ),
+                        MoneyText(
+                          row.net.abs(),
+                          sign: row.net >= 0
+                              ? MoneySign.masuk
+                              : MoneySign.keluar,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: MalasSpace.s4),
+                    Row(
+                      children: [
+                        Text(
+                          'Masuk ${formatRupiah(row.masuk)}',
+                          style: MalasText.bodySecondary.copyWith(
+                            color: MalasColors.textMasuk,
+                          ),
+                        ),
+                        const SizedBox(width: MalasSpace.s16),
+                        Text(
+                          'Keluar ${formatRupiah(row.keluar)}',
+                          style: MalasText.bodySecondary.copyWith(
+                            color: MalasColors.textError,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _StockSection extends StatelessWidget {
+  const _StockSection({required this.rows});
+
+  final List<StockRow> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Stok barang'),
+        RowsCard(
+          rows: [
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MalasSpace.s16,
+                  vertical: MalasSpace.s12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(row.name, style: MalasText.titleItem),
+                          const SizedBox(height: MalasSpace.s4),
+                          Text(
+                            'Beli ${_fmtQty(row.bought)} · Jual ${_fmtQty(row.sold)}${row.baseUnit == null ? '' : ' ${row.baseUnit}'}',
+                            style: MalasText.bodySecondary,
+                          ),
+                          if (row.unconvertedUnits.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s4),
+                            Text(
+                              'Belum ada konversi: ${row.unconvertedUnits.join(', ')}',
+                              style: MalasText.bodySecondary.copyWith(
+                                color: MalasColors.textError,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: MalasSpace.s12),
+                    Text(
+                      '${_fmtQty(row.remaining)}${row.baseUnit == null ? '' : ' ${row.baseUnit}'}',
+                      style: MalasText.titleItem.copyWith(
+                        color: row.remaining >= 0
+                            ? MalasColors.textMasuk
+                            : MalasColors.textError,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+String _fmtQty(double value) {
+  if (value == value.truncateToDouble()) return value.toInt().toString();
+  return value.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
 }
 
 class _AlertCard extends StatelessWidget {

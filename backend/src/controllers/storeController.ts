@@ -51,6 +51,37 @@ export function readStoreChanges(body: Record<string, unknown>): StoreChanges {
       fields.closedDays = "Hari tutup tidak valid";
     }
   }
+  if ("paymentMethods" in body) {
+    const methods = body.paymentMethods;
+    if (!Array.isArray(methods) || methods.length === 0 || methods.length > 20) {
+      fields.paymentMethods = "Minimal satu metode pembayaran";
+    } else {
+      const cleaned: string[] = [];
+      const seen = new Set<string>();
+      let valid = true;
+      for (const entry of methods) {
+        if (typeof entry !== "string") {
+          valid = false;
+          break;
+        }
+        const trimmed = entry.trim();
+        if (trimmed.length === 0 || trimmed.length > 30) {
+          valid = false;
+          break;
+        }
+        const key = trimmed.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          cleaned.push(trimmed);
+        }
+      }
+      if (!valid || cleaned.length === 0) {
+        fields.paymentMethods = "Metode pembayaran tidak valid";
+      } else {
+        changes.paymentMethods = cleaned;
+      }
+    }
+  }
   if ("timezone" in body) {
     if (typeof body.timezone === "string" && TIMEZONES.includes(body.timezone)) {
       changes.timezone = body.timezone;

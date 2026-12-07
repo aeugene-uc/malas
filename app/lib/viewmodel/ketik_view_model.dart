@@ -51,7 +51,7 @@ class KetikViewModel extends ChangeNotifier {
   int? _amount;
   String? _categoryId;
   final List<DraftLine> _lines = [];
-  PaymentChoice _payment = PaymentChoice.tunai;
+  String? _paymentLabel = 'cash';
   String? _personName;
 
   /// Null is today, so the server resolves it as it does for the quick amount.
@@ -68,7 +68,14 @@ class KetikViewModel extends ChangeNotifier {
   int? get amount => _amount;
   String? get categoryId => _categoryId;
   List<DraftLine> get lines => List.unmodifiable(_lines);
-  PaymentChoice get payment => _payment;
+  String? get paymentLabel => _paymentLabel;
+  PaymentChoice get payment {
+    final label = _paymentLabel?.toLowerCase();
+    if (label == null) return PaymentChoice.belumBayar;
+    if (label == 'transfer') return PaymentChoice.transfer;
+    if (label == 'qris') return PaymentChoice.qris;
+    return PaymentChoice.tunai;
+  }
   String? get personName => _personName;
   String? get businessDate => _businessDate;
   String get businessToday => _businessToday;
@@ -192,7 +199,11 @@ class KetikViewModel extends ChangeNotifier {
   }
 
   void selectPayment(PaymentChoice payment) {
-    _payment = payment;
+    selectPaymentLabel(payment.wireLabel);
+  }
+
+  void selectPaymentLabel(String? label) {
+    _paymentLabel = label;
     _dropPendingSave();
     notifyListeners();
   }
@@ -253,7 +264,7 @@ class KetikViewModel extends ChangeNotifier {
   @visibleForTesting
   Draft buildDraft() {
     final total = this.total;
-    final wireLabel = _payment.wireLabel;
+    final wireLabel = _paymentLabel;
     return Draft(
       businessDate: _businessDate,
       direction: _direction,

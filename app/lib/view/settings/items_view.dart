@@ -84,6 +84,7 @@ class ItemsView extends StatelessWidget {
                           _ItemRow(
                             item: item,
                             conversions: viewModel.conversionsFor(item),
+                            stock: viewModel.stockFor(item),
                             onEdit: () => _openItemSheet(context, item),
                           ),
                       ],
@@ -116,26 +117,33 @@ class _ItemRow extends StatelessWidget {
   const _ItemRow({
     required this.item,
     required this.conversions,
+    required this.stock,
     required this.onEdit,
   });
 
   final Item item;
   final List<UnitConversion> conversions;
+  final StockRow? stock;
   final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
     final baseUnit = item.unit ?? 'pcs';
-    final bundleSummary = [
-      for (final conversion in conversions)
+    final parts = <String>[baseUnit];
+    if (!item.trackStock) {
+      parts.add('Jasa');
+    } else if (stock != null) {
+      final unit = stock!.baseUnit ?? baseUnit;
+      parts.add('Stok ${_formatMultiplier(stock!.remaining)} $unit');
+    }
+    for (final conversion in conversions) {
+      parts.add(
         '1 ${conversion.unitName} = ${_formatMultiplier(conversion.multiplier)} ${conversion.baseUnit ?? 'pcs'}',
-    ].join(' · ');
-    final meta = bundleSummary.isEmpty
-        ? baseUnit
-        : '$baseUnit · $bundleSummary';
+      );
+    }
     return EntryRow(
       title: item.name,
-      meta: meta,
+      meta: parts.join(' · '),
       tone: CategoryTone.penjualan,
       icon: MalasIcons.storefrontFill,
       money: switch (item.savedPrice) {
@@ -192,6 +200,7 @@ class _ItemSheetState extends State<_ItemSheet> {
   final _unitSellPriceController = TextEditingController();
   final _unitBuyPriceController = TextEditingController();
   late String? _unit = widget.item?.unit ?? 'pcs';
+  late bool _trackStock = widget.item?.trackStock ?? true;
   Item? _createdItem;
   bool _isSaving = false;
 
@@ -276,6 +285,18 @@ class _ItemSheetState extends State<_ItemSheet> {
                 labelText: 'Harga dasar',
                 prefixText: 'Rp ',
               ),
+            ),
+            const SizedBox(height: MalasSpace.s12),
+            Row(
+              children: [
+                Expanded(child: Text('Hitung stok', style: MalasText.body)),
+                Switch(
+                  value: _trackStock,
+                  onChanged: _isSaving
+                      ? null
+                      : (value) => setState(() => _trackStock = value),
+                ),
+              ],
             ),
             const SizedBox(height: MalasSpace.s20),
             Text('Satuan & harga', style: MalasText.titleSection),
@@ -406,6 +427,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         name: _nameController.text,
         unit: _unit,
         priceText: _priceController.text,
+        trackStock: _trackStock,
       );
       if (!mounted) return;
       if (targetItem == null) {
@@ -443,6 +465,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         name: _nameController.text,
         unit: _unit,
         priceText: _priceController.text,
+        trackStock: _trackStock,
       );
       isSaved = created != null;
     } else {
@@ -451,6 +474,7 @@ class _ItemSheetState extends State<_ItemSheet> {
         name: _nameController.text,
         unit: _unit,
         priceText: _priceController.text,
+        trackStock: _trackStock,
       );
     }
     if (!mounted) return;

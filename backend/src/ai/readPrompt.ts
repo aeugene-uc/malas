@@ -8,7 +8,7 @@ const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction 
 // number words, computes totals and matches names. Nothing here is arithmetic.
 
 export type Direction = "IN" | "OUT";
-export type PaymentLabel = "cash" | "qris" | "transfer";
+export type PaymentLabel = string;
 export type ClarificationField = "direction" | "payment" | "category" | "itemName" | "lineTotal" | "unitConversion";
 
 export type HeardClarificationOption = {
@@ -46,7 +46,7 @@ export type HeardLine = {
 
 export const VOICE_SYSTEM_PROMPT = `You read what a small-business owner in Indonesia said about money in and money out, in everyday Indonesian. Return ONLY a JSON object, no explanation and no code fence:
 
-{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":"cash"|"qris"|"transfer"|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}]}
+{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":string|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}]}
 
 One object per thing sold, bought or owed, in the order spoken.
 
@@ -63,7 +63,7 @@ Fields:
 - person: a person, shop or supplier named for the line ("bon Pak Budi" gives "Pak Budi", "di Toko Makmur" gives "Toko Makmur"), or a payout platform named as the source ("dari Grab" gives "Grab"), else null.
 - dueInDays: days until payment is due when said ("tempo seminggu" gives 7), else null.
 - category: pick the best matching category name (IN: ${IN_CATEGORIES.join(", ")}; OUT: ${OUT_CATEGORIES.join(", ")}), else null.
-- paymentLabel: when said (QRIS, transfer, tunai), else null.
+- paymentLabel: when said (Tunai, QRIS, Transfer, or any payment method mentioned such as GoPay, OVO, BCA), else null.
 - dateOffset: 0 for today. -1 for "kemarin", -2 for "kemarin lusa".
 - confidence: 0 to 1, how sure you are of this line. Use below 0.6 when the speech was unclear.
 - clarifications: optional (omit or [] when everything is clear). Add a short Indonesian multiple-choice question (2 to 4 options) ONLY when a line is genuinely ambiguous — for example unclear direction (value "IN" or "OUT"), payment ("cash", "qris", "transfer", or "unpaid"), category (value is one of the fixed category names), itemName (value is the item name), or lineTotal (value is whole rupiah digits like "15000").
@@ -139,10 +139,11 @@ export function validateHeardLine(value: unknown, index: number): HeardLine {
   if (direction !== "IN" && direction !== "OUT") {
     throw new Error(`${at}.direction must be IN or OUT`);
   }
-  const paymentLabel = line.paymentLabel ?? null;
-  if (paymentLabel !== null && paymentLabel !== "cash" && paymentLabel !== "qris" && paymentLabel !== "transfer") {
-    throw new Error(`${at}.paymentLabel is not a known label`);
+  const rawPaymentLabel = line.paymentLabel ?? null;
+  if (rawPaymentLabel !== null && (typeof rawPaymentLabel !== "string" || rawPaymentLabel.trim().length === 0 || rawPaymentLabel.trim().length > 30)) {
+    throw new Error(`${at}.paymentLabel is not a valid label`);
   }
+  const paymentLabel = rawPaymentLabel === null ? null : rawPaymentLabel.trim();
   return {
     direction,
     name: readText(line.name, `${at}.name`),

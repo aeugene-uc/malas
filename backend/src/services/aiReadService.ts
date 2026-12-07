@@ -10,6 +10,7 @@ import { resolveBusinessDate } from "./businessDate.js";
 import { savedItemKey, unitConversionKey, type Draft, type DraftClarification, type DraftWarning, type SavedItem, type SavedRecords, type SavedUnitConversion } from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS } from "./numberWords.js";
+import { readStorePaymentMethods } from "./storeService.js";
 
 // POST /ai/read for one store (spec §9, §12, §18): check the monthly limit,
 // record the Input, read it with the model, and count it only when it worked.
@@ -37,7 +38,8 @@ export async function readForStore(storeId: string, request: ReadRequest): Promi
   const businessTypes = Array.isArray(store.businessTypes)
     ? store.businessTypes.filter((type): type is string => typeof type === "string")
     : [];
-  const saved = { ...(await loadSavedRecords(storeId)), businessTypes };
+  const paymentMethods = readStorePaymentMethods(store.paymentMethods);
+  const saved = { ...(await loadSavedRecords(storeId)), businessTypes, paymentMethods };
   const result =
     request.kind === "VOICE"
       ? await readVoiceTranscript({ transcript: request.transcript, inputId: input.id, todayBusinessDate, saved })

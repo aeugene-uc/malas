@@ -12,6 +12,7 @@ catalogRouter.get("/stores/:id", requireAuth, storeController.getStore);
 catalogRouter.patch("/stores/:id", requireAuth, requireConsent, storeController.updateStore);
 
 catalogRouter.get("/items", requireAuth, catalogController.listItems);
+catalogRouter.get("/items/stock", requireAuth, catalogController.listStock);
 catalogRouter.post("/items", requireAuth, requireConsent, catalogController.createItem);
 catalogRouter.patch("/items/:id", requireAuth, requireConsent, catalogController.updateItem);
 catalogRouter.delete("/items/:id", requireAuth, requireConsent, catalogController.deleteItem);

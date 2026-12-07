@@ -17,7 +17,14 @@ import {
 } from "./analytics.js";
 import * as alertService from "./alertService.js";
 import { resolveBusinessDate } from "./businessDate.js";
-import { splitPayments, StoreQueries, type NotCountedInProfit } from "./tanyaQueries.js";
+import {
+  groupPaymentsByMethod,
+  splitPayments,
+  StoreQueries,
+  type NotCountedInProfit,
+  type PaymentMethodRow,
+} from "./tanyaQueries.js";
+import type { StockRow } from "./tanya.js";
 import { TRANSACTION_ROW_SELECT, toTransactionRow, type TransactionRow } from "./transactionRows.js";
 
 // GET /home (Beranda, F4) and GET /analytics/* and /alerts (Analisis, F7), all
@@ -52,6 +59,8 @@ export type SummaryJson = {
   piutangAtEnd: number;
   utangAtEnd: number;
   editedEntryCount: number;
+  paymentMethods: PaymentMethodRow[];
+  stock: StockRow[];
 };
 
 // Spec §6: "Belum dicatat" looks back a week.
@@ -103,14 +112,16 @@ export async function getSummary(storeId: string, period: AnalysisPeriod, start:
   const { today, closedDays } = await loadStore(storeId);
   const queries = new StoreQueries(storeId, closedDays);
   const range = periodFromStart(period, start, today);
-  const [current, previous, daysRecorded, piutang, utang, editedEntryCount] = await Promise.all([
-    queries.paymentsIn(range).then(splitPayments),
+  const [currentPayments, previous, daysRecorded, piutang, utang, editedEntryCount, stock] = await Promise.all([
+    queries.paymentsIn(range),
     queries.paymentsIn(previousPeriod(period, start)).then(splitPayments),
     queries.daysRecorded(range),
     queries.openBalances("PIUTANG", range.to),
     queries.openBalances("UTANG", range.to),
     prisma.transaction.count({ where: { storeId, deletedAt: null, businessDate: dateFilter(range), edits: { some: {} } } }),
+    queries.stock(null),
   ]);
+  const current = splitPayments(currentPayments);
   const untung = current.masuk - current.keluar;
   return {
     masuk: current.masuk,
@@ -128,6 +139,8 @@ export async function getSummary(storeId: string, period: AnalysisPeriod, start:
     piutangAtEnd: piutang.total,
     utangAtEnd: utang.total,
     editedEntryCount,
+    paymentMethods: groupPaymentsByMethod(currentPayments),
+    stock,
   };
 }
 

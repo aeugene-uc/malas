@@ -18,6 +18,10 @@ export const listItems = handleAsync(async (req, res) => {
   res.json({ items: await catalogService.listItems(readAuth(res).storeId, { q: readQuery(req, "q"), kind }) });
 });
 
+export const listStock = handleAsync(async (_req, res) => {
+  res.json({ rows: await catalogService.listStock(readAuth(res).storeId) });
+});
+
 export const createItem = handleAsync(async (req, res) => {
   const body = readBody(req);
   const fields: FieldErrors = {};
@@ -27,6 +31,14 @@ export const createItem = handleAsync(async (req, res) => {
   const unit = readUnit(body.unit ?? null, fields);
   const savedPrice = readPrice(body.savedPrice ?? null, "savedPrice", fields);
   const categoryId = readId(body.categoryId ?? null, "categoryId", fields);
+  let trackStock: boolean | undefined;
+  if ("trackStock" in body && body.trackStock !== undefined) {
+    if (typeof body.trackStock === "boolean") {
+      trackStock = body.trackStock;
+    } else {
+      fields.trackStock = "Pilih ya atau tidak";
+    }
+  }
   throwIfInvalid(fields);
   const item = await catalogService.createItem(readAuth(res).storeId, {
     name: name as string,
@@ -34,11 +46,12 @@ export const createItem = handleAsync(async (req, res) => {
     unit: unit as string | null,
     savedPrice: savedPrice as number | null,
     categoryId: categoryId as string | null,
+    ...(trackStock === undefined ? {} : { trackStock }),
   });
   res.status(201).json({ item });
 });
 
-// F9 sends {name, unit, savedPrice} (#176). Only fields present are changed.
+// F9 sends {name, unit, savedPrice, trackStock} (#176). Only fields present are changed.
 export const updateItem = handleAsync(async (req, res) => {
   const body = readBody(req);
   const fields: FieldErrors = {};
@@ -58,6 +71,13 @@ export const updateItem = handleAsync(async (req, res) => {
   if ("categoryId" in body) {
     const categoryId = readId(body.categoryId, "categoryId", fields);
     if (categoryId !== undefined) changes.categoryId = categoryId;
+  }
+  if ("trackStock" in body) {
+    if (typeof body.trackStock === "boolean") {
+      changes.trackStock = body.trackStock;
+    } else {
+      fields.trackStock = "Pilih ya atau tidak";
+    }
   }
   throwIfInvalid(fields);
   res.json({ item: await catalogService.updateItem(readAuth(res).storeId, String(req.params.id), changes) });

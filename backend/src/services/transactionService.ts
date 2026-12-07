@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { ApiError } from "../errors.js";
 import { buildWarning, type Warning } from "../warnings.js";
 import { resolveBusinessDate } from "./businessDate.js";
+import { defaultTrackStock } from "./catalogService.js";
 import { normaliseName } from "./normaliseName.js";
 import * as saveRules from "./saveRules.js";
 import { TRANSACTION_ROW_SELECT, toTransactionRow, type TransactionRow } from "./transactionRows.js";
@@ -167,7 +168,7 @@ async function prepareEntry(tx: Tx, options: { storeId: string; request: SaveReq
 
   const pendingLines: PendingLine[] = [];
   for (const [index, line] of request.lines.entries()) {
-    pendingLines.push(await resolveLine(tx, { storeId, direction: request.direction, line, index, categories, defaultCategoryId }));
+    pendingLines.push(await resolveLine(tx, { storeId, businessTypes: store.businessTypes, direction: request.direction, line, index, categories, defaultCategoryId }));
   }
 
   // The app keeps `total` equal to the line totals it knows, so a line whose
@@ -274,7 +275,7 @@ function sumAmounts(payments: { amount: number }[]): number {
 
 async function resolveLine(
   tx: Tx,
-  options: { storeId: string; direction: Direction; line: SaveLine; index: number; categories: Category[]; defaultCategoryId: string },
+  options: { storeId: string; businessTypes: unknown; direction: Direction; line: SaveLine; index: number; categories: Category[]; defaultCategoryId: string },
 ): Promise<PendingLine> {
   const { storeId, direction, line, index } = options;
   const chosenCategoryId = requireCategory(options.categories, { categoryId: line.categoryId, direction, field: `lines.${index}.categoryId` });
@@ -290,7 +291,16 @@ async function resolveLine(
   if (item === null && line.itemName !== null) {
     // §7.3: a new item is created on save and marked Baru.
     item = await tx.item.create({
-      data: { storeId, name: line.itemName, normalisedName: normaliseName(line.itemName), kind, categoryId, savedPrice: money.unitPrice, unit: line.unit },
+      data: {
+        storeId,
+        name: line.itemName,
+        normalisedName: normaliseName(line.itemName),
+        kind,
+        categoryId,
+        savedPrice: money.unitPrice,
+        unit: line.unit,
+        trackStock: defaultTrackStock(options.businessTypes, line.unit),
+      },
     });
     isNew = true;
   } else if (item !== null && !isImplausible) {
