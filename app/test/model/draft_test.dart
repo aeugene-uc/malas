@@ -65,6 +65,39 @@ void main() {
     expect(line.toJson().containsKey('categoryHint'), isFalse);
   });
 
+  test('sendsTheSpokenPriceKindBackAndNoneWhenNoneWasSaid', () {
+    DraftLine readLine(Object? priceKind) => DraftLine.fromJson({
+      'itemName': 'Kopi',
+      'quantity': null,
+      'unit': null,
+      'unitPrice': 10000,
+      'lineTotal': 10000,
+      'priceKind': priceKind,
+    });
+
+    expect(readLine('BUY').toJson()['priceKind'], 'BUY');
+    expect(readLine('SELL').toJson()['priceKind'], 'SELL');
+    expect(readLine(null).toJson().containsKey('priceKind'), isFalse);
+  });
+
+  test('sendsASellPriceSaidOnAPurchaseAndNoneWhenNoneWasSaid', () {
+    final restock = DraftLine.fromJson(const {
+      'itemName': 'Kopi',
+      'quantity': '10',
+      'unit': 'bungkus',
+      'unitPrice': 1000,
+      'lineTotal': 10000,
+      'priceKind': 'BUY',
+      'sellPrice': 15000,
+    });
+
+    expect(restock.toJson()['sellPrice'], 15000);
+    expect(
+      (restock..sellPrice = null).toJson().containsKey('sellPrice'),
+      isFalse,
+    );
+  });
+
   test('recomputeTotalSumsKnownLinesAndKeepsAFullPaymentFull', () {
     final draft = readMock().drafts.first;
 

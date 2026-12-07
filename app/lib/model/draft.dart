@@ -411,6 +411,8 @@ class DraftLine {
     required this.lineTotal,
     this.unitMultiplier,
     this.proposedUnitConversion,
+    this.priceKind,
+    this.sellPrice,
   });
 
   /// `categoryHint` is the model's guess and is not read: the server picks
@@ -432,6 +434,8 @@ class DraftLine {
         ),
         _ => null,
       },
+      priceKind: PriceKind.fromJson(json['priceKind']),
+      sellPrice: json['sellPrice'] as int?,
     );
   }
 
@@ -462,6 +466,14 @@ class DraftLine {
   /// Not sent back: accepting it sets [unit] and [unitMultiplier].
   ProposedUnitConversion? proposedUnitConversion;
 
+  /// Set only when the owner said "harga jual" or "harga beli"; the server
+  /// otherwise reads the price by the entry's direction.
+  PriceKind? priceKind;
+
+  /// A selling price said on a purchase ("beli kopi 10 ribu, jualnya 15
+  /// ribu"), saved to the item's harga jual on Simpan.
+  int? sellPrice;
+
   /// An item the store has not sold or bought before; Simpan adds it.
   bool get isNewItem => itemId == null && itemName != null;
 
@@ -475,8 +487,22 @@ class DraftLine {
       'unitPrice': unitPrice,
       'lineTotal': lineTotal,
       'unitMultiplier': ?unitMultiplier,
+      'priceKind': ?priceKind?.json,
+      'sellPrice': ?sellPrice,
     };
   }
+}
+
+enum PriceKind {
+  sell('SELL'),
+  buy('BUY');
+
+  const PriceKind(this.json);
+
+  final String json;
+
+  static PriceKind? fromJson(Object? json) =>
+      values.where((kind) => kind.json == json).firstOrNull;
 }
 
 /// `{unit: "dos", equals: 6, baseUnit: "botol"}`: 1 dos holds 6 botol.
