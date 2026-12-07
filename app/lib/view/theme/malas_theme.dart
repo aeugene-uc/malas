@@ -161,3 +161,14 @@ ThemeData buildMalasTheme() {
     ),
   );
 }
+
+/// `MaterialApp.builder`: in landscape the phone's button bar or camera
+/// cutout sits at a side, so every screen, sheet and dialog is kept clear of
+/// it (#114). Top and bottom stay with each screen, whose headers run up
+/// under the status bar.
+Widget keepClearOfSideInsets(BuildContext context, Widget? child) {
+  return ColoredBox(
+    color: MalasColors.bgGround,
+    child: SafeArea(top: false, bottom: false, child: child!),
+  );
+}
