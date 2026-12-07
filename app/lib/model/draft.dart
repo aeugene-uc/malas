@@ -410,6 +410,7 @@ class DraftLine {
     required this.unitPrice,
     required this.lineTotal,
     this.unitMultiplier,
+    this.proposedUnitConversion,
   });
 
   /// `categoryHint` is the model's guess and is not read: the server picks
@@ -425,6 +426,12 @@ class DraftLine {
       unitPrice: json['unitPrice'] as int?,
       lineTotal: json['lineTotal'] as int?,
       unitMultiplier: (json['unitMultiplier'] as num?)?.toDouble(),
+      proposedUnitConversion: switch (json['proposedUnitConversion']) {
+        final Map<String, Object?> proposal => ProposedUnitConversion.fromJson(
+          proposal,
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -451,6 +458,10 @@ class DraftLine {
   /// answers a unitConversion clarification and persisted on Simpan.
   double? unitMultiplier;
 
+  /// A pack size the AI heard ("1 dos isi 6 botol") for the owner to accept.
+  /// Not sent back: accepting it sets [unit] and [unitMultiplier].
+  ProposedUnitConversion? proposedUnitConversion;
+
   /// An item the store has not sold or bought before; Simpan adds it.
   bool get isNewItem => itemId == null && itemName != null;
 
@@ -466,6 +477,27 @@ class DraftLine {
       'unitMultiplier': ?unitMultiplier,
     };
   }
+}
+
+/// `{unit: "dos", equals: 6, baseUnit: "botol"}`: 1 dos holds 6 botol.
+class ProposedUnitConversion {
+  const ProposedUnitConversion({
+    required this.unit,
+    required this.equals,
+    required this.baseUnit,
+  });
+
+  factory ProposedUnitConversion.fromJson(Map<String, Object?> json) {
+    return ProposedUnitConversion(
+      unit: json['unit'] as String,
+      equals: (json['equals'] as num).toDouble(),
+      baseUnit: json['baseUnit'] as String,
+    );
+  }
+
+  final String unit;
+  final double equals;
+  final String baseUnit;
 }
 
 class DraftPayment {

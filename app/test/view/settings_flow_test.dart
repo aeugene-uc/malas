@@ -72,14 +72,31 @@ void main() {
   testWidgets('barangDanSatuanListsTheItems', (tester) async {
     await openSettings(tester);
 
-    await tester.ensureVisible(find.text('Barang dan satuan'));
+    await tester.ensureVisible(find.text('Barang & Jasa'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Barang dan satuan'));
+    await tester.tap(find.text('Barang & Jasa'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ItemsView), findsOneWidget);
     expect(find.text('Nasi goreng'), findsOneWidget);
     expect(find.text('harga belum ada'), findsOneWidget);
+  });
+
+  testWidgets('pullingTheItemSheetDownClosesIt', (tester) async {
+    await openSettings(tester);
+    await tester.ensureVisible(find.text('Barang & Jasa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Barang & Jasa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nasi goreng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ubah barang'), findsOneWidget);
+
+    await tester.fling(find.text('Ubah barang'), const Offset(0, 600), 2000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ubah barang'), findsNothing);
+    expect(find.byType(ItemsView), findsOneWidget);
   });
 
   Future<void> tapKeluar(WidgetTester tester) async {
