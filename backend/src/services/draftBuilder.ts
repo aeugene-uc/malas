@@ -361,13 +361,6 @@ function startDraft(
 function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: SavedRecords }): { line: DraftLine; unclearFields: string[] } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
-  const quantityWithUnit = combineQuantityAndUnit(heard.quantityText, heard.unit, heard.amountText);
-  const heardTexts = moveMoneyToAmount({ quantityText: quantityWithUnit, amountText: heard.amountText });
-  const { quantityText, amountText } = isPrinted ? heardTexts : moveBareNumberToQuantity(heardTexts);
-
-  const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
-  const heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
-  const amount = convert(amountText, parseRupiah, "amount", unclearFields);
   const sameDirSavedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
   const otherDirection = heard.direction === "IN" ? "OUT" : "IN";
   const crossDirSavedItem =
@@ -376,6 +369,21 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
       : saved.itemsByKey.get(savedItemKey(otherDirection, heard.name));
   const savedItem = sameDirSavedItem ?? crossDirSavedItem;
   const itemName = savedItem?.name ?? heard.name;
+
+  // If the spoken unit (in heard.unit or trailing inside quantityText, e.g.
+  // "4 lusin") matches a saved unit conversion on this item, keep that unit
+  // instead of converting it through hardcoded aliases like lusin -> 12 pcs.
+  const { savedUnit, strippedQuantityText } = extractSavedConversionUnit(itemName, heard.quantityText, heard.unit, saved);
+  const quantityWithUnit =
+    savedUnit !== null
+      ? strippedQuantityText
+      : combineQuantityAndUnit(heard.quantityText, heard.unit, heard.amountText);
+  const heardTexts = moveMoneyToAmount({ quantityText: quantityWithUnit, amountText: heard.amountText });
+  const { quantityText, amountText } = isPrinted ? heardTexts : moveBareNumberToQuantity(heardTexts);
+
+  const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
+  const heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
+  const amount = convert(amountText, parseRupiah, "amount", unclearFields);
   const resolvedCategory = resolveCategory({
     direction: heard.direction,
     savedCategoryId: sameDirSavedItem?.categoryId ?? null,
@@ -384,7 +392,7 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     categories: saved.categories ?? [],
   });
 
-  const explicitUnit = quantity?.unit ?? readUnit(heard.unit, itemName, saved) ?? savedItem?.unit ?? null;
+  const explicitUnit = savedUnit ?? quantity?.unit ?? readUnit(heard.unit, itemName, saved) ?? savedItem?.unit ?? null;
   const fallbackUnit =
     explicitUnit === null && quantity?.quantity != null && itemName !== null
       ? defaultUnitForBusinessTypes(saved.businessTypes)
@@ -501,6 +509,47 @@ function convert<T>(
     unclearFields.push(fieldName);
   }
   return value;
+}
+
+function extractSavedConversionUnit(
+  itemName: string | null,
+  quantityText: string | null,
+  heardUnit: string | null,
+  saved: SavedRecords,
+): { savedUnit: string | null; strippedQuantityText: string | null } {
+  if (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0) {
+    return { savedUnit: null, strippedQuantityText: quantityText };
+  }
+  const hasConversion = (unit: string): boolean => saved.unitConversionsByKey!.has(unitConversionKey(itemName, unit));
+
+  if (heardUnit !== null) {
+    const unitLower = heardUnit.trim().toLowerCase();
+    if (unitLower.length > 0 && hasConversion(unitLower)) {
+      return { savedUnit: unitLower, strippedQuantityText: stripTrailingUnit(quantityText, unitLower) };
+    }
+  }
+  if (quantityText !== null) {
+    const trimmed = quantityText.trim();
+    const match = trimmed.match(/^(.+?)\s+([a-zA-Z0-9_]+)\.?$/);
+    if (match !== null) {
+      const leading = match[1]!.trim();
+      const trailing = match[2]!.toLowerCase();
+      if (leading.length > 0 && hasConversion(trailing)) {
+        return { savedUnit: trailing, strippedQuantityText: leading };
+      }
+    }
+  }
+  return { savedUnit: null, strippedQuantityText: quantityText };
+}
+
+function stripTrailingUnit(quantityText: string | null, unitLower: string): string | null {
+  if (quantityText === null) return null;
+  const trimmed = quantityText.trim();
+  const match = trimmed.match(/^(.+?)\s+([a-zA-Z0-9_]+)\.?$/);
+  if (match !== null && match[2]!.toLowerCase() === unitLower) {
+    return match[1]!.trim();
+  }
+  return quantityText;
 }
 
 function readUnit(text: string | null, itemName: string | null, saved: SavedRecords): string | null {
