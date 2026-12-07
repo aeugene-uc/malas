@@ -658,9 +658,10 @@ class LineEdit {
 
   void applyTo(DraftLine line) {
     final formattedName = titleCaseWords(itemName);
-    if (formattedName != line.itemName) {
-      // Renaming or clearing an item detaches the old saved item id so Simpan
-      // records the new name instead of keeping the old item.
+    // Renaming or clearing an item detaches the old saved item id so Simpan
+    // records the new name. Case alone is no rename: saved names may predate
+    // Title Case, and the server matches names without case.
+    if (formattedName?.toLowerCase() != line.itemName?.toLowerCase()) {
       line.itemId = null;
     }
     final isNegative = (line.lineTotal ?? 0) < 0;

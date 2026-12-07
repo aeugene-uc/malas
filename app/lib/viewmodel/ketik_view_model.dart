@@ -156,7 +156,7 @@ class KetikViewModel extends ChangeNotifier {
     _addLine(
       DraftLine(
         itemId: item.id,
-        itemName: item.name,
+        itemName: titleCaseWords(item.name),
         categoryId: item.categoryId,
         quantity: '1',
         unit: item.unit,

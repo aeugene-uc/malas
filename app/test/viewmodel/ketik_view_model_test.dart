@@ -112,7 +112,7 @@ void main() {
     expect(draft['lines'], [
       {
         'itemId': 'item-1',
-        'itemName': 'Nasi goreng',
+        'itemName': 'Nasi Goreng',
         'categoryId': 'cat-1',
         'quantity': '1',
         'unit': 'porsi',
@@ -150,7 +150,7 @@ void main() {
     viewModel.removeLine(0);
 
     expect(viewModel.total, 3000);
-    expect(viewModel.lines.single.itemName, 'Es teh');
+    expect(viewModel.lines.single.itemName, 'Es Teh');
   });
 
   test('keluarSharesAllItemsAndDropsTheSoldLines', () {
