@@ -596,7 +596,9 @@ class DraftLineEntry extends StatelessWidget {
         if (lineTotal == null)
           const TagChip('Belum ada harga', tone: TagTone.perhatian),
         if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
-        if (line.priceKind case final priceKind?)
+        // The Masuk/Keluar header already implies harga jual/beli.
+        if (line.priceKind case final priceKind?
+            when priceKind != _usualPriceKind(direction))
           TagChip(switch (priceKind) {
             PriceKind.sell => 'Harga jual',
             PriceKind.buy => 'Harga beli',
@@ -1112,6 +1114,11 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
     );
   }
 }
+
+PriceKind _usualPriceKind(Direction direction) => switch (direction) {
+  Direction.masuk => PriceKind.sell,
+  Direction.keluar => PriceKind.buy,
+};
 
 MoneyText _draftMoney(Direction direction, int amount) {
   final effect = direction == Direction.masuk ? amount : -amount;

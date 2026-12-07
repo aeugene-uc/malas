@@ -168,6 +168,14 @@ void main() {
     expect(find.text('Harga jual Rp 15.000'), findsOneWidget);
   });
 
+  testWidgets('aSellPriceOnAMasukLineGetsNoTag', (tester) async {
+    final draft = _retur();
+    draft.lines.single.priceKind = PriceKind.sell;
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [draft]);
+
+    expect(find.text('Harga jual'), findsNothing);
+  });
+
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
     final adapter = _RecordingAdapter();
     await _openDraftFromHost(tester, adapter);
