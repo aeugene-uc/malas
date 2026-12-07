@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HeardLine } from "../../src/ai/readPrompt.js";
-import { buildDrafts, savedItemKey, type PrintedDocument, type SavedRecords } from "../../src/services/draftBuilder.js";
+import { buildDrafts, formatStoreCatalogContext, savedItemKey, unitConversionKey, type PrintedDocument, type SavedRecords } from "../../src/services/draftBuilder.js";
 
 const today = "2026-11-12";
 
@@ -230,9 +230,9 @@ test("keepsASpokenPriceAndASpokenTotalOverTheSavedPrice", () => {
   assert.deepEqual([spokenTotal?.lines[0]?.unitPrice, spokenTotal?.lines[0]?.lineTotal], [15_000, 25_000]);
 });
 
-test("matchesItemsOnlyInTheirOwnDirectionAndLeavesUnknownNamesNew", () => {
+test("matchesUnifiedItemAcrossDirectionsWithoutCopyingOppositeDirectionPrice", () => {
   const { drafts } = buildWithSaved([heard({ name: "gula", quantityText: "1" }), heard({ direction: "OUT", name: "kopi bubuk", amountText: "50 ribu" })]);
-  assert.deepEqual([drafts[0]?.lines[0]?.itemId, drafts[0]?.lines[0]?.lineTotal], [null, null]);
+  assert.deepEqual([drafts[0]?.lines[0]?.itemId, drafts[0]?.lines[0]?.lineTotal], ["item-gula", null]);
   assert.deepEqual([drafts[1]?.lines[0]?.itemId, drafts[1]?.lines[0]?.itemName], [null, "kopi bubuk"]);
 });
 
@@ -524,4 +524,67 @@ test("fillsDefaultUnitFromStoreBusinessTypesWhenNoUnitWasSpoken", () => {
     saved: { itemsByKey: new Map(), personIdsByName: new Map(), businessTypes: ["JUALAN_BARANG"] },
   });
   assert.equal(toko.drafts[0]?.lines[0]?.unit, "pcs");
+});
+
+test("usesUnitConversionSellAndBuyPricesAcrossDirectionsAndSupportsCustomUnits", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [
+        savedItemKey("IN", "Teh Pucuk Harum"),
+        { id: "item-teh", name: "Teh Pucuk Harum", categoryId: "cat-jual", unit: "pcs", savedPrice: 3500 },
+      ],
+    ]),
+    personIdsByName: new Map(),
+    personNames: ["Ibu Sari", "Agen Grosir Jaya"],
+    paymentMethods: ["Tunai", "GoPay"],
+    unitConversionsByKey: new Map([
+      [unitConversionKey("Teh Pucuk Harum", "dus"), { multiplier: 24, baseUnit: "pcs", sellPrice: 75000, buyPrice: 64000 }],
+      [unitConversionKey("Teh Pucuk Harum", "tray_kecil"), { multiplier: 12, baseUnit: "pcs", sellPrice: 39000, buyPrice: 33000 }],
+    ]),
+  };
+
+  // Selling 2 dus picks sellPrice (75.000), not pcs price (3.500).
+  const soldDus = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "teh pucuk harum", quantityText: "2", unit: "dus" })],
+    source: "VOICE",
+    inputId: "in-5",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.equal(soldDus.drafts[0]?.lines[0]?.unit, "dus");
+  assert.equal(soldDus.drafts[0]?.lines[0]?.unitPrice, 75000);
+  assert.equal(soldDus.drafts[0]?.lines[0]?.lineTotal, 150000);
+
+  // Buying 3 dus matches the SOLD item cross-direction and picks buyPrice (64.000).
+  const boughtDus = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "teh pucuk harum", quantityText: "3", unit: "dus" })],
+    source: "VOICE",
+    inputId: "in-6",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.equal(boughtDus.drafts[0]?.lines[0]?.itemId, "item-teh");
+  assert.equal(boughtDus.drafts[0]?.lines[0]?.itemName, "Teh Pucuk Harum");
+  assert.equal(boughtDus.drafts[0]?.lines[0]?.unit, "dus");
+  assert.equal(boughtDus.drafts[0]?.lines[0]?.unitPrice, 64000);
+  assert.equal(boughtDus.drafts[0]?.lines[0]?.lineTotal, 192000);
+
+  // Custom unit saved on the item is recognised and priced.
+  const customUnit = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "teh pucuk harum", quantityText: "2", unit: "tray_kecil" })],
+    source: "VOICE",
+    inputId: "in-7",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.equal(customUnit.drafts[0]?.lines[0]?.unit, "tray_kecil");
+  assert.equal(customUnit.drafts[0]?.lines[0]?.unitPrice, 39000);
+  assert.equal(customUnit.drafts[0]?.lines[0]?.lineTotal, 78000);
+
+  // Store catalog prompt context includes items, units, payment methods, and contacts.
+  const ctx = formatStoreCatalogContext(saved);
+  assert.ok(ctx?.includes("Teh Pucuk Harum"));
+  assert.ok(ctx?.includes("dus=24pcs"));
+  assert.ok(ctx?.includes("GoPay"));
+  assert.ok(ctx?.includes("Ibu Sari"));
 });

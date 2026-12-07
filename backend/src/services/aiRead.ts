@@ -8,7 +8,7 @@ import {
 } from "../ai/photoPrompt.js";
 import { VOICE_SYSTEM_PROMPT, validateHeardVoice } from "../ai/readPrompt.js";
 import { formatBusinessContext } from "./businessProfiles.js";
-import { buildDrafts, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
+import { buildDrafts, formatStoreCatalogContext, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
 import { buildPriceList, type PriceListResult } from "./priceList.js";
 
 // Spec §9 "Read voice". A failed read returns no drafts so the caller shows an
@@ -29,9 +29,8 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
   const parts: string[] = [];
   const businessContext = formatBusinessContext(options.saved?.businessTypes);
   if (businessContext !== null) parts.push(businessContext);
-  if (options.saved?.paymentMethods && options.saved.paymentMethods.length > 0) {
-    parts.push(`Metode pembayaran toko: ${options.saved.paymentMethods.join(", ")}.`);
-  }
+  const catalogContext = formatStoreCatalogContext(options.saved);
+  if (catalogContext !== null) parts.push(catalogContext);
   parts.push(options.transcript);
   const userText = parts.join("\n");
   const reply = await callModel(
@@ -67,9 +66,13 @@ type PhotoOptions = {
 // in a year the page leaves out.
 export async function readPhoto(options: PhotoOptions): Promise<ReadResult> {
   const systemPrompt = options.source === "PHOTO" ? RECEIPT_SYSTEM_PROMPT : NOTEBOOK_SYSTEM_PROMPT;
+  const parts: string[] = [];
   const businessContext = formatBusinessContext(options.saved?.businessTypes);
-  const baseText = `Hari ini: ${options.todayBusinessDate}. Baca gambar ini.`;
-  const userText = businessContext === null ? baseText : `${businessContext}\n${baseText}`;
+  if (businessContext !== null) parts.push(businessContext);
+  const catalogContext = formatStoreCatalogContext(options.saved);
+  if (catalogContext !== null) parts.push(catalogContext);
+  parts.push(`Hari ini: ${options.todayBusinessDate}. Baca gambar ini.`);
+  const userText = parts.join("\n");
   const reply = await callModel(
     { systemPrompt, userText, image: options.image },
     validateHeardPage,
