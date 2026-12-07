@@ -20,6 +20,41 @@ void main() {
     expect(result.drafts, hasLength(3));
   });
 
+  test('aReviseSendsTheDraftsOnScreenWithTheNewWords', () async {
+    final adapter = RecordingAdapter(bodiesByRoute: mockBodiesByRoute);
+    final repository = DraftRepository(
+      ApiClient(
+        Dio(BaseOptions(baseUrl: 'http://mock'))..httpClientAdapter = adapter,
+      ),
+    );
+    final onScreen = (await repository.readTranscript('jual nasi goreng'))
+        .drafts;
+
+    await repository.readTranscript(
+      'es tehnya jadi 12 gelas',
+      currentDrafts: onScreen,
+    );
+
+    final body = adapter.lastRequest.data as Map<String, Object?>;
+    expect(body['transcript'], 'es tehnya jadi 12 gelas');
+    expect(body['currentDrafts'], [
+      for (final draft in onScreen) draft.toJson(),
+    ]);
+  });
+
+  test('aFirstReadSendsNoDrafts', () async {
+    final adapter = RecordingAdapter(bodiesByRoute: mockBodiesByRoute);
+
+    await DraftRepository(
+      ApiClient(
+        Dio(BaseOptions(baseUrl: 'http://mock'))..httpClientAdapter = adapter,
+      ),
+    ).readTranscript('jual nasi goreng');
+
+    final body = adapter.lastRequest.data as Map<String, Object?>;
+    expect(body.containsKey('currentDrafts'), isFalse);
+  });
+
   test('readPhotoSendsTheKindAndTheSha256OfTheImage', () async {
     final adapter = RecordingAdapter(bodiesByRoute: mockBodiesByRoute);
     final dio = Dio(BaseOptions(baseUrl: 'http://mock'))

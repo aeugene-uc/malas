@@ -66,6 +66,55 @@ class DraftViewModel extends ChangeNotifier {
         clarification,
   ];
 
+  /// Bicara on the draft screen sends the drafts as they are now, so it
+  /// can't revise once any of them has been saved.
+  bool get isRevisable =>
+      !_isSaving && _saveResults.every((result) => result == null);
+
+  /// The server answers a revise with the whole revised read; it replaces
+  /// everything on the screen, and each draft gets a fresh Simpan key.
+  void revise(AiReadResult readResult) {
+    drafts
+      ..clear()
+      ..addAll(readResult.drafts);
+    _warnings
+      ..clear()
+      ..addAll(readResult.warnings);
+    _clarifications
+      ..clear()
+      ..addAll(readResult.clarifications);
+    _idempotencyKeys
+      ..clear()
+      ..addAll([for (final _ in drafts) generateIdempotencyKey()]);
+    _saveResults
+      ..clear()
+      ..addAll([for (final _ in drafts) null]);
+    _dateChoice = _chipFor(
+      businessDate: businessDate,
+      businessToday: _businessToday,
+    );
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// "1 dos = 6 botol?" Ya: the line is counted in dos, and Simpan saves the
+  /// conversion to the item. [equals] is the owner's own number after Ubah.
+  void acceptUnitConversion({
+    required int draftIndex,
+    required int lineIndex,
+    double? equals,
+  }) {
+    final line = drafts[draftIndex].lines[lineIndex];
+    final proposal = line.proposedUnitConversion;
+    if (proposal == null) return;
+    line
+      ..unit = proposal.unit
+      ..unitMultiplier = equals ?? proposal.equals
+      ..unitBaseUnit = proposal.baseUnit
+      ..proposedUnitConversion = null;
+    notifyListeners();
+  }
+
   void answer(ReadClarification clarification, ClarificationOption option) {
     drafts[clarification.draftIndex].answer(
       field: clarification.field,

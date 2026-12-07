@@ -12,10 +12,20 @@ class DraftRepository {
 
   final ApiClient _apiClient;
 
-  Future<AiReadResult> readTranscript(String transcript) async {
+  /// With [currentDrafts] the words revise those drafts ("es tehnya jadi 12
+  /// gelas") and the reply is the whole revised read (#107).
+  Future<AiReadResult> readTranscript(
+    String transcript, {
+    List<Draft>? currentDrafts,
+  }) async {
     final body = await _apiClient.post(
       '/ai/read',
-      body: {'kind': 'VOICE', 'transcript': transcript},
+      body: {
+        'kind': 'VOICE',
+        'transcript': transcript,
+        if (currentDrafts != null)
+          'currentDrafts': [for (final draft in currentDrafts) draft.toJson()],
+      },
     );
     return AiReadResult.fromJson(body as Map<String, Object?>);
   }

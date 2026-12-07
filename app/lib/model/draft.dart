@@ -410,6 +410,7 @@ class DraftLine {
     required this.unitPrice,
     required this.lineTotal,
     this.unitMultiplier,
+    this.unitBaseUnit,
     this.proposedUnitConversion,
     this.priceKind,
     this.sellPrice,
@@ -428,6 +429,7 @@ class DraftLine {
       unitPrice: json['unitPrice'] as int?,
       lineTotal: json['lineTotal'] as int?,
       unitMultiplier: (json['unitMultiplier'] as num?)?.toDouble(),
+      unitBaseUnit: json['unitBaseUnit'] as String?,
       proposedUnitConversion: switch (json['proposedUnitConversion']) {
         final Map<String, Object?> proposal => ProposedUnitConversion.fromJson(
           proposal,
@@ -462,6 +464,10 @@ class DraftLine {
   /// answers a unitConversion clarification and persisted on Simpan.
   double? unitMultiplier;
 
+  /// What [unitMultiplier] counts in ("botol" in 1 dos = 6 botol); the
+  /// server stores pcs when it is absent.
+  String? unitBaseUnit;
+
   /// A pack size the AI heard ("1 dos isi 6 botol") for the owner to accept.
   /// Not sent back: accepting it sets [unit] and [unitMultiplier].
   ProposedUnitConversion? proposedUnitConversion;
@@ -489,6 +495,7 @@ class DraftLine {
       'unitMultiplier': ?unitMultiplier,
       'priceKind': ?priceKind?.json,
       'sellPrice': ?sellPrice,
+      'unitBaseUnit': ?unitBaseUnit,
     };
   }
 }

@@ -107,6 +107,93 @@ void main() {
     expect(viewModel.isEveryLinePriced, isTrue);
   });
 
+  test('aReviseReplacesTheDraftsAndTheirQuestions', () {
+    final revised = AiReadResult.fromJson({
+      'inputId': 'input-2',
+      'drafts': [
+        {
+          'direction': 'IN',
+          'total': 36000,
+          'source': 'VOICE',
+          'businessDate': '2026-10-31',
+          'lines': [
+            {
+              'itemId': 'item-2',
+              'itemName': 'Es teh',
+              'categoryId': 'cat-1',
+              'quantity': '12',
+              'unit': 'gelas',
+              'unitPrice': 3000,
+              'lineTotal': 36000,
+            },
+          ],
+          'payments': <Object>[],
+        },
+      ],
+      'warnings': <Object>[],
+    });
+
+    expect(viewModel.dateChoice, DateChoice.hariIni);
+
+    viewModel.revise(revised);
+
+    expect(viewModel.drafts.single.lines.single.quantity, '12');
+    expect(viewModel.warnings, isEmpty);
+    expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 1), isEmpty);
+    expect(viewModel.dateChoice, DateChoice.kemarin);
+  });
+
+  test('aRevisedDraftSavesOnceWithItsOwnKey', () async {
+    final saveAdapter = _ScriptedAdapter();
+    final viewModel = _buildViewModel(saveAdapter);
+    final readResult = AiReadResult.fromJson(
+      mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+    );
+
+    viewModel.revise(
+      AiReadResult(
+        inputId: 'input-2',
+        drafts: [readResult.drafts.first],
+        warnings: const [],
+      ),
+    );
+    await viewModel.simpan();
+
+    expect(saveAdapter.saveKeys, hasLength(1));
+    expect(viewModel.isAllSaved, isTrue);
+    expect(viewModel.isRevisable, isFalse);
+  });
+
+  test('yaCountsTheLineInTheProposedPack', () {
+    final line = viewModel.drafts.first.lines.first
+      ..proposedUnitConversion = const ProposedUnitConversion(
+        unit: 'dos',
+        equals: 6,
+        baseUnit: 'botol',
+      );
+
+    viewModel.acceptUnitConversion(draftIndex: 0, lineIndex: 0);
+
+    expect(line.unit, 'dos');
+    expect(line.unitMultiplier, 6);
+    expect(line.proposedUnitConversion, isNull);
+    expect(line.toJson()['unitMultiplier'], 6);
+    expect(line.toJson()['unitBaseUnit'], 'botol');
+  });
+
+  test('ubahKeepsTheOwnersPackSize', () {
+    final line = viewModel.drafts.first.lines.first
+      ..proposedUnitConversion = const ProposedUnitConversion(
+        unit: 'dos',
+        equals: 6,
+        baseUnit: 'botol',
+      );
+
+    viewModel.acceptUnitConversion(draftIndex: 0, lineIndex: 0, equals: 12);
+
+    expect(line.unitMultiplier, 12);
+  });
+
   test('warningsForPicksTheLineItBelongsTo', () {
     expect(
       viewModel.warningsFor(draftIndex: 0, lineIndex: 1).single.code,

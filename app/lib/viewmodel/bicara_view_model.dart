@@ -46,6 +46,7 @@ class BicaraViewModel extends ChangeNotifier {
   BicaraViewModel({
     required this._speech,
     required this._draftRepository,
+    this._currentDrafts,
     SpeechBeepMuter? beepMuter,
     Duration? restartDelay,
   }) : _beepMuter = beepMuter ?? const SpeechBeepMuter(),
@@ -53,6 +54,9 @@ class BicaraViewModel extends ChangeNotifier {
 
   final SpeechToText _speech;
   final DraftRepository _draftRepository;
+
+  /// Set when Bicara revises an open draft instead of starting a new one.
+  final List<Draft>? _currentDrafts;
   final SpeechBeepMuter _beepMuter;
   final Duration _restartDelay;
 
@@ -138,7 +142,10 @@ class BicaraViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      return await _draftRepository.readTranscript(transcript);
+      return await _draftRepository.readTranscript(
+        transcript,
+        currentDrafts: _currentDrafts,
+      );
     } on ApiException catch (error) {
       _errorMessage = error.message;
       return null;
