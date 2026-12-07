@@ -473,6 +473,8 @@ class DraftLineEntry extends StatelessWidget {
             PriceKind.sell => 'Harga jual',
             PriceKind.buy => 'Harga beli',
           }),
+        if (line.sellPrice case final sellPrice?)
+          TagChip('Harga jual ${groupThousands(sellPrice)}'),
         if (line.categoryName case final categoryName?) TagChip(categoryName),
       ],
       trailing: IconButton(
