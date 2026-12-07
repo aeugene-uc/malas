@@ -5,6 +5,7 @@ import 'package:malas/data/api_client.dart';
 import 'package:malas/data/mock_bodies.dart';
 import 'package:malas/data/store_repository.dart';
 import 'package:malas/model/account.dart';
+import 'package:malas/model/draft.dart';
 import 'package:malas/model/item.dart';
 import 'package:malas/viewmodel/items_view_model.dart';
 import 'package:malas/viewmodel/settings_view_model.dart';
@@ -108,6 +109,99 @@ void main() {
   group('items', () {
     ItemsViewModel buildItems() =>
         ItemsViewModel(storeRepository: StoreRepository(apiClient));
+
+    AiReadResult heard(Map<String, Object?> line) => AiReadResult.fromJson({
+      'inputId': 'input-1',
+      'drafts': [
+        {
+          'direction': 'IN',
+          'total': 0,
+          'source': 'VOICE',
+          'lines': [
+            {
+              'itemId': null,
+              'categoryId': null,
+              'unit': null,
+              'unitPrice': null,
+              'lineTotal': null,
+              'quantity': null,
+              ...line,
+            },
+          ],
+          'payments': <Object>[],
+        },
+      ],
+      'warnings': <Object>[],
+    });
+
+    test('aSpokenNewItemFillsItsNameUnitAndPricePerUnit', () async {
+      final items = buildItems();
+      await items.load();
+
+      final prefill = items.prefillFrom(
+        heard({'itemName': 'kopi susu', 'unit': 'gelas', 'unitPrice': 15000}),
+      )!;
+
+      expect(prefill.name, 'Kopi Susu');
+      expect(prefill.savedItem, isNull);
+      expect(prefill.unit, 'gelas');
+      expect(prefill.price, 15000);
+    });
+
+    test('aSpokenSavedItemUpdatesItWhateverTheCase', () async {
+      final items = buildItems();
+      await items.load();
+
+      final prefill = items.prefillFrom(
+        heard({
+          'itemName': 'NASI  GORENG',
+          'quantity': '1',
+          'lineTotal': 18000,
+        }),
+      )!;
+
+      expect(prefill.savedItem?.name, 'Nasi goreng');
+      expect(prefill.price, 18000);
+    });
+
+    test('aTotalForSeveralUnitsIsNoUnitPrice', () async {
+      final items = buildItems();
+      await items.load();
+
+      final prefill = items.prefillFrom(
+        heard({'itemName': 'es teh', 'quantity': '3', 'lineTotal': 15000}),
+      )!;
+
+      expect(prefill.price, isNull);
+    });
+
+    test('aSpokenPackSizeCarriesItsConversion', () async {
+      final items = buildItems();
+      await items.load();
+
+      final prefill = items.prefillFrom(
+        heard({
+          'itemName': 'aqua',
+          'unit': 'dos',
+          'proposedUnitConversion': {
+            'unit': 'dos',
+            'equals': 6,
+            'baseUnit': 'botol',
+          },
+        }),
+      )!;
+
+      expect(prefill.conversion?.unit, 'dos');
+      expect(prefill.conversion?.equals, 6);
+      expect(prefill.conversion?.baseUnit, 'botol');
+    });
+
+    test('nothingToFillWhenNoItemWasHeard', () async {
+      final items = buildItems();
+      await items.load();
+
+      expect(items.prefillFrom(heard({'itemName': null})), isNull);
+    });
 
     test('savesThePriceAsTypedWithThousandsDots', () async {
       final items = buildItems();

@@ -127,7 +127,7 @@ class SettingsView extends StatelessWidget {
                 _SettingsCard(
                   rows: [
                     _SettingRow(
-                      label: 'Barang dan satuan',
+                      label: 'Barang & Jasa',
                       onTap: () =>
                           Navigator.of(context).push(ItemsView.route()),
                     ),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/store_repository.dart';
 import '../../model/item.dart';
+import '../bicara/bicara_view.dart';
 import '../../viewmodel/items_view_model.dart';
 import '../format.dart';
 import '../theme/brand_header.dart';
@@ -33,7 +34,7 @@ class ItemsView extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           BrandHeader(
-            title: 'Barang dan satuan',
+            title: 'Barang & Jasa',
             height: _formHeaderHeight,
             actions: [
               IconButton(
@@ -68,12 +69,28 @@ class ItemsView extends StatelessWidget {
               _ => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  LipButton(
-                    label: 'Tambah barang',
-                    icon: MalasIcons.plus,
-                    variant: LipVariant.secondary,
-                    isSmall: true,
-                    onPressed: () => _openItemSheet(context, null),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LipButton(
+                          label: 'Tambah barang',
+                          icon: MalasIcons.plus,
+                          variant: LipVariant.secondary,
+                          isSmall: true,
+                          onPressed: () => _openItemSheet(context, null),
+                        ),
+                      ),
+                      const SizedBox(width: MalasSpace.s8),
+                      Expanded(
+                        child: LipButton(
+                          label: 'Bicara',
+                          icon: MalasIcons.microphone,
+                          variant: LipVariant.secondary,
+                          isSmall: true,
+                          onPressed: () => _addBySpeech(context),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: MalasSpace.s16),
                   const SectionHeader(title: 'Barang'),
@@ -98,8 +115,28 @@ class ItemsView extends StatelessWidget {
     );
   }
 
+  /// The owner says the item; the sheet opens filled in for them to check.
+  Future<void> _addBySpeech(BuildContext context) async {
+    final viewModel = context.read<ItemsViewModel>();
+    final readResult = await Navigator.of(context)
+        .push(BicaraView.route(hasOtherModes: false));
+    if (readResult == null || !context.mounted) return;
+    final prefill = viewModel.prefillFrom(readResult);
+    if (prefill == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nama barang tidak terdengar')),
+      );
+      return;
+    }
+    await _openItemSheet(context, prefill.savedItem, prefill: prefill);
+  }
+
   /// §4.2: a sheet instead of a dialog.
-  Future<void> _openItemSheet(BuildContext context, Item? item) {
+  Future<void> _openItemSheet(
+    BuildContext context,
+    Item? item, {
+    ItemPrefill? prefill,
+  }) {
     final viewModel = context.read<ItemsViewModel>();
     viewModel.clearError();
     return showModalBottomSheet<void>(
@@ -107,7 +144,7 @@ class ItemsView extends StatelessWidget {
       isScrollControlled: true,
       builder: (_) => ChangeNotifierProvider.value(
         value: viewModel,
-        child: _ItemSheet(item: item),
+        child: _ItemSheet(item: item, prefill: prefill),
       ),
     );
   }
@@ -167,10 +204,7 @@ class _Skeleton extends StatelessWidget {
         for (var index = 0; index < _skeletonRowCount; index++)
           const Padding(
             padding: EdgeInsets.only(bottom: MalasSpace.s12),
-            child: SkeletonBlock(
-              height: MalasSize.row,
-              radius: MalasRadius.lg,
-            ),
+            child: SkeletonBlock(height: MalasSize.row, radius: MalasRadius.lg),
           ),
       ],
     );
@@ -178,9 +212,10 @@ class _Skeleton extends StatelessWidget {
 }
 
 class _ItemSheet extends StatefulWidget {
-  const _ItemSheet({required this.item});
+  const _ItemSheet({required this.item, required this.prefill});
 
   final Item? item;
+  final ItemPrefill? prefill;
 
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
@@ -188,23 +223,41 @@ class _ItemSheet extends StatefulWidget {
 
 class _ItemSheetState extends State<_ItemSheet> {
   late final _nameController = TextEditingController(
-    text: widget.item?.name ?? '',
+    text: widget.item?.name ?? widget.prefill?.name ?? '',
   );
   late final _priceController = TextEditingController(
-    text: widget.item?.savedPrice == null
-        ? ''
-        : groupThousands(widget.item!.savedPrice!),
+    text: switch (_hasConversion
+        ? widget.item?.savedPrice
+        : widget.prefill?.price ?? widget.item?.savedPrice) {
+      final price? => groupThousands(price),
+      null => '',
+    },
   );
-  final _unitNameController = TextEditingController();
-  final _unitMultiplierController = TextEditingController(text: '1');
+  late final _unitNameController = TextEditingController(
+    text: widget.prefill?.conversion?.unit ?? '',
+  );
+  late final _unitMultiplierController = TextEditingController(
+    text: switch (widget.prefill?.conversion) {
+      final conversion? => _formatMultiplier(conversion.equals),
+      null => '1',
+    },
+  );
   final _unitSellPriceController = TextEditingController();
   final _unitBuyPriceController = TextEditingController();
-  late String? _unit = widget.item?.unit ?? 'pcs';
+  late String? _unit =
+      widget.item?.unit ??
+      widget.prefill?.conversion?.baseUnit ??
+      widget.prefill?.unit ??
+      'pcs';
   late bool _trackStock = widget.item?.trackStock ?? true;
   Item? _createdItem;
   bool _isSaving = false;
 
   Item? get _activeItem => widget.item ?? _createdItem;
+
+  /// A spoken pack size ("1 dos isi 6 botol"): the price heard is the pack's,
+  /// not the base unit's, so it isn't put in Harga dasar.
+  bool get _hasConversion => widget.prefill?.conversion != null;
 
   @override
   void dispose() {

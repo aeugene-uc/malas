@@ -5,7 +5,7 @@ import '../data/store_repository.dart';
 import '../model/draft.dart';
 import '../model/item.dart';
 
-/// "Barang dan satuan" in Settings: rename, re-price, delete items, and
+/// "Barang & Jasa" in Settings: rename, re-price, delete items, and
 /// manage flexible bundle-to-pieces unit conversions (e.g. 1 dus = 6 pcs).
 class ItemsViewModel extends ChangeNotifier {
   ItemsViewModel({required this._storeRepository});
@@ -43,6 +43,25 @@ class ItemsViewModel extends ChangeNotifier {
       for (final conversion in _unitConversions)
         if (conversion.normalisedItemName == key) conversion,
     ];
+  }
+
+  /// The first line of a spoken entry ("kopi susu 15 ribu per gelas"), as
+  /// the item sheet's starting values. Null when no item name was heard.
+  ItemPrefill? prefillFrom(AiReadResult readResult) {
+    final line = readResult.drafts.expand((draft) => draft.lines).firstOrNull;
+    final name = line?.itemName;
+    if (line == null || name == null) return null;
+    final savedItem = _items
+        .where((item) => _normalise(item.name) == _normalise(name))
+        .firstOrNull;
+    final isOneUnit = line.quantity == null || line.quantity == '1';
+    return ItemPrefill(
+      name: name,
+      savedItem: savedItem,
+      unit: line.unit,
+      price: line.unitPrice ?? (isOneUnit ? line.lineTotal : null),
+      conversion: line.proposedUnitConversion,
+    );
   }
 
   void clearError() {
@@ -244,3 +263,25 @@ class ItemsViewModel extends ChangeNotifier {
     }
   }
 }
+
+/// What a spoken entry fills into the item sheet before the owner saves it.
+class ItemPrefill {
+  const ItemPrefill({
+    required this.name,
+    required this.savedItem,
+    required this.unit,
+    required this.price,
+    required this.conversion,
+  });
+
+  final String name;
+
+  /// The store's item with the same name, so the entry updates it.
+  final Item? savedItem;
+  final String? unit;
+  final int? price;
+  final ProposedUnitConversion? conversion;
+}
+
+String _normalise(String name) =>
+    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
