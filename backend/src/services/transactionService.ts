@@ -25,6 +25,7 @@ export type SaveLine = {
   unitPrice: number | null;
   lineTotal: number | null;
   unitMultiplier?: number | null;
+  unitBaseUnit?: string | null;
 };
 
 export type SavePayment = { date: string; amount: number; label: string | null };
@@ -310,6 +311,8 @@ async function resolveLine(
   const effectiveUnit = line.unit ?? item?.unit ?? null;
   if (line.unitMultiplier != null && line.unitMultiplier > 0 && item !== null && effectiveUnit !== null) {
     const unitName = effectiveUnit.toLowerCase();
+    const trimmedBase = line.unitBaseUnit?.trim().toLowerCase() ?? "";
+    const baseUnit = trimmedBase.length > 0 ? trimmedBase : "pcs";
     await tx.itemUnitConversion.upsert({
       where: {
         storeId_normalisedItemName_unitName: {
@@ -323,10 +326,11 @@ async function resolveLine(
         normalisedItemName: item.normalisedName,
         unitName,
         multiplier: line.unitMultiplier,
-        baseUnit: "pcs",
+        baseUnit,
       },
       update: {
         multiplier: line.unitMultiplier,
+        ...(trimmedBase.length > 0 ? { baseUnit } : {}),
       },
     });
   }

@@ -92,6 +92,7 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
       unitMultiplier = rawMultiplier;
     }
   }
+  const unitBaseUnit = readOptionalText(line.unitBaseUnit, `${prefix}.unitBaseUnit`, fields, 20) ?? null;
   return {
     itemId: readOptionalId(line.itemId, `${prefix}.itemId`, fields) ?? null,
     itemName: readOptionalText(line.itemName, `${prefix}.itemName`, fields, 80) ?? null,
@@ -101,6 +102,7 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     unitPrice: readPrice(line.unitPrice ?? null, `${prefix}.unitPrice`, fields) ?? null,
     lineTotal: readOptionalMoney(line.lineTotal, `${prefix}.lineTotal`, fields) ?? null,
     ...(unitMultiplier === null ? {} : { unitMultiplier }),
+    ...(unitBaseUnit === null ? {} : { unitBaseUnit }),
   };
 }
 

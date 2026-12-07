@@ -112,3 +112,30 @@ test("validatesOptionalClarificationsAndDefaultsToEmptyArray", () => {
     /2 to 4 choices/,
   );
 });
+
+test("validatesPriceKindAndProposedUnitConversionAndDocumentsThemInPrompt", () => {
+  const [line] = validateHeardLines({
+    lines: [
+      {
+        direction: "OUT",
+        name: "aqua",
+        quantityText: "2",
+        unit: "dos",
+        amountText: "80 ribu",
+        priceKind: "BUY",
+        proposedUnitConversion: { unit: "Dos", equals: 6, baseUnit: "Botol" },
+        confidence: 0.9,
+      },
+    ],
+  });
+  assert.equal(line?.priceKind, "BUY");
+  assert.deepEqual(line?.proposedUnitConversion, { unit: "dos", equals: 6, baseUnit: "botol" });
+
+  assert.throws(() => validateHeardLines({ lines: [{ ...validLine, priceKind: "GROSIR" }] }), /priceKind/);
+  assert.throws(
+    () => validateHeardLines({ lines: [{ ...validLine, proposedUnitConversion: { unit: "dos", equals: 0, baseUnit: "botol" } }] }),
+    /equals/,
+  );
+  assert.match(VOICE_SYSTEM_PROMPT, /proposedUnitConversion/);
+  assert.match(VOICE_SYSTEM_PROMPT, /Pak Budi beli es teh 3 gelas/);
+});

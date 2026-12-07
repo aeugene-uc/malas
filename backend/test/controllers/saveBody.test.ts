@@ -80,3 +80,12 @@ test("refusesAnEntryWithNoLinesAndNoAmount", () => {
 test("knowsWhichDatesAreRealDays", () => {
   assert.deepEqual([isCalendarDate("2028-02-29"), isCalendarDate("2026-02-29"), isCalendarDate("2026-11-16T00:00:00Z"), isCalendarDate("2026-13-01")], [true, false, false, false]);
 });
+
+test("readsUnitMultiplierAndUnitBaseUnitForProposedUnitConversion", () => {
+  const parsed = readSaveRequest({
+    ...KETIK_BODY,
+    lines: [{ itemName: "Aqua", quantity: "2", unit: "dos", lineTotal: 80000, unitMultiplier: 6, unitBaseUnit: "botol" }],
+  });
+  assert.equal(parsed.lines[0]?.unitMultiplier, 6);
+  assert.equal(parsed.lines[0]?.unitBaseUnit, "botol");
+});

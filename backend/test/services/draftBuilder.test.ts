@@ -13,6 +13,8 @@ function heard(overrides: Partial<HeardLine>): HeardLine {
     unit: null,
     unitPriceText: null,
     amountText: null,
+    priceKind: null,
+    proposedUnitConversion: null,
     paidText: null,
     person: null,
     dueInDays: null,
@@ -638,4 +640,118 @@ test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
     saved,
   });
   assert.deepEqual([fallback.drafts[0]?.lines[0]?.quantity, fallback.drafts[0]?.lines[0]?.unit], ["48", "pcs"]);
+});
+
+test("preservesSavedItemBaseUnitLikeLusinAndHonorsPriceKindAndProposedUnitConversion", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [savedItemKey("IN", "Telur"), { id: "item-telur", name: "Telur", categoryId: "cat-jual", unit: "lusin", savedPrice: 28_000 }],
+      [savedItemKey("IN", "Aqua"), { id: "item-aqua", name: "Aqua", categoryId: "cat-jual", unit: "botol", savedPrice: 4_000 }],
+    ]),
+    personIdsByName: new Map(),
+    unitConversionsByKey: new Map([
+      [unitConversionKey("Aqua", "krat"), { multiplier: 24, baseUnit: "botol", sellPrice: 80_000, buyPrice: 65_000 }],
+    ]),
+  };
+
+  // Saved base unit "lusin" (without an ItemUnitConversion row) stays "4 lusin", not "48 pcs".
+  const telur = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "telur", quantityText: "4 lusin" })],
+    source: "VOICE",
+    inputId: "in-11",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual(
+    [telur.drafts[0]?.lines[0]?.quantity, telur.drafts[0]?.lines[0]?.unit, telur.drafts[0]?.lines[0]?.unitPrice, telur.drafts[0]?.lines[0]?.lineTotal],
+    ["4", "lusin", 28_000, 112_000],
+  );
+
+  // Explicit priceKind "BUY" picks buyPrice from saved unit conversion even on IN, and preserves priceKind on DraftLine.
+  const buyOverride = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "Aqua", quantityText: "2", unit: "krat", priceKind: "BUY" })],
+    source: "VOICE",
+    inputId: "in-12",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual(
+    [buyOverride.drafts[0]?.lines[0]?.priceKind, buyOverride.drafts[0]?.lines[0]?.unitPrice, buyOverride.drafts[0]?.lines[0]?.lineTotal],
+    ["BUY", 65_000, 130_000],
+  );
+
+  // Proposed unit conversion ("1 dos isi 6 botol") is kept on DraftLine and suppresses redundant generic unitConversion clarification.
+  const proposed = buildDrafts({
+    heardLines: [
+      heard({
+        direction: "OUT",
+        name: "Aqua",
+        quantityText: "2",
+        unit: "dos",
+        amountText: "80 ribu",
+        proposedUnitConversion: { unit: "dos", equals: 6, baseUnit: "botol" },
+      }),
+    ],
+    source: "VOICE",
+    inputId: "in-13",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual(proposed.drafts[0]?.lines[0]?.proposedUnitConversion, { unit: "dos", equals: 6, baseUnit: "botol" });
+  assert.equal(proposed.clarifications.filter((c) => c.field === "unitConversion").length, 0);
+
+  // Exact duplicate of an already-saved conversion is suppressed so the owner isn't asked again.
+  const duplicate = buildDrafts({
+    heardLines: [
+      heard({
+        direction: "OUT",
+        name: "Aqua",
+        quantityText: "1",
+        unit: "krat",
+        amountText: "65 ribu",
+        proposedUnitConversion: { unit: "krat", equals: 24, baseUnit: "botol" },
+      }),
+    ],
+    source: "VOICE",
+    inputId: "in-14",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.equal(duplicate.drafts[0]?.lines[0]?.proposedUnitConversion, null);
+});
+
+test("buildsCodeComputedLineTotalClarificationWhenPriceAmbiguous", () => {
+  const { drafts, clarifications } = build([
+    heard({ direction: "OUT", name: "gula", quantityText: "2 kg", amountText: "30 ribu", priceAmbiguous: true }),
+  ]);
+  assert.equal(drafts[0]?.lines[0]?.lineTotal, 30_000);
+  const priceClarification = clarifications.find((c) => c.field === "lineTotal");
+  assert.ok(priceClarification, "expected code-computed lineTotal clarification");
+  assert.deepEqual(
+    priceClarification.options.map((o) => o.value),
+    ["30000", "60000"],
+  );
+});
+
+test("keepsOpenUnitsAsSpokenAndCanonicalisesKiloToKg", () => {
+  const { drafts } = build([
+    heard({ direction: "IN", name: "kopi susu", quantityText: "3", unit: "gelas", unitPriceText: "15 ribu" }),
+    heard({ direction: "IN", name: "potong rambut", quantityText: "2", unit: "kali", unitPriceText: "25 ribu" }),
+    heard({ direction: "IN", name: "keripik", quantityText: "5 bungkus", unit: null, unitPriceText: "5 ribu" }),
+    heard({ direction: "OUT", name: "gula", quantityText: "5", unit: "kilo", unitPriceText: "16 ribu" }),
+  ]);
+  const inLines = drafts.find((d) => d.direction === "IN")?.lines ?? [];
+  const outLines = drafts.find((d) => d.direction === "OUT")?.lines ?? [];
+  assert.deepEqual(
+    inLines.map((l) => [l.itemName, l.quantity, l.unit, l.lineTotal]),
+    [
+      ["kopi susu", "3", "gelas", 45_000],
+      ["potong rambut", "2", "kali", 50_000],
+      ["keripik", "5", "bungkus", 25_000],
+    ],
+  );
+  assert.deepEqual(
+    outLines.map((l) => [l.itemName, l.quantity, l.unit, l.lineTotal]),
+    [["gula", "5", "kg", 80_000]],
+  );
 });
