@@ -110,6 +110,7 @@ class DraftViewModel extends ChangeNotifier {
     line
       ..unit = proposal.unit
       ..unitMultiplier = equals ?? proposal.equals
+      ..unitBaseUnit = proposal.baseUnit
       ..proposedUnitConversion = null;
     notifyListeners();
   }

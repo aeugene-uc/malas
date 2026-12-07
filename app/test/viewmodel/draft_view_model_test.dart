@@ -178,6 +178,7 @@ void main() {
     expect(line.unitMultiplier, 6);
     expect(line.proposedUnitConversion, isNull);
     expect(line.toJson()['unitMultiplier'], 6);
+    expect(line.toJson()['unitBaseUnit'], 'botol');
   });
 
   test('ubahKeepsTheOwnersPackSize', () {
