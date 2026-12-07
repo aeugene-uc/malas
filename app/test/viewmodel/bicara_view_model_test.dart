@@ -254,4 +254,60 @@ void main() {
     expect(viewModel.transcript, 'jual teh pucuk 3 botol');
     expect(viewModel.isListening, isFalse);
   });
+
+  test('appendsWhenDictationStartsANewSentenceWithoutFinalOrDone', () async {
+    final viewModel = buildViewModel();
+
+    await viewModel.startListening();
+    speech.hear('jual teh pucuk 2 dus', isFinal: false);
+    speech.hear('sama kopi 3 renceng', isFinal: false);
+    await viewModel.stopListening();
+
+    expect(
+      viewModel.transcript,
+      'jual teh pucuk 2 dus sama kopi 3 renceng',
+    );
+  });
+
+  test('doesNotDuplicateWhenMicIsTappedAgainBeforeLateFinalArrives', () async {
+    final viewModel = buildViewModel();
+
+    await viewModel.startListening();
+    speech.hear('jual teh pucuk 2 dus', isFinal: false);
+    await viewModel.stopListening();
+    // User taps the mic button again right away before Android delivers the
+    // late finalResult from the previous session.
+    await viewModel.startListening();
+    speech.hear('jual teh pucuk 2 dus', isFinal: true);
+    speech.hear('beli gula 2 kilo', isFinal: true);
+    await viewModel.stopListening();
+
+    expect(
+      viewModel.transcript,
+      'jual teh pucuk 2 dus beli gula 2 kilo',
+    );
+  });
+
+  test('commitsOnNotListeningAndAppendsOnImmediateRestart', () {
+    fakeAsync((async) {
+      final viewModel = buildViewModel(restartDelay: defaultRestartDelay);
+
+      viewModel.startListening();
+      async.flushMicrotasks();
+      speech.hear('jual teh pucuk 2 dus', isFinal: false);
+      speech.reportStatus(SpeechToText.notListeningStatus);
+      // Even before restart timer fires, sentence 1 is already committed.
+      expect(viewModel.transcript, 'jual teh pucuk 2 dus');
+
+      async.elapse(missingDoneWait + defaultRestartDelay);
+      async.flushMicrotasks();
+      expect(speech.listenCount, 2);
+
+      speech.hear('beli gula 2 kilo', isFinal: false);
+      expect(
+        viewModel.transcript,
+        'jual teh pucuk 2 dus beli gula 2 kilo',
+      );
+    });
+  });
 }

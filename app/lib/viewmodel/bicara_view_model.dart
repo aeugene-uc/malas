@@ -98,7 +98,6 @@ class BicaraViewModel extends ChangeNotifier {
       return;
     }
     _isStopRequested = false;
-    _partKeptWithoutDone = null;
     _isListening = true;
     notifyListeners();
     await _listen();
@@ -198,17 +197,34 @@ class BicaraViewModel extends ChangeNotifier {
       }
       return;
     }
+    final compWords = _comparable(words);
     final keptPart = _partKeptWithoutDone;
-    if (result.finalResult && keptPart != null) {
-      _partKeptWithoutDone = null;
-      // The final words of the part the fallback or stop ended came in late.
-      // They complete that part, not start a new one.
-      if (_comparable(words).startsWith(_comparable(keptPart))) {
+    if (keptPart != null && _finishedParts.isNotEmpty) {
+      final compKept = _comparable(keptPart);
+      if (compWords == compKept || compKept.startsWith(compWords)) {
+        // Late duplicate or shorter echo of the part already committed on
+        // stop / notListening: ignore so clicking mic again never duplicates.
+        if (result.finalResult) _partKeptWithoutDone = null;
+        return;
+      }
+      if (compWords.startsWith(compKept)) {
+        // The final or extended words of the committed part arrived late.
+        // Update that part in place rather than appending a second copy.
         _finishedParts[_finishedParts.length - 1] = words;
+        _partKeptWithoutDone = result.finalResult ? null : words;
         _currentPart = '';
         notifyListeners();
         return;
       }
+      // Genuinely new utterance: keep the old committed part and append below.
+      _partKeptWithoutDone = null;
+    }
+    // If Android starts a brand new utterance in dictation mode without sending
+    // finalResult or done for the previous one, commit _currentPart first so
+    // the new words append instead of overwriting what was already heard.
+    final prev = _currentPart.trim();
+    if (prev.isNotEmpty && _isNewUtterance(prev, words)) {
+      _finishCurrentPart();
     }
     _currentPart = words;
     if (result.finalResult) _finishCurrentPart();
@@ -218,10 +234,18 @@ class BicaraViewModel extends ChangeNotifier {
   void _onStatus(String status) {
     if (_isDisposed) return;
     if (status == SpeechToText.notListeningStatus) {
+      // Commit any partial words right away so a subsequent utterance or
+      // restart can never overwrite them, while keeping _partKeptWithoutDone
+      // so a late final result updates in place instead of duplicating.
+      final keptPart = _currentPart.trim();
+      if (keptPart.isNotEmpty) {
+        _finishCurrentPart();
+        _partKeptWithoutDone = keptPart;
+        notifyListeners();
+      }
       // speech_to_text holds back "done" while the latest result is partial
-      // and never sends it if Android drops the final one, which left
-      // Bicara silent after a sentence. Waiting a moment lets a late final
-      // result arrive first.
+      // and never sends it if Android drops the final one. Waiting briefly
+      // lets a late final result arrive first before restarting.
       _endFallback?.cancel();
       _endFallback = Timer(missingDoneWait, _endWithoutDone);
     }
@@ -259,12 +283,21 @@ class BicaraViewModel extends ChangeNotifier {
   void _endWithoutDone() {
     final keptPart = _currentPart.trim();
     _onRecognitionEnded();
-    _partKeptWithoutDone = keptPart.isEmpty ? null : keptPart;
+    if (keptPart.isNotEmpty) {
+      _partKeptWithoutDone = keptPart;
+    }
   }
 
   void _finishCurrentPart() {
     final finishedPart = _currentPart.trim();
-    if (finishedPart.isNotEmpty) _finishedParts.add(finishedPart);
+    if (finishedPart.isNotEmpty) {
+      final isDuplicateOfLast =
+          _finishedParts.isNotEmpty &&
+          _comparable(_finishedParts.last) == _comparable(finishedPart);
+      if (!isDuplicateOfLast) {
+        _finishedParts.add(finishedPart);
+      }
+    }
     _currentPart = '';
   }
 
@@ -285,13 +318,29 @@ String _comparable(String words) => words
     .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '')
     .trim();
 
+/// True when [next] looks like a new sentence rather than an incremental
+/// update of [prev] (for example when Android dictation resets recognizedWords
+/// after a pause without emitting finalResult).
+bool _isNewUtterance(String prev, String next) {
+  final compPrev = _comparable(prev);
+  final compNext = _comparable(next);
+  if (compPrev.isEmpty || compNext.isEmpty) return false;
+  if (compNext.startsWith(compPrev) || compPrev.startsWith(compNext)) {
+    return false;
+  }
+  final prevWords = compPrev.split(RegExp(r'\s+'));
+  final nextWords = compNext.split(RegExp(r'\s+'));
+  if (prevWords.length < 2) return false;
+  return prevWords.first != nextWords.first;
+}
+
 /// How long after "notListening" or a timeout error a missing "done" counts as
 /// the end of a recognition segment.
-const Duration missingDoneWait = Duration(seconds: 1);
+const Duration missingDoneWait = Duration(milliseconds: 350);
 
 /// Short cooldown before restarting Android's SpeechRecognizer so the previous
 /// session finishes tearing down instead of failing with error_busy.
-const Duration defaultRestartDelay = Duration(milliseconds: 250);
+const Duration defaultRestartDelay = Duration(milliseconds: 150);
 
 /// How long stream volume stays muted around SpeechRecognizer startListening
 /// so the activation beep is silenced without muting the phone afterward.
