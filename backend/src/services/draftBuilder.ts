@@ -15,10 +15,16 @@ export type InputSource = "VOICE" | "PHOTO" | "NOTEBOOK";
 // What the store already has, keyed with savedItemKey and normaliseName. Spec
 // §7.3: a known name is matched silently and code fills its price.
 export type SavedItem = { id: string; name?: string; categoryId: string | null; unit: string | null; savedPrice: number | null };
-export type SavedUnitConversion = { multiplier: number; baseUnit: string | null };
+export type SavedUnitConversion = {
+  multiplier: number;
+  baseUnit: string | null;
+  sellPrice?: number | null;
+  buyPrice?: number | null;
+};
 export type SavedRecords = {
   itemsByKey: Map<string, SavedItem>;
   personIdsByName: Map<string, string>;
+  personNames?: string[];
   categories?: SavedCategory[];
   unitConversionsByKey?: Map<string, SavedUnitConversion>;
   businessTypes?: string[];
@@ -35,14 +41,67 @@ export const BUNDLE_UNITS = [
   "krat",
   "karton",
   "renteng",
+  "renceng",
   "karung",
   "bal",
+  "peti",
+  "tray",
+  "keranjang",
 ] as const;
 
 const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
 
 export function unitConversionKey(itemName: string, unitName: string): string {
   return `${normaliseName(itemName)}|${unitName.toLowerCase()}`;
+}
+
+const MAX_PROMPT_ITEMS = 60;
+const MAX_PROMPT_PEOPLE = 40;
+
+export function formatStoreCatalogContext(saved?: SavedRecords): string | null {
+  if (saved === undefined) return null;
+  const lines: string[] = [];
+
+  const unitsByItemName = new Map<string, { displayName: string; units: Set<string> }>();
+  for (const [key, item] of saved.itemsByKey.entries()) {
+    const normalised = key.slice(key.indexOf("|") + 1);
+    const existing = unitsByItemName.get(normalised) ?? {
+      displayName: item.name ?? normalised,
+      units: new Set<string>(),
+    };
+    if (item.unit !== null && item.unit.trim().length > 0) {
+      existing.units.add(item.unit.trim());
+    }
+    unitsByItemName.set(normalised, existing);
+  }
+  if (saved.unitConversionsByKey !== undefined) {
+    for (const [key, conv] of saved.unitConversionsByKey.entries()) {
+      const sep = key.indexOf("|");
+      if (sep <= 0) continue;
+      const normalised = key.slice(0, sep);
+      const unitName = key.slice(sep + 1);
+      const existing = unitsByItemName.get(normalised) ?? {
+        displayName: normalised,
+        units: new Set<string>(),
+      };
+      const base = conv.baseUnit ?? "pcs";
+      existing.units.add(`${unitName}=${conv.multiplier}${base}`);
+      unitsByItemName.set(normalised, existing);
+    }
+  }
+  if (unitsByItemName.size > 0) {
+    const itemSummaries = [...unitsByItemName.values()]
+      .slice(0, MAX_PROMPT_ITEMS)
+      .map((entry) => (entry.units.size > 0 ? `${entry.displayName} (${[...entry.units].join(", ")})` : entry.displayName));
+    lines.push(`Daftar barang & satuan toko: ${itemSummaries.join("; ")}.`);
+  }
+  if (saved.paymentMethods !== undefined && saved.paymentMethods.length > 0) {
+    lines.push(`Metode pembayaran toko: ${saved.paymentMethods.join(", ")}.`);
+  }
+  if (saved.personNames !== undefined && saved.personNames.length > 0) {
+    lines.push(`Kontak toko: ${saved.personNames.slice(0, MAX_PROMPT_PEOPLE).join(", ")}.`);
+  }
+  return lines.length > 0 ? lines.join("\n") : null;
 }
 
 // A sold item and a bought item can share a name ("gula" sold and bought), so
@@ -309,32 +368,59 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
   const heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
   const amount = convert(amountText, parseRupiah, "amount", unclearFields);
-  const savedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
-  // Spec §7.3: code fills prices from saved items when none was said.
-  const unitPrice = heardUnitPrice ?? savedItem?.savedPrice ?? null;
+  const sameDirSavedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
+  const otherDirection = heard.direction === "IN" ? "OUT" : "IN";
+  const crossDirSavedItem =
+    sameDirSavedItem !== undefined || heard.name === null
+      ? undefined
+      : saved.itemsByKey.get(savedItemKey(otherDirection, heard.name));
+  const savedItem = sameDirSavedItem ?? crossDirSavedItem;
   const itemName = savedItem?.name ?? heard.name;
   const resolvedCategory = resolveCategory({
     direction: heard.direction,
-    savedCategoryId: savedItem?.categoryId ?? null,
+    savedCategoryId: sameDirSavedItem?.categoryId ?? null,
     categoryHint: heard.category,
     itemName,
     categories: saved.categories ?? [],
   });
 
-  const explicitUnit = quantity?.unit ?? readUnit(heard.unit) ?? savedItem?.unit ?? null;
+  const explicitUnit = quantity?.unit ?? readUnit(heard.unit, itemName, saved) ?? savedItem?.unit ?? null;
   const fallbackUnit =
     explicitUnit === null && quantity?.quantity != null && itemName !== null
       ? defaultUnitForBusinessTypes(saved.businessTypes)
       : null;
+  const resolvedUnit = explicitUnit ?? fallbackUnit;
+
+  // Resolve unit-specific sell/buy price when the line uses a saved unit
+  // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Never copy
+  // the base pcs price onto a bundle unit line.
+  const conversion =
+    itemName !== null && resolvedUnit !== null
+      ? saved.unitConversionsByKey?.get(unitConversionKey(itemName, resolvedUnit))
+      : undefined;
+  let savedUnitPrice: number | null = null;
+  if (conversion !== undefined) {
+    savedUnitPrice = heard.direction === "IN" ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
+  } else if (
+    resolvedUnit !== null &&
+    BUNDLE_UNIT_SET.has(resolvedUnit.toLowerCase()) &&
+    savedItem?.unit?.toLowerCase() !== resolvedUnit.toLowerCase()
+  ) {
+    savedUnitPrice = null;
+  } else {
+    savedUnitPrice = sameDirSavedItem?.savedPrice ?? null;
+  }
+  // Spec §7.3: code fills prices from saved items/units when none was said.
+  const unitPrice = heardUnitPrice ?? savedUnitPrice;
 
   const line: DraftLine = {
     itemId: savedItem?.id ?? null,
     itemName,
-    categoryId: resolvedCategory?.id ?? savedItem?.categoryId ?? null,
+    categoryId: resolvedCategory?.id ?? sameDirSavedItem?.categoryId ?? null,
     categoryName: resolvedCategory?.name ?? null,
     categoryHint: heard.category,
     quantity: quantity?.quantity ?? null,
-    unit: explicitUnit ?? fallbackUnit,
+    unit: resolvedUnit,
     unitPrice,
     lineTotal: computeLineTotal({ amount, quantity: quantity?.quantity ?? null, unitPrice }),
   };
@@ -417,12 +503,17 @@ function convert<T>(
   return value;
 }
 
-function readUnit(text: string | null): string | null {
+function readUnit(text: string | null, itemName: string | null, saved: SavedRecords): string | null {
   if (text === null) return null;
-  const lower = text.toLowerCase();
+  const lower = text.trim().toLowerCase();
+  if (lower.length === 0) return null;
   const standard = UNITS.find((unit) => unit === lower);
   if (standard !== undefined) return standard;
-  return BUNDLE_UNIT_SET.has(lower) ? lower : null;
+  if (BUNDLE_UNIT_SET.has(lower)) return lower;
+  if (itemName !== null && saved.unitConversionsByKey?.has(unitConversionKey(itemName, lower))) {
+    return lower;
+  }
+  return null;
 }
 
 // Spec §10: a spoken or printed total wins, otherwise quantity x unit price.

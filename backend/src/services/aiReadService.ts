@@ -79,7 +79,10 @@ async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
     prisma.item.findMany({ where: { storeId }, select: { id: true, name: true, normalisedName: true, kind: true, categoryId: true, unit: true, savedPrice: true } }),
     prisma.person.findMany({ where: { storeId }, select: { id: true, name: true } }),
     prisma.category.findMany({ where: { storeId }, select: { id: true, name: true, direction: true } }),
-    prisma.itemUnitConversion.findMany({ where: { storeId }, select: { normalisedItemName: true, unitName: true, multiplier: true, baseUnit: true } }),
+    prisma.itemUnitConversion.findMany({
+      where: { storeId },
+      select: { normalisedItemName: true, unitName: true, multiplier: true, baseUnit: true, savedPrice: true, buyPrice: true },
+    }),
   ]);
   const itemsByKey = new Map<string, SavedItem>();
   for (const item of items) {
@@ -104,7 +107,10 @@ async function loadSavedRecords(storeId: string): Promise<SavedRecords> {
     unitConversionsByKey.set(unitConversionKey(conversion.normalisedItemName, conversion.unitName), {
       multiplier: Number(conversion.multiplier),
       baseUnit: conversion.baseUnit,
+      sellPrice: conversion.savedPrice,
+      buyPrice: conversion.buyPrice,
     });
   }
-  return { itemsByKey, personIdsByName, categories, unitConversionsByKey };
+  const personNames = people.map((person) => person.name);
+  return { itemsByKey, personIdsByName, personNames, categories, unitConversionsByKey };
 }
