@@ -468,6 +468,11 @@ class DraftLineEntry extends StatelessWidget {
         if (lineTotal == null)
           const TagChip('Belum ada harga', tone: TagTone.perhatian),
         if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
+        if (line.priceKind case final priceKind?)
+          TagChip(switch (priceKind) {
+            PriceKind.sell => 'Harga jual',
+            PriceKind.buy => 'Harga beli',
+          }),
         if (line.categoryName case final categoryName?) TagChip(categoryName),
       ],
       trailing: IconButton(
