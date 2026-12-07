@@ -165,7 +165,7 @@ void main() {
 
     expect(find.text('Harga beli'), findsOneWidget);
     expect(find.text('Harga jual'), findsNothing);
-    expect(find.text('Harga jual 15.000'), findsOneWidget);
+    expect(find.text('Harga jual Rp 15.000'), findsOneWidget);
   });
 
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
