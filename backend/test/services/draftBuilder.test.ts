@@ -779,3 +779,21 @@ test("buildsAmbiguousPriceClarificationEvenWhenModelUsesUnitPriceText", () => {
     ["30000", "60000"],
   );
 });
+
+test("promotesSellPriceTextToUnitPriceOnInSalesLines", () => {
+  const { drafts } = build([
+    heard({
+      direction: "IN",
+      name: "es teh",
+      quantityText: "4",
+      unit: "gelas",
+      unitPriceText: null,
+      amountText: null,
+      priceKind: "SELL",
+      sellPriceText: "5 ribu",
+    }),
+  ]);
+  const line = drafts[0]?.lines[0];
+  assert.deepEqual([line?.unitPrice, line?.lineTotal, line?.priceKind], [5_000, 20_000, "SELL"]);
+  assert.equal("sellPrice" in (line ?? {}), false);
+});

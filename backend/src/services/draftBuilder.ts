@@ -500,8 +500,14 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     savedUnitPrice = priceDirSavedItem?.savedPrice ?? null;
   }
   // Spec §7.3: code fills prices from saved items/units when none was said.
-  const unitPrice = heardUnitPrice ?? savedUnitPrice;
-  const sellPrice = heard.sellPriceText == null ? null : parseRupiah(heard.sellPriceText);
+  // If a model places an IN sale's "harga jual" into sellPriceText instead of
+  // unitPriceText (e.g. Haiku on "jual es teh 4 gelas harga jual 5 ribu"),
+  // promote it to the line's unitPrice and omit the redundant paired sellPrice.
+  const parsedSellPrice = heard.sellPriceText == null ? null : parseRupiah(heard.sellPriceText);
+  const effectiveHeardUnitPrice =
+    heardUnitPrice ?? (heard.direction === "IN" && parsedSellPrice !== null ? parsedSellPrice : null);
+  const sellPrice = heard.direction === "IN" ? null : parsedSellPrice;
+  const unitPrice = effectiveHeardUnitPrice ?? savedUnitPrice;
   const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
