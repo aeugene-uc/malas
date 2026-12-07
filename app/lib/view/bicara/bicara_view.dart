@@ -19,7 +19,10 @@ class BicaraView extends StatelessWidget {
   final bool hasOtherModes;
 
   /// §4.1 F3: the record panel floats over the dimmed screen it came from.
-  static Route<AiReadResult> route({bool hasOtherModes = true}) {
+  static Route<AiReadResult> route({
+    bool hasOtherModes = true,
+    List<Draft>? currentDrafts,
+  }) {
     return PageRouteBuilder(
       opaque: false,
       barrierColor: MalasColors.scrim,
@@ -47,6 +50,7 @@ class BicaraView extends StatelessWidget {
         create: (_) => BicaraViewModel(
           speech: SpeechToText(),
           draftRepository: context.read<DraftRepository>(),
+          currentDrafts: currentDrafts,
         ),
         child: BicaraView(hasOtherModes: hasOtherModes),
       ),
