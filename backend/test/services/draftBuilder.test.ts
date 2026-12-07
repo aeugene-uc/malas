@@ -588,3 +588,54 @@ test("usesUnitConversionSellAndBuyPricesAcrossDirectionsAndSupportsCustomUnits",
   assert.ok(ctx?.includes("GoPay"));
   assert.ok(ctx?.includes("Ibu Sari"));
 });
+
+test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [
+        savedItemKey("IN", "Teh Pucuk Harum"),
+        { id: "item-teh", name: "Teh Pucuk Harum", categoryId: "cat-jual", unit: "pcs", savedPrice: 3500 },
+      ],
+    ]),
+    personIdsByName: new Map(),
+    unitConversionsByKey: new Map([
+      [unitConversionKey("Teh Pucuk Harum", "lusin"), { multiplier: 12, baseUnit: "pcs", sellPrice: 40000, buyPrice: 34000 }],
+    ]),
+  };
+
+  // Both { quantityText: "4", unit: "lusin" } and { quantityText: "4 lusin", unit: null }
+  // must preserve quantity "4", unit "lusin", and use the saved lusin price.
+  const separate = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "Teh Pucuk Harum", quantityText: "4", unit: "lusin" })],
+    source: "VOICE",
+    inputId: "in-8",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual(
+    [separate.drafts[0]?.lines[0]?.quantity, separate.drafts[0]?.lines[0]?.unit, separate.drafts[0]?.lines[0]?.unitPrice, separate.drafts[0]?.lines[0]?.lineTotal],
+    ["4", "lusin", 40000, 160000],
+  );
+
+  const combined = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "Teh Pucuk Harum", quantityText: "4 lusin", unit: null })],
+    source: "VOICE",
+    inputId: "in-9",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual(
+    [combined.drafts[0]?.lines[0]?.quantity, combined.drafts[0]?.lines[0]?.unit, combined.drafts[0]?.lines[0]?.unitPrice, combined.drafts[0]?.lines[0]?.lineTotal],
+    ["4", "lusin", 40000, 160000],
+  );
+
+  // When the item has NO saved lusin unit, fallback still converts "4 lusin" -> "48 pcs".
+  const fallback = buildDrafts({
+    heardLines: [heard({ direction: "IN", name: "Es Teh", quantityText: "4 lusin", unit: null })],
+    source: "VOICE",
+    inputId: "in-10",
+    todayBusinessDate: "2026-12-07",
+    saved,
+  });
+  assert.deepEqual([fallback.drafts[0]?.lines[0]?.quantity, fallback.drafts[0]?.lines[0]?.unit], ["48", "pcs"]);
+});
