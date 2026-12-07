@@ -9,6 +9,7 @@ import '../../model/draft.dart';
 import '../../model/item.dart';
 import '../../model/transaction.dart';
 import '../../viewmodel/draft_view_model.dart';
+import '../bicara/bicara_view.dart';
 import '../format.dart';
 import '../theme/brand_header.dart';
 import '../theme/icons.dart';
@@ -346,6 +347,23 @@ class _DraftLineRow extends StatelessWidget {
             ),
             child: _WarningList(warnings: lineWarnings),
           ),
+        if (draft.lines[lineIndex].proposedUnitConversion case final proposal?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              MalasSpace.s16,
+              0,
+              MalasSpace.s16,
+              MalasSpace.s12,
+            ),
+            child: _UnitProposalCard(
+              proposal: proposal,
+              onAccepted: (equals) => viewModel.acceptUnitConversion(
+                draftIndex: draftIndex,
+                lineIndex: lineIndex,
+                equals: equals,
+              ),
+            ),
+          ),
         for (final clarification in lineClarifications)
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -405,6 +423,116 @@ class _ClarificationCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A pack size the AI heard, kept for the item once the owner says Ya.
+class _UnitProposalCard extends StatelessWidget {
+  const _UnitProposalCard({required this.proposal, required this.onAccepted});
+
+  final ProposedUnitConversion proposal;
+
+  /// Null keeps the AI's number; Ubah passes the owner's.
+  final ValueChanged<double?> onAccepted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(MalasSpace.s16),
+      decoration: BoxDecoration(
+        color: MalasColors.bgHighlight,
+        borderRadius: BorderRadius.circular(MalasRadius.lg),
+        border: Border.all(
+          color: MalasColors.borderAttention,
+          width: MalasSize.cardStroke,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '1 ${proposal.unit} = ${_formatEquals(proposal.equals)} ${proposal.baseUnit}?',
+            style: MalasText.bodyStrong,
+          ),
+          const SizedBox(height: MalasSpace.s12),
+          Wrap(
+            spacing: MalasSpace.s8,
+            runSpacing: MalasSpace.s8,
+            children: [
+              SelectChip(
+                label: 'Ya',
+                isSelected: false,
+                onPressed: () => onAccepted(null),
+              ),
+              SelectChip(
+                label: 'Ubah',
+                isSelected: false,
+                onPressed: () => _askEquals(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _askEquals(BuildContext context) async {
+    final equals = await showDialog<double>(
+      context: context,
+      builder: (_) => _EqualsDialog(proposal: proposal),
+    );
+    if (equals != null) onAccepted(equals);
+  }
+}
+
+/// Ubah on a proposed pack: the owner types how many base units it holds.
+class _EqualsDialog extends StatefulWidget {
+  const _EqualsDialog({required this.proposal});
+
+  final ProposedUnitConversion proposal;
+
+  @override
+  State<_EqualsDialog> createState() => _EqualsDialogState();
+}
+
+class _EqualsDialogState extends State<_EqualsDialog> {
+  late final _controller = TextEditingController(
+    text: _formatEquals(widget.proposal.equals),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('1 ${widget.proposal.unit} ='),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(suffixText: widget.proposal.baseUnit),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            final typed = double.tryParse(
+              _controller.text.trim().replaceAll(',', '.'),
+            );
+            if (typed == null || typed <= 0) return;
+            Navigator.of(context).pop(typed);
+          },
+          child: const Text('Pakai'),
+        ),
+      ],
     );
   }
 }
@@ -622,20 +750,47 @@ class _SimpanBar extends StatelessWidget {
                     ),
                   ),
                 ),
-              LipButton(
-                label: viewModel.isSaving
-                    ? 'Menyimpan…'
-                    : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
-                isLoading: viewModel.isSaving,
-                onPressed: viewModel.isSaving || !viewModel.isCanSave
-                    ? null
-                    : () => _simpan(context, viewModel),
+              Row(
+                children: [
+                  Expanded(
+                    child: LipButton(
+                      label: 'Bicara',
+                      icon: MalasIcons.microphone,
+                      variant: LipVariant.secondary,
+                      onPressed: viewModel.isRevisable
+                          ? () => _revise(context, viewModel)
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: MalasSpace.s8),
+                  Expanded(
+                    flex: 2,
+                    child: LipButton(
+                      label: viewModel.isSaving
+                          ? 'Menyimpan…'
+                          : (errorMessage == null ? 'Simpan' : 'Coba lagi'),
+                      isLoading: viewModel.isSaving,
+                      onPressed: viewModel.isSaving || !viewModel.isCanSave
+                          ? null
+                          : () => _simpan(context, viewModel),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// "es tehnya jadi 12 gelas": Bicara reads the words against the drafts
+  /// on screen and the revised drafts replace them.
+  Future<void> _revise(BuildContext context, DraftViewModel viewModel) async {
+    final readResult = await Navigator.of(context).push(
+      BicaraView.route(hasOtherModes: false, currentDrafts: viewModel.drafts),
+    );
+    if (readResult != null) viewModel.revise(readResult);
   }
 
   Future<void> _simpan(BuildContext context, DraftViewModel viewModel) async {
@@ -1038,3 +1193,8 @@ const _formHeaderHeight = 216.0;
 const _warningIconSize = 20.0;
 const _handleWidth = 40.0;
 const _handleHeight = 5.0;
+
+/// 6.0 reads "6", 1.5 stays "1.5".
+String _formatEquals(double equals) => equals == equals.roundToDouble()
+    ? equals.toInt().toString()
+    : equals.toString();

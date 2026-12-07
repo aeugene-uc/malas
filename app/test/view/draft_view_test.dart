@@ -455,6 +455,32 @@ void main() {
     expect(priceField.controller?.text, '20.000');
     expect(totalField.controller?.text, '40.000');
   });
+
+  testWidgets('aProposedPackAsksAndUbahTakesTheOwnersNumber', (tester) async {
+    final drafts = AiReadResult.fromJson(
+      mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+    ).drafts;
+    final line = drafts.first.lines.first
+      ..proposedUnitConversion = const ProposedUnitConversion(
+        unit: 'dos',
+        equals: 6,
+        baseUnit: 'botol',
+      );
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: drafts);
+
+    expect(find.text('1 dos = 6 botol?'), findsOneWidget);
+    expect(find.widgetWithText(LipButton, 'Bicara'), findsOneWidget);
+
+    await tester.tap(find.text('Ubah'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '12');
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 dos = 6 botol?'), findsNothing);
+    expect(line.unit, 'dos');
+    expect(line.unitMultiplier, 12);
+  });
 }
 
 /// The mock read leaves Es teh without a price, which keeps Simpan off.
