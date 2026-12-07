@@ -13,10 +13,13 @@ import '../theme/tokens.dart';
 /// Opened from the nav mic. Pops with the [AiReadResult], which the draft
 /// screen opens.
 class BicaraView extends StatelessWidget {
-  const BicaraView({super.key});
+  const BicaraView({super.key, this.hasOtherModes = true});
+
+  /// False where Foto and Ketik have nowhere to go, as in Barang & Jasa.
+  final bool hasOtherModes;
 
   /// §4.1 F3: the record panel floats over the dimmed screen it came from.
-  static Route<AiReadResult> route() {
+  static Route<AiReadResult> route({bool hasOtherModes = true}) {
     return PageRouteBuilder(
       opaque: false,
       barrierColor: MalasColors.scrim,
@@ -45,7 +48,7 @@ class BicaraView extends StatelessWidget {
           speech: SpeechToText(),
           draftRepository: context.read<DraftRepository>(),
         ),
-        child: const BicaraView(),
+        child: BicaraView(hasOtherModes: hasOtherModes),
       ),
     );
   }
@@ -80,7 +83,10 @@ class BicaraView extends StatelessWidget {
                       onPressed: null,
                     )
                   else
-                    _Controls(viewModel: viewModel),
+                    _Controls(
+                      viewModel: viewModel,
+                      hasOtherModes: hasOtherModes,
+                    ),
                 ],
               ),
             ),
@@ -258,9 +264,10 @@ class _StatusRow extends StatelessWidget {
 /// Baca once there is something to read, then Foto, the mic and Ketik in
 /// the hold menu's order, so every capture mode is a tap away (§4.1 #533).
 class _Controls extends StatelessWidget {
-  const _Controls({required this.viewModel});
+  const _Controls({required this.viewModel, required this.hasOtherModes});
 
   final BicaraViewModel viewModel;
+  final bool hasOtherModes;
 
   @override
   Widget build(BuildContext context) {
@@ -275,31 +282,34 @@ class _Controls extends StatelessWidget {
           ),
           const SizedBox(height: MalasSpace.s16),
         ],
-        Row(
-          children: [
-            Expanded(
-              child: LipButton(
-                label: 'Foto',
-                icon: MalasIcons.camera,
-                variant: LipVariant.secondary,
-                isSmall: true,
-                onPressed: () => _switchTo(context, CaptureMode.foto),
+        if (!hasOtherModes)
+          Center(child: _MicButton(viewModel: viewModel))
+        else
+          Row(
+            children: [
+              Expanded(
+                child: LipButton(
+                  label: 'Foto',
+                  icon: MalasIcons.camera,
+                  variant: LipVariant.secondary,
+                  isSmall: true,
+                  onPressed: () => _switchTo(context, CaptureMode.foto),
+                ),
               ),
-            ),
-            const SizedBox(width: MalasSpace.s16),
-            _MicButton(viewModel: viewModel),
-            const SizedBox(width: MalasSpace.s16),
-            Expanded(
-              child: LipButton(
-                label: 'Ketik',
-                icon: MalasIcons.keyboard,
-                variant: LipVariant.secondary,
-                isSmall: true,
-                onPressed: () => _switchTo(context, CaptureMode.ketik),
+              const SizedBox(width: MalasSpace.s16),
+              _MicButton(viewModel: viewModel),
+              const SizedBox(width: MalasSpace.s16),
+              Expanded(
+                child: LipButton(
+                  label: 'Ketik',
+                  icon: MalasIcons.keyboard,
+                  variant: LipVariant.secondary,
+                  isSmall: true,
+                  onPressed: () => _switchTo(context, CaptureMode.ketik),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
