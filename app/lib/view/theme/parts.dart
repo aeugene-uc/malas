@@ -197,6 +197,10 @@ class EntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = this.meta;
     final trailing = this.trailing;
+    // A row that opens a detail keeps to one line, since the detail shows
+    // it in full. A row with nowhere to go wraps instead (#110).
+    final maxLines = onTap == null ? null : 1;
+    final overflow = onTap == null ? null : TextOverflow.ellipsis;
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -216,15 +220,15 @@ class EntryRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: maxLines,
+                      overflow: overflow,
                       style: MalasText.titleItem,
                     ),
                     if (meta != null)
                       Text(
                         meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: maxLines,
+                        overflow: overflow,
                         style: MalasText.bodySecondary,
                       ),
                     if (tags.isNotEmpty) ...[
@@ -387,9 +391,14 @@ class SelectChip extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(MalasRadius.chip),
+          // A long clarification option or category name wraps inside the
+          // chip instead of cutting off (#110).
           child: Container(
-            height: MalasSize.touch,
-            padding: const EdgeInsets.symmetric(horizontal: MalasSpace.s16),
+            constraints: const BoxConstraints(minHeight: MalasSize.touch),
+            padding: const EdgeInsets.symmetric(
+              horizontal: MalasSpace.s16,
+              vertical: MalasSpace.s8,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -401,8 +410,6 @@ class SelectChip extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: MalasText.labelChip.copyWith(color: foreground),
                   ),
                 ),

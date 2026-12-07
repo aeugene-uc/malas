@@ -161,8 +161,6 @@ class _EntryDetail extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: MalasText.titleScreen,
                           ),
                           const SizedBox(height: MalasSpace.s4),

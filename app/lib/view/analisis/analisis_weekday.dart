@@ -106,8 +106,6 @@ class _HighlightRow extends StatelessWidget {
                 Text(
                   name,
                   style: MalasText.bodyStrong,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -385,8 +383,6 @@ class _ItemWeekdayTable extends StatelessWidget {
                   Text(
                     item.name,
                     style: MalasText.bodyStrong,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: MalasSpace.s4),
                   Row(

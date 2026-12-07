@@ -706,8 +706,6 @@ class _RankedRowTile extends StatelessWidget {
                   children: [
                     Text(
                       row.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: MalasText.titleItem,
                     ),
                     const SizedBox(height: MalasSpace.s8),
