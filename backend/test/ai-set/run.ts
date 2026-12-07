@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { config } from "../../src/config.js";
+import type { ClarificationField } from "../../src/ai/readPrompt.js";
 import { readVoiceTranscript } from "../../src/services/aiRead.js";
 import { SetTally, scoreCase, toSavedRecords, type ExpectedDraft, type SavedSeed } from "./score.js";
 
@@ -11,7 +12,14 @@ import { SetTally, scoreCase, toSavedRecords, type ExpectedDraft, type SavedSeed
 // GEMMA_API_KEY in backend/.env. It is not a *.test.ts, because it calls the
 // model and gives a score rather than a pass or fail.
 
-type VoiceCase = { id: string; note: string; transcript: string; saved?: SavedSeed; drafts: ExpectedDraft[] };
+type VoiceCase = {
+  id: string;
+  note: string;
+  transcript: string;
+  saved?: SavedSeed;
+  drafts: ExpectedDraft[];
+  expectClarificationFields?: ClarificationField[];
+};
 type VoiceSet = { today: string; cases: VoiceCase[] };
 
 // The free tier allows about 15 requests a minute.
@@ -36,7 +44,15 @@ for (let run = 1; run <= runs; run++) {
     const seconds = (Date.now() - startedAt) / 1000;
     const label = `${voiceCase.id} run ${run}`;
     if (result.isRead) {
-      tally.addRead(label, voiceCase.note, scoreCase(voiceCase.drafts, result.drafts), seconds);
+      tally.addRead(
+        label,
+        voiceCase.note,
+        scoreCase(voiceCase.drafts, result.drafts, {
+          ...(voiceCase.expectClarificationFields === undefined ? {} : { expectedClarificationFields: voiceCase.expectClarificationFields }),
+          actualClarifications: result.clarifications,
+        }),
+        seconds,
+      );
     } else {
       tally.addFailedRead(label, voiceCase.drafts, seconds, result.failures);
     }

@@ -16,6 +16,8 @@ export type CopyLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
+  priceKind: null;
+  proposedUnitConversion: null;
 };
 
 export type CopyDraft = {
@@ -80,7 +82,7 @@ function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" 
 }
 
 function toCopyLine(line: SourceEntry["lines"][number], money: { quantity: string | null; lineTotal: number | null }): CopyLine {
-  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal };
+  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal, priceKind: null, proposedUnitConversion: null };
 }
 
 function negate(quantity: string): string {

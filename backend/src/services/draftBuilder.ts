@@ -1,4 +1,4 @@
-import type { ClarificationField, HeardClarification, HeardLine, PaymentLabel } from "../ai/readPrompt.js";
+import type { ClarificationField, HeardClarification, HeardLine, PaymentLabel, PriceKind, ProposedUnitConversion } from "../ai/readPrompt.js";
 import { buildWarning, type Warning } from "../warnings.js";
 import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
@@ -33,6 +33,7 @@ export type SavedRecords = {
 
 export const BUNDLE_UNITS = [
   "dus",
+  "dos",
   "kardus",
   "box",
   "pak",
@@ -122,6 +123,10 @@ export type DraftLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
+  // Explicit price intent spoken/written ("SELL" = harga jual, "BUY" = harga beli).
+  priceKind: PriceKind | null;
+  // New unit conversion proposed from speech/photo ("1 dos isi 6 botol") for owner to accept (#106/#108).
+  proposedUnitConversion: ProposedUnitConversion | null;
 };
 
 export type DraftPayment = { date: string; amount: number; label: PaymentLabel };
@@ -220,11 +225,56 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
   addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
+  const baseClarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
   const clarifications = [
-    ...buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []),
+    ...baseClarifications,
+    ...buildAmbiguousPriceClarifications(heardLines, drafts, lineTargetByHeardIndex, baseClarifications),
     ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
   ];
   return { drafts, warnings, clarifications };
+}
+
+function buildAmbiguousPriceClarifications(
+  heardLines: HeardLine[],
+  drafts: Draft[],
+  lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>,
+  existing: DraftClarification[],
+): DraftClarification[] {
+  const result: DraftClarification[] = [];
+  for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
+    const heard = heardLines[heardIndex] as HeardLine;
+    if (heard.priceAmbiguous !== true || heard.unitPriceText !== null) continue;
+    const target = lineTargetByHeardIndex.get(heardIndex);
+    if (target === undefined) continue;
+    if (existing.some((c) => c.draftIndex === target.draftIndex && c.lineIndex === target.lineIndex && c.field === "lineTotal")) {
+      continue;
+    }
+    const line = drafts[target.draftIndex]?.lines[target.lineIndex];
+    if (line === undefined || line.quantity === null || line.lineTotal === null || line.lineTotal <= 0) continue;
+    if (toThousandths(line.quantity) <= 1000) continue;
+    const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: line.lineTotal });
+    if (perUnitTotal === null || perUnitTotal === line.lineTotal) continue;
+    const unitLabel = line.unit ?? "satuan";
+    const qtyText = line.unit === null ? line.quantity : `${line.quantity} ${line.unit}`;
+    const itemText = line.itemName === null ? "" : ` ${line.itemName}`;
+    const rpAmount = formatRupiahLabel(line.lineTotal);
+    const rpPerUnitTotal = formatRupiahLabel(perUnitTotal);
+    result.push({
+      draftIndex: target.draftIndex,
+      lineIndex: target.lineIndex,
+      field: "lineTotal",
+      question: `${rpAmount} itu total ${qtyText}${itemText} atau harga per ${unitLabel}?`,
+      options: [
+        { label: `Total ${rpAmount}`, value: String(line.lineTotal), categoryId: null },
+        { label: `${rpAmount}/${unitLabel} (Total ${rpPerUnitTotal})`, value: String(perUnitTotal), categoryId: null },
+      ],
+    });
+  }
+  return result;
+}
+
+function formatRupiahLabel(amount: number): string {
+  return `Rp ${Math.round(amount).toLocaleString("id-ID")}`;
 }
 
 function buildUnitConversionClarifications(
@@ -237,6 +287,7 @@ function buildUnitConversionClarifications(
     for (let lineIndex = 0; lineIndex < draft.lines.length; lineIndex++) {
       const line = draft.lines[lineIndex] as DraftLine;
       if (line.itemName === null || line.unit === null) continue;
+      if (line.proposedUnitConversion !== null) continue;
       const unitLower = line.unit.toLowerCase();
       if (!BUNDLE_UNIT_SET.has(unitLower)) continue;
       if (unitConversionsByKey?.has(unitConversionKey(line.itemName, unitLower))) continue;
@@ -371,9 +422,16 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   const itemName = savedItem?.name ?? heard.name;
 
   // If the spoken unit (in heard.unit or trailing inside quantityText, e.g.
-  // "4 lusin") matches a saved unit conversion on this item, keep that unit
-  // instead of converting it through hardcoded aliases like lusin -> 12 pcs.
-  const { savedUnit, strippedQuantityText } = extractSavedConversionUnit(itemName, heard.quantityText, heard.unit, saved);
+  // "4 lusin") matches a saved unit conversion OR the item's own saved base
+  // unit (like Telur saved in "lusin"), keep that unit instead of converting it
+  // through hardcoded aliases like lusin -> 12 pcs (#106).
+  const { savedUnit, strippedQuantityText } = extractSavedConversionUnit(
+    itemName,
+    savedItem?.unit ?? null,
+    heard.quantityText,
+    heard.unit,
+    saved,
+  );
   const quantityWithUnit =
     savedUnit !== null
       ? strippedQuantityText
@@ -392,7 +450,13 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     categories: saved.categories ?? [],
   });
 
-  const explicitUnit = savedUnit ?? quantity?.unit ?? readUnit(heard.unit, itemName, saved) ?? savedItem?.unit ?? null;
+  const explicitUnit =
+    savedUnit ??
+    quantity?.unit ??
+    readUnit(heard.unit) ??
+    extractTrailingOpenUnit(quantityText, quantity?.unit ?? null) ??
+    savedItem?.unit ??
+    null;
   const fallbackUnit =
     explicitUnit === null && quantity?.quantity != null && itemName !== null
       ? defaultUnitForBusinessTypes(saved.businessTypes)
@@ -400,15 +464,17 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   const resolvedUnit = explicitUnit ?? fallbackUnit;
 
   // Resolve unit-specific sell/buy price when the line uses a saved unit
-  // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Never copy
-  // the base pcs price onto a bundle unit line.
+  // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Respect an
+  // explicit priceKind ("SELL" / "BUY") when spoken, otherwise follow direction.
+  // Never copy the base pcs price onto a bundle unit line.
   const conversion =
     itemName !== null && resolvedUnit !== null
       ? saved.unitConversionsByKey?.get(unitConversionKey(itemName, resolvedUnit))
       : undefined;
   let savedUnitPrice: number | null = null;
   if (conversion !== undefined) {
-    savedUnitPrice = heard.direction === "IN" ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
+    const useSell = heard.priceKind === "SELL" || (heard.priceKind === null && heard.direction === "IN");
+    savedUnitPrice = useSell ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
   } else if (
     resolvedUnit !== null &&
     BUNDLE_UNIT_SET.has(resolvedUnit.toLowerCase()) &&
@@ -420,6 +486,7 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   }
   // Spec §7.3: code fills prices from saved items/units when none was said.
   const unitPrice = heardUnitPrice ?? savedUnitPrice;
+  const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
     itemId: savedItem?.id ?? null,
@@ -431,6 +498,8 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
     unit: resolvedUnit,
     unitPrice,
     lineTotal: computeLineTotal({ amount, quantity: quantity?.quantity ?? null, unitPrice }),
+    priceKind: heard.priceKind ?? null,
+    proposedUnitConversion,
   };
   // A spoken total that differs from quantity x price is a discount the owner
   // meant ("nasi 2, 25 ribu aja"). On a printed line all three are written
@@ -511,20 +580,45 @@ function convert<T>(
   return value;
 }
 
+function resolveProposedUnitConversion(
+  proposed: ProposedUnitConversion | null,
+  itemName: string | null,
+  saved: SavedRecords,
+): ProposedUnitConversion | null {
+  if (proposed === null) return null;
+  const unit = proposed.unit.trim().toLowerCase();
+  const baseUnit = proposed.baseUnit.trim().toLowerCase();
+  if (unit === "" || baseUnit === "" || !Number.isFinite(proposed.equals) || proposed.equals <= 0) {
+    return null;
+  }
+  if (itemName !== null) {
+    const existing = saved.unitConversionsByKey?.get(unitConversionKey(itemName, unit));
+    if (existing !== undefined && existing.multiplier === proposed.equals && (existing.baseUnit?.toLowerCase() ?? "pcs") === baseUnit) {
+      return null;
+    }
+  }
+  return { unit, equals: proposed.equals, baseUnit };
+}
+
 function extractSavedConversionUnit(
   itemName: string | null,
+  savedItemUnit: string | null,
   quantityText: string | null,
   heardUnit: string | null,
   saved: SavedRecords,
 ): { savedUnit: string | null; strippedQuantityText: string | null } {
-  if (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0) {
+  const savedBaseUnitLower = savedItemUnit?.trim().toLowerCase() ?? null;
+  const hasSavedUnit = (unit: string): boolean =>
+    (savedBaseUnitLower !== null && savedBaseUnitLower === unit) ||
+    (itemName !== null && saved.unitConversionsByKey?.has(unitConversionKey(itemName, unit)) === true);
+
+  if (savedBaseUnitLower === null && (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0)) {
     return { savedUnit: null, strippedQuantityText: quantityText };
   }
-  const hasConversion = (unit: string): boolean => saved.unitConversionsByKey!.has(unitConversionKey(itemName, unit));
 
   if (heardUnit !== null) {
     const unitLower = heardUnit.trim().toLowerCase();
-    if (unitLower.length > 0 && hasConversion(unitLower)) {
+    if (unitLower.length > 0 && hasSavedUnit(unitLower)) {
       return { savedUnit: unitLower, strippedQuantityText: stripTrailingUnit(quantityText, unitLower) };
     }
   }
@@ -534,7 +628,7 @@ function extractSavedConversionUnit(
     if (match !== null) {
       const leading = match[1]!.trim();
       const trailing = match[2]!.toLowerCase();
-      if (leading.length > 0 && hasConversion(trailing)) {
+      if (leading.length > 0 && hasSavedUnit(trailing)) {
         return { savedUnit: trailing, strippedQuantityText: leading };
       }
     }
@@ -552,18 +646,75 @@ function stripTrailingUnit(quantityText: string | null, unitLower: string): stri
   return quantityText;
 }
 
-function readUnit(text: string | null, itemName: string | null, saved: SavedRecords): string | null {
+const UNIT_CANONICAL_ALIASES: Record<string, string> = {
+  kilo: "kg",
+  kilogram: "kg",
+  ltr: "liter",
+  l: "liter",
+  pc: "pcs",
+  biji: "pcs",
+  buah: "pcs",
+};
+
+const OPEN_UNIT_PATTERN = /^[a-z][a-z0-9\s-]{0,19}$/;
+
+// Units are open (#106/#882): keep any clean unit the owner said (gelas, botol,
+// bungkus, mangkok, kali, dos, etc.) while canonicalising standard aliases like
+// "kilo" -> "kg" and rejecting money words or bare digits.
+function readUnit(text: string | null): string | null {
   if (text === null) return null;
-  const lower = text.trim().toLowerCase();
-  if (lower.length === 0) return null;
-  const standard = UNITS.find((unit) => unit === lower);
-  if (standard !== undefined) return standard;
-  if (BUNDLE_UNIT_SET.has(lower)) return lower;
-  if (itemName !== null && saved.unitConversionsByKey?.has(unitConversionKey(itemName, lower))) {
-    return lower;
+  const lower = text.trim().toLowerCase().replace(/\.+$/, "");
+  if (lower.length === 0 || lower.length > 20 || hasMoneyWord(lower) || !OPEN_UNIT_PATTERN.test(lower)) {
+    return null;
   }
-  return null;
+  if (lower in UNIT_CANONICAL_ALIASES) {
+    return UNIT_CANONICAL_ALIASES[lower] as string;
+  }
+  // Sub-unit aliases (gram, ons, ml, lusin) only convert via parseQuantity (or
+  // match a saved unit via extractSavedConversionUnit); never leave bare "gram"
+  // on a line that had no quantity.
+  if (isUnitAlias(lower)) {
+    return null;
+  }
+  return lower;
 }
+
+// When parseQuantity extracted a number from e.g. "3 gelas" or "20 bungkus"
+// with unit: null (because gelas/bungkus are outside the fixed conversion map),
+// keep the trailing open unit word so it is never dropped (#106/#882).
+function extractTrailingOpenUnit(quantityText: string | null, parsedUnit: string | null): string | null {
+  if (quantityText === null || parsedUnit !== null) return null;
+  const match = quantityText.trim().match(/^.+?\s+([a-zA-Z][a-zA-Z0-9-]{0,19})\.?$/);
+  if (match === null) return null;
+  const candidate = match[1]!.toLowerCase();
+  // Never steal Indonesian number words ("dua belas", "lima puluh", "setengah").
+  if (NUMBER_TRAILER_WORDS.has(candidate) || isUnitAlias(candidate)) return null;
+  return readUnit(candidate);
+}
+
+const NUMBER_TRAILER_WORDS = new Set([
+  "nol",
+  "satu",
+  "dua",
+  "tiga",
+  "empat",
+  "lima",
+  "enam",
+  "tujuh",
+  "delapan",
+  "sembilan",
+  "sepuluh",
+  "sebelas",
+  "belas",
+  "puluh",
+  "ratus",
+  "seratus",
+  "setengah",
+  "seperempat",
+  "selawe",
+  "selikur",
+  "seket",
+]);
 
 // Spec §10: a spoken or printed total wins, otherwise quantity x unit price.
 function computeLineTotal(parts: { amount: number | null; quantity: string | null; unitPrice: number | null }): number | null {

@@ -178,6 +178,115 @@
       "drafts": [
         { "direction": "IN", "paid": 0, "person": "Bu Ani", "lines": [{ "names": ["nasi goreng"], "quantity": null, "lineTotal": 30000 }] }
       ]
+    },
+    {
+      "id": "V27",
+      "note": "harga satuan without per/satunya (#106)",
+      "transcript": "jual kopi susu 5 gelas harga 15 ribu",
+      "drafts": [
+        { "direction": "IN", "paid": "full", "lines": [{ "names": ["kopi susu"], "quantity": "5", "unit": "gelas", "unitPrice": 15000, "lineTotal": 75000 }] }
+      ]
+    },
+    {
+      "id": "V28",
+      "note": "harga satuan with masing-masing on bundle unit dos (#106)",
+      "transcript": "beli aqua 2 dos masing-masing 40 ribu",
+      "drafts": [
+        { "direction": "OUT", "paid": "full", "lines": [{ "names": ["aqua"], "quantity": "2", "unit": "dos", "unitPrice": 40000, "lineTotal": 80000 }] }
+      ]
+    },
+    {
+      "id": "V29",
+      "note": "explicit harga beli marks priceKind BUY and multiplies per kg (#106)",
+      "transcript": "kulakan gula 5 kilo harga beli 16 ribu",
+      "drafts": [
+        { "direction": "OUT", "paid": "full", "lines": [{ "names": ["gula"], "quantity": "5", "unit": "kg", "unitPrice": 16000, "lineTotal": 80000, "priceKind": "BUY" }] }
+      ]
+    },
+    {
+      "id": "V30",
+      "note": "propose new unit conversion from speech 1 dos isi 6 botol (#106)",
+      "transcript": "beli 2 dos aqua 80 ribu, 1 dos isi 6 botol",
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "lines": [
+            {
+              "names": ["aqua"],
+              "quantity": "2",
+              "unit": "dos",
+              "lineTotal": 80000,
+              "proposedUnitConversion": { "unit": "dos", "equals": 6, "baseUnit": "botol" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "V31",
+      "note": "saved base unit lusin is preserved without multiplying to 48 pcs (#106)",
+      "transcript": "jual telur 4 lusin",
+      "saved": { "items": [{ "direction": "IN", "name": "Telur", "price": 28000, "unit": "lusin" }] },
+      "drafts": [
+        { "direction": "IN", "paid": "full", "lines": [{ "names": ["telur"], "quantity": "4", "unit": "lusin", "unitPrice": 28000, "lineTotal": 112000 }] }
+      ]
+    },
+    {
+      "id": "V32",
+      "note": "unpriced customer purchase asks for price clarification instead of silent Belum dibayar (#106/#867)",
+      "transcript": "Pak Budi beli es teh 3 gelas",
+      "saved": { "items": [], "people": ["Pak Budi"] },
+      "drafts": [
+        { "direction": "IN", "paid": "full", "person": "Pak Budi", "lines": [{ "names": ["es teh"], "quantity": "3", "lineTotal": null }] }
+      ],
+      "expectClarificationFields": ["lineTotal"]
+    },
+    {
+      "id": "V33",
+      "note": "explicit harga jual marks priceKind SELL and multiplies per gelas (#106)",
+      "transcript": "jual es teh 4 gelas harga jual 5 ribu",
+      "drafts": [
+        { "direction": "IN", "paid": "full", "lines": [{ "names": ["es teh"], "quantity": "4", "unitPrice": 5000, "lineTotal": 20000, "priceKind": "SELL" }] }
+      ]
+    },
+    {
+      "id": "V34",
+      "note": "ambiguous total vs per-kg price asks code-computed lineTotal clarification (#106/#876)",
+      "transcript": "beli gula 2 kilo 30 ribu",
+      "drafts": [
+        { "direction": "OUT", "paid": "full", "lines": [{ "names": ["gula"], "quantity": "2", "unit": "kg", "lineTotal": 30000 }] }
+      ],
+      "expectClarificationFields": ["lineTotal"]
+    },
+    {
+      "id": "V35",
+      "note": "jual kopi 15 ribu keeps spoken selling price instead of saved harga beli 10 ribu (#106/#876)",
+      "transcript": "jual kopi 15 ribu",
+      "saved": { "items": [{ "direction": "OUT", "name": "Kopi", "price": 10000, "unit": "pcs" }] },
+      "drafts": [
+        { "direction": "IN", "paid": "full", "lines": [{ "names": ["kopi"], "quantity": null, "lineTotal": 15000 }] }
+      ]
+    },
+    {
+      "id": "V36",
+      "note": "short bundle definition beli 2 dos aqua isi 6 proposes 1 dos = 6 pcs (#106/#876)",
+      "transcript": "beli 2 dos aqua isi 6",
+      "drafts": [
+        {
+          "direction": "OUT",
+          "paid": "full",
+          "lines": [
+            {
+              "names": ["aqua"],
+              "quantity": "2",
+              "unit": "dos",
+              "lineTotal": null,
+              "proposedUnitConversion": { "unit": "dos", "equals": 6, "baseUnit": "pcs" }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

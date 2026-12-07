@@ -291,6 +291,41 @@ test("refusesASaveWithNoIdempotencyKey", async () => {
   assert.deepEqual([response.status, Object.keys(body.error.fields)], [400, ["idempotencyKey"]]);
 });
 
+test("persistsProposedUnitConversionWithUnitBaseUnit", async () => {
+  const saved = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 80_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Aqua Botol",
+        categoryId: categoryId(owner, "OUT:Barang dagangan"),
+        quantity: "2",
+        unit: "dos",
+        unitPrice: 40_000,
+        lineTotal: 80_000,
+        unitMultiplier: 6,
+        unitBaseUnit: "botol",
+      },
+    ],
+    payments: [{ date: today, amount: 80_000, label: "cash" }],
+  });
+  assert.equal(saved.status, 201);
+  const conversion = await prisma.itemUnitConversion.findUnique({
+    where: {
+      storeId_normalisedItemName_unitName: {
+        storeId: owner.storeId,
+        normalisedItemName: "aqua botol",
+        unitName: "dos",
+      },
+    },
+  });
+  assert.ok(conversion !== null, "expected ItemUnitConversion to be persisted");
+  assert.equal(Number(conversion.multiplier), 6);
+  assert.equal(conversion.baseUnit, "botol");
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function save(saveOwner: Owner, entry: Record<string, unknown>, key: string = randomUUID()): Promise<SaveReply> {

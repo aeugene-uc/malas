@@ -21,7 +21,7 @@ export type HeardPage = {
 
 export type HeardPriceItem = { name: string; priceText: string; unit: string | null };
 
-const LINE_FIELDS = `{"direction":"IN"|"OUT","name"?:string,"quantityText"?:string,"unit"?:string,"unitPriceText"?:string,"amountText"?:string,"confidence":number}`;
+const LINE_FIELDS = `{"direction":"IN"|"OUT","name"?:string,"quantityText"?:string,"unit"?:string,"unitPriceText"?:string,"amountText"?:string,"priceKind"?:"SELL"|"BUY","proposedUnitConversion"?:{"unit":string,"equals":number,"baseUnit":string},"confidence":number}`;
 
 const SHARED_RULES = `Never calculate or correct anything. Copy numbers exactly as shown, even when a total does not add up. If unreadable, omit the field and use a confidence below 0.6.
 Return compact single-line JSON with no extra whitespace and omit null fields.
@@ -29,11 +29,13 @@ Line fields:
 - direction: see the page rule above.
 - name: item or purpose, without jual, beli or bayar. Omit when the row only has an amount.
 - quantityText: count as written ("2", "0,5").
-- unit: only ${UNITS.join(", ")} when written (printed L or ltr is liter).
-- unitPriceText: price of one unit, when shown.
-- amountText: row total, as written.
+- unit: any unit written on the row (e.g. ${UNITS.join(", ")}, gelas, botol, bungkus, mangkok, kali, dus, dos, box, pak, karton, karung, krat; printed L or ltr is liter). Omit if none is written.
+- unitPriceText: price of ONE unit when shown (e.g. HARGA / @ column, or handwritten "2 x 15rb" / "@15rb"). Never put a unit price into amountText.
+- amountText: row total as written (JUMLAH / SUBTOTAL / TOTAL column). Omit if only a unit price is written.
+- priceKind: "SELL" if marked harga jual, "BUY" if marked harga beli/modal; omit otherwise.
+- proposedUnitConversion: if the row defines a pack size ("1 dos isi 6 btl" -> {"unit":"dos","equals":6,"baseUnit":"botol"}); omit otherwise.
 - confidence: 0 to 1.
-- clarifications (optional top-level array, omit when clear): [{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}] with 2 to 4 short Indonesian choices only when a line is genuinely ambiguous.
+- clarifications (optional top-level array, omit when clear): [{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal"|"unitConversion","question":string,"options":[{"label":string,"value":string}]}] with 2 to 4 short Indonesian choices only when a line is genuinely ambiguous.
 Use today's date in the message to fill a missing year. Write dates as YYYY-MM-DD.`;
 
 export const RECEIPT_SYSTEM_PROMPT = `Read this Indonesian receipt, supplier nota or sales note. Return ONLY compact single-line JSON, no explanation and no code fence:

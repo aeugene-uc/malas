@@ -8,8 +8,15 @@ const OUT_CATEGORIES = FIXED_CATEGORIES.filter((category) => category.direction 
 // number words, computes totals and matches names. Nothing here is arithmetic.
 
 export type Direction = "IN" | "OUT";
+export type PriceKind = "SELL" | "BUY";
 export type PaymentLabel = string;
 export type ClarificationField = "direction" | "payment" | "category" | "itemName" | "lineTotal" | "unitConversion";
+
+export type ProposedUnitConversion = {
+  unit: string;
+  equals: number;
+  baseUnit: string;
+};
 
 export type HeardClarificationOption = {
   label: string;
@@ -35,6 +42,9 @@ export type HeardLine = {
   unit: string | null;
   unitPriceText: string | null;
   amountText: string | null;
+  priceKind: PriceKind | null;
+  proposedUnitConversion: ProposedUnitConversion | null;
+  priceAmbiguous?: boolean;
   paidText: string | null;
   person: string | null;
   dueInDays: number | null;
@@ -46,30 +56,38 @@ export type HeardLine = {
 
 export const VOICE_SYSTEM_PROMPT = `You read what a small-business owner in Indonesia said about money in and money out, in everyday Indonesian. Return ONLY a JSON object, no explanation and no code fence:
 
-{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":string|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal","question":string,"options":[{"label":string,"value":string}]}]}
+{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"priceKind":"SELL"|"BUY"|null,"proposedUnitConversion":{"unit":string,"equals":number,"baseUnit":string}|null,"priceAmbiguous":boolean,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":string|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal"|"unitConversion","question":string,"options":[{"label":string,"value":string}]}]}
 
 One object per thing sold, bought or owed, in the order spoken.
 
 You never calculate. Copy every number exactly as it was said, as text, in the *Text fields: "12", "selawe", "25 ribu", "1,2 juta", "setengah kilo". Never convert a number word, add up lines, multiply, or invent a price. If a price was not said, use null.
 
 Fields:
-- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer). OUT when the owner spends or owes (beli, belanja, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received. When a customer pays their debt ("Pak Joko bayar utang"), the owner receives money, so it is IN (unlike the owner paying a supplier or loan, which is OUT).
+- direction: IN when the owner receives money (jual, omzet, terima, dibayar, bon to a customer, or a named customer buying from the owner like "Pak Budi beli es teh 3 gelas"). OUT when the owner spends or owes (beli, belanja, kulakan, bayar, utang to a supplier). Money "dari" someone came to the owner, so it is IN: "sewa kamar dari Mas Andi 800 ribu" is rent the owner received. When a customer pays their debt ("Pak Joko bayar utang"), the owner receives money, so it is IN (unlike the owner paying a supplier or loan, which is OUT).
 - name: the item or what the money was for. When the spoken item matches an item in "Daftar barang & satuan toko", use that exact item name. null when only an amount was said ("omzet hari ini 1,2 juta").
-- quantityText: how many. A bare number or number word right after an item name, with no ribu, juta, rb, k, Rp or rupiah slang, is a quantity. Example: in "nasi goreng 12, es teh selawe" the quantities are "12" and "selawe", not prices. If the spoken unit is listed for that item in "Daftar barang & satuan toko" (including lusin, dus, pak, renceng, karung, peti), put ONLY the number in quantityText ("4") and put that unit in unit ("lusin") — never multiply it out. Otherwise keep sub-units or aliases like ons, gram, gr, ml, lusin inside quantityText ("5 ons", "1.000 gram", "500 ml", "2 lusin") — never drop them or rewrite gram/ons as kg.
-- unit: one of ${UNITS.join(", ")}, a pack/bundle unit (dus, kardus, box, pak, pack, slop, krat, karton, renteng, renceng, karung, bal, peti, tray, keranjang), or any unit listed for that item in "Daftar barang & satuan toko", when that unit was said (leave null when a sub-unit like ons, gram or ml is already in quantityText). Otherwise null.
-- unitPriceText: the price of one unit, only when the owner said "per" or "satunya" or similar.
-- amountText: money for the whole line, when said with ribu, juta, rb, k, Rp, or slang (${RUPIAH_SLANG.join(", ")}). The slang can come first: in "goban buat bensin" the amountText is "goban" and the name is "bensin". A spoken total for a line goes here too: in "nasi 2, 25 ribu aja" the quantityText is "2" and the amountText is "25 ribu".
-- paidText: null when nothing was said about paying. "0" when it was not paid yet (bon, utang, tempo, nanti bayar). The amount as text for a part payment ("DP 500 ribu" gives "500 ribu"). If a part payment was mentioned without an amount ("dibayar sebagian", "baru DP"), use "sebagian".
-- person: a person, shop or supplier named for the line ("bon Pak Budi" gives "Pak Budi", "di Toko Makmur" gives "Toko Makmur"), or a payout platform named as the source ("dari Grab" gives "Grab"), else null.
+- quantityText: how many. A bare number or number word right after an item name, with no ribu, juta, rb, k, Rp or rupiah slang, is a quantity. Example: in "nasi goreng 12, es teh selawe" the quantities are "12" and "selawe", not prices. If the spoken unit is listed for that item in "Daftar barang & satuan toko" (including lusin, dus, dos, pak, renceng, karung, peti), put ONLY the number in quantityText ("4") and put that unit in unit ("lusin") — never multiply it out. Otherwise keep sub-units or aliases like ons, gram, gr, ml, lusin inside quantityText ("5 ons", "1.000 gram", "500 ml", "2 lusin") — never drop them or rewrite gram/ons as kg.
+- unit: ANY unit the owner said, kept as said (examples: ${UNITS.join(", ")}, gelas, botol, bungkus, mangkok, kali, dos, dus, kardus, box, pak, karton, karung, loyang, tabung, or any unit listed for that item in "Daftar barang & satuan toko"). Leave null only when no unit was said or when a convertible sub-unit (ons, gram, gr, ml, or non-saved lusin) is kept inside quantityText.
+- unitPriceText: the price of ONE unit — whenever the owner says "per", "satunya", "@", "masing-masing", "sebiji", "harga satuan", "harga jual <amount>", "harga beli <amount>", "modal <amount>", or "<qty> <unit> harga <amount>" (example: "jual kopi susu 5 gelas harga 15 ribu" -> quantityText "5", unitPriceText "15 ribu", amountText null; "beli aqua 2 dos masing-masing 40 ribu" -> quantityText "2", unit "dos", unitPriceText "40 ribu", amountText null). Never put a per-unit price into amountText.
+- amountText: money for the WHOLE line, when said with ribu, juta, rb, k, Rp, or slang (${RUPIAH_SLANG.join(", ")}). The slang can come first: in "goban buat bensin" the amountText is "goban" and the name is "bensin". A spoken line total goes here ("nasi 2, 25 ribu aja", "totalnya 1 juta", "beli beras 25 kilo 325 ribu"). Leave null when the spoken amount is a per-unit price (unitPriceText).
+- priceKind: "SELL" when the owner explicitly states a selling price ("harga jual"), "BUY" when explicitly stating a purchase/cost price ("harga beli", "harga modal", "modal", "kulakan"), else null.
+- proposedUnitConversion: when the owner defines a bundle size for an item (examples: "beli 2 dos aqua 80 ribu, 1 dos isi 6 botol" -> {"unit":"dos","equals":6,"baseUnit":"botol"}; "beli 2 dos aqua isi 6" -> {"unit":"dos","equals":6,"baseUnit":"pcs"}), NEVER create a second line for the conversion note — attach proposedUnitConversion on that item's line (default baseUnit to "pcs" if not spoken). Otherwise null.
+- priceAmbiguous: true ONLY when quantity is more than 1, amountText is spoken, unitPriceText is null, AND the owner did NOT say whether the amount is the total ("total", "totalnya", "semuanya", "aja", "jadi") or per unit ("per", "satunya", "harga", "masing-masing") so it is genuinely unclear whether the spoken amount is the line total or per-unit price (example: "beli gula 2 kilo 30 ribu" -> amountText "30 ribu", priceAmbiguous true). Otherwise false (code will ask the owner with both computed options).
+- paidText: null when nothing was said about paying (means paid in full — including "Pak Budi beli es teh 3 gelas"). ONLY use "0" when the owner explicitly says it was not paid yet (bon, utang, tempo, belum bayar, nanti bayar). The amount as text for a part payment ("DP 500 ribu" gives "500 ribu"). If a part payment was mentioned without an amount ("dibayar sebagian", "baru DP"), use "sebagian".
+- person: a person, shop or supplier named for the line ("bon Pak Budi" gives "Pak Budi", "di Toko Makmur" gives "Toko Makmur"), or a payout platform named as the source ("dari Grab" gives "Grab"), else null. Accounts or places like "tabungan", "kas", "dompet", or "kantong sendiri" are NOT a person (use null).
 - dueInDays: days until payment is due when said ("tempo seminggu" gives 7), else null.
 - category: pick the best matching category name (IN: ${IN_CATEGORIES.join(", ")}; OUT: ${OUT_CATEGORIES.join(", ")}), else null.
 - paymentLabel: when said (Tunai, QRIS, Transfer, or any payment method mentioned such as GoPay, OVO, BCA), else null.
 - dateOffset: 0 for today. -1 for "kemarin", -2 for "kemarin lusa".
 - confidence: 0 to 1, how sure you are of this line. Use below 0.6 when the speech was unclear.
-- clarifications: optional (omit or [] when everything is clear). Add a short Indonesian multiple-choice question (2 to 4 options) ONLY when a line is genuinely ambiguous — for example unclear direction (value "IN" or "OUT"), payment ("cash", "qris", "transfer", or "unpaid"), category (value is one of the fixed category names), itemName (value is the item name), or lineTotal (value is whole rupiah digits like "15000").
+- clarifications: optional (omit or [] when everything is clear). Add a short Indonesian multiple-choice question (2 to 4 options) when a line is ambiguous OR missing a price for an item NOT listed in "Daftar barang & satuan toko":
+  - missing price: field "lineTotal", question e.g. "Berapa total harga es teh (3 gelas)?", options with 2 to 4 plausible whole-rupiah choices (e.g. value "15000", "20000", "30000") while keeping unitPriceText and amountText null on the line.
+  - unclear direction ("IN" or "OUT"), payment ("cash", "qris", "transfer", or "unpaid"), category (fixed category name), itemName, or unitConversion (when bundle size is ambiguous like "6" vs "12").
 
-Example input: jual nasi goreng 12, es teh selawe, beli gas 25 ribu, bon Pak Budi 30 ribu
-Example output: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}],"clarifications":[]}`;
+Example 1 (saved items nasi goreng & es teh): jual nasi goreng 12, es teh selawe, beli gas 25 ribu, bon Pak Budi 30 ribu
+Output 1: {"lines":[{"direction":"IN","name":"nasi goreng","quantityText":"12","unit":null,"unitPriceText":null,"amountText":null,"priceKind":null,"proposedUnitConversion":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":"es teh","quantityText":"selawe","unit":null,"unitPriceText":null,"amountText":null,"priceKind":null,"proposedUnitConversion":null,"paidText":null,"person":null,"dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9},{"direction":"OUT","name":"gas","quantityText":null,"unit":null,"unitPriceText":null,"amountText":"25 ribu","priceKind":null,"proposedUnitConversion":null,"paidText":null,"person":null,"dueInDays":null,"category":"Operasional","paymentLabel":null,"dateOffset":0,"confidence":0.95},{"direction":"IN","name":null,"quantityText":null,"unit":null,"unitPriceText":null,"amountText":"30 ribu","priceKind":null,"proposedUnitConversion":null,"paidText":"0","person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.9}],"clarifications":[]}
+
+Example 2 (unknown item, no price spoken): Pak Budi beli es teh 3 gelas
+Output 2: {"lines":[{"direction":"IN","name":"es teh","quantityText":"3","unit":null,"unitPriceText":null,"amountText":null,"priceKind":null,"proposedUnitConversion":null,"paidText":null,"person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":null,"dateOffset":0,"confidence":0.85}],"clarifications":[{"lineIndex":0,"field":"lineTotal","question":"Berapa total harga 3 gelas es teh?","options":[{"label":"Rp 15.000","value":"15000"},{"label":"Rp 20.000","value":"20000"},{"label":"Rp 30.000","value":"30000"}]}]}`;
 
 // The model's reply is a trust boundary (CLAUDE.md), so every field is checked
 // and anything outside the contract throws. callModel then retries once.
@@ -144,6 +162,9 @@ export function validateHeardLine(value: unknown, index: number): HeardLine {
     throw new Error(`${at}.paymentLabel is not a valid label`);
   }
   const paymentLabel = rawPaymentLabel === null ? null : rawPaymentLabel.trim();
+  const priceKind = readPriceKind(line.priceKind, `${at}.priceKind`);
+  const proposedUnitConversion = readProposedUnitConversion(line.proposedUnitConversion, `${at}.proposedUnitConversion`);
+  const priceAmbiguous = readOptionalBoolean(line.priceAmbiguous, `${at}.priceAmbiguous`);
   return {
     direction,
     name: readText(line.name, `${at}.name`),
@@ -151,6 +172,9 @@ export function validateHeardLine(value: unknown, index: number): HeardLine {
     unit: readText(line.unit, `${at}.unit`),
     unitPriceText: readText(line.unitPriceText, `${at}.unitPriceText`),
     amountText: readText(line.amountText, `${at}.amountText`),
+    priceKind,
+    proposedUnitConversion,
+    priceAmbiguous,
     paidText: readText(line.paidText, `${at}.paidText`),
     person: readText(line.person, `${at}.person`),
     dueInDays: readWholeNumber(line.dueInDays, `${at}.dueInDays`),
@@ -159,6 +183,49 @@ export function validateHeardLine(value: unknown, index: number): HeardLine {
     dateOffset: readWholeNumber(line.dateOffset, `${at}.dateOffset`) ?? 0,
     confidence: readConfidence(line.confidence, `${at}.confidence`),
   };
+}
+
+function readPriceKind(value: unknown, path: string): PriceKind | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value === "SELL" || value === "BUY") {
+    return value;
+  }
+  throw new Error(`${path} must be SELL, BUY or null`);
+}
+
+function readOptionalBoolean(value: unknown, path: string): boolean {
+  if (value === null || value === undefined) {
+    return false;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
+  throw new Error(`${path} must be a boolean`);
+}
+
+function readProposedUnitConversion(value: unknown, path: string): ProposedUnitConversion | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== "object") {
+    throw new Error(`${path} must be an object or null`);
+  }
+  const obj = value as Record<string, unknown>;
+  const unit = readText(obj.unit, `${path}.unit`);
+  const baseUnit = readText(obj.baseUnit, `${path}.baseUnit`);
+  const equals = obj.equals;
+  if (unit === null || unit.length > 20) {
+    throw new Error(`${path}.unit must be non-empty text`);
+  }
+  if (baseUnit === null || baseUnit.length > 20) {
+    throw new Error(`${path}.baseUnit must be non-empty text`);
+  }
+  if (typeof equals !== "number" || !Number.isFinite(equals) || equals <= 0 || equals > 100_000) {
+    throw new Error(`${path}.equals must be a positive number`);
+  }
+  return { unit: unit.toLowerCase(), equals, baseUnit: baseUnit.toLowerCase() };
 }
 
 // The model sometimes answers 12 where it was asked for "12".
