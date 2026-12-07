@@ -98,6 +98,7 @@ class MalasApp extends StatelessWidget {
         supportedLocales: const [Locale('id')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: const SessionGate(),
+        builder: keepClearOfSideInsets,
       ),
     );
   }
