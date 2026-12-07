@@ -44,6 +44,7 @@ model Store {
   name               String
   businessTypes      Json
   closedDays         Json
+  paymentMethods     Json?
   // Needed to resolve dayChangeHour into a businessDate. Indonesia spans
   // WIB/WITA/WIT, so the hour alone is not enough. IANA name, not an offset.
   timezone           String    @default("Asia/Jakarta")
@@ -113,6 +114,7 @@ model Item {
   categoryId     String?
   savedPrice     Int?
   unit           String?
+  trackStock     Boolean  @default(true)
 
   store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)

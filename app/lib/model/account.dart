@@ -51,6 +51,12 @@ class User {
 }
 
 class Store {
+  static const List<String> defaultPaymentMethods = [
+    'Tunai',
+    'Transfer',
+    'QRIS',
+  ];
+
   const Store({
     required this.id,
     required this.name,
@@ -58,6 +64,7 @@ class Store {
     required this.plan,
     required this.trialEndsAt,
     this.closedDays = const {},
+    this.paymentMethods = defaultPaymentMethods,
     this.dayChangeHour = 4,
     this.reminderTime,
     this.timezone = 'Asia/Jakarta',
@@ -67,6 +74,13 @@ class Store {
   factory Store.fromJson(Map<String, Object?> json) {
     final businessTypesJson = json['businessTypes'] as List<Object?>;
     final closedDaysJson = json['closedDays'] as List<Object?>? ?? const [];
+    final rawMethods = json['paymentMethods'] as List<Object?>?;
+    final parsedMethods = rawMethods == null
+        ? defaultPaymentMethods
+        : [
+            for (final m in rawMethods)
+              if (m is String && m.trim().isNotEmpty) m.trim(),
+          ];
     final trialEndsAt = json['trialEndsAt'] as String?;
     return Store(
       id: json['id'] as String,
@@ -78,6 +92,9 @@ class Store {
       plan: Plan.fromWire(json['plan'] as String),
       trialEndsAt: trialEndsAt == null ? null : DateTime.parse(trialEndsAt),
       closedDays: {for (final weekday in closedDaysJson) weekday as int},
+      paymentMethods: parsedMethods.isEmpty
+          ? defaultPaymentMethods
+          : parsedMethods,
       dayChangeHour: json['dayChangeHour'] as int? ?? 4,
       reminderTime: json['reminderTime'] as String?,
       timezone: json['timezone'] as String? ?? 'Asia/Jakarta',
@@ -95,6 +112,9 @@ class Store {
   /// day is never "Belum dicatat" and gets no evening reminder (§7.5, §7.7).
   final Set<int> closedDays;
 
+  /// Customisable string payment methods for this store.
+  final List<String> paymentMethods;
+
   /// The business day starts at this hour, so night sales stay on one date.
   final int dayChangeHour;
 
@@ -105,6 +125,15 @@ class Store {
   final String timezone;
   final bool isAlertsOn;
 
+  bool get isServiceOnly =>
+      businessTypes.isNotEmpty &&
+      businessTypes.every(
+        (type) =>
+            type == BusinessType.jasa ||
+            type == BusinessType.sewa ||
+            type == BusinessType.antarOjek,
+      );
+
   /// This store after Settings saved new values, which the server accepted
   /// as they were sent.
   Store withSettings({
@@ -113,6 +142,7 @@ class Store {
     required int dayChangeHour,
     required String? reminderTime,
     required bool isAlertsOn,
+    List<String>? paymentMethods,
   }) {
     return Store(
       id: id,
@@ -121,6 +151,23 @@ class Store {
       plan: plan,
       trialEndsAt: trialEndsAt,
       closedDays: closedDays,
+      paymentMethods: paymentMethods ?? this.paymentMethods,
+      dayChangeHour: dayChangeHour,
+      reminderTime: reminderTime,
+      timezone: timezone,
+      isAlertsOn: isAlertsOn,
+    );
+  }
+
+  Store withPaymentMethods(List<String> paymentMethods) {
+    return Store(
+      id: id,
+      name: name,
+      businessTypes: businessTypes,
+      plan: plan,
+      trialEndsAt: trialEndsAt,
+      closedDays: closedDays,
+      paymentMethods: paymentMethods,
       dayChangeHour: dayChangeHour,
       reminderTime: reminderTime,
       timezone: timezone,

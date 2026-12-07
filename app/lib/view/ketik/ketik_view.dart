@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/api_client.dart';
 import '../../data/draft_repository.dart';
 import '../../data/store_repository.dart';
 import '../../data/unsent_drafts_store.dart';
+import '../../model/account.dart';
 import '../../model/draft.dart';
 import '../../model/item.dart';
 import '../../model/transaction.dart';
 import '../../viewmodel/ketik_view_model.dart';
+import '../../viewmodel/session_view_model.dart';
 import '../draft/draft_view.dart';
 import '../format.dart';
 import '../theme/brand_header.dart';
@@ -198,18 +201,7 @@ class KetikView extends StatelessWidget {
                 const SizedBox(height: MalasSpace.s24),
                 Text('Pembayaran', style: MalasText.bodySecondary),
                 const SizedBox(height: MalasSpace.s12),
-                Wrap(
-                  spacing: MalasSpace.s8,
-                  runSpacing: MalasSpace.s8,
-                  children: [
-                    for (final payment in PaymentChoice.values)
-                      SelectChip(
-                        label: payment.label,
-                        isSelected: payment == viewModel.payment,
-                        onPressed: () => viewModel.selectPayment(payment),
-                      ),
-                  ],
-                ),
+                _PaymentMethodChips(viewModel: viewModel),
                 const SizedBox(height: MalasSpace.s24),
                 TextField(
                   textCapitalization: TextCapitalization.words,
@@ -317,6 +309,113 @@ class KetikView extends StatelessWidget {
 }
 
 const _formHeaderHeight = 150.0;
+
+class _PaymentMethodChips extends StatefulWidget {
+  const _PaymentMethodChips({required this.viewModel});
+
+  final KetikViewModel viewModel;
+
+  @override
+  State<_PaymentMethodChips> createState() => _PaymentMethodChipsState();
+}
+
+class _PaymentMethodChipsState extends State<_PaymentMethodChips> {
+  final List<String> _extraMethods = [];
+
+  List<String> _methods(BuildContext context) {
+    final storeMethods =
+        context.watch<SessionViewModel?>()?.account?.store.paymentMethods ??
+        Store.defaultPaymentMethods;
+    final result = [...storeMethods];
+    for (final extra in _extraMethods) {
+      if (!result.any((m) => m.toLowerCase() == extra.toLowerCase())) {
+        result.add(extra);
+      }
+    }
+    return result;
+  }
+
+  Future<void> _addMethod(BuildContext context) async {
+    final controller = TextEditingController();
+    final added = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tambah pembayaran'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nama metode'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Tambah'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (added == null || added.isEmpty || !context.mounted) return;
+    final current = _methods(context);
+    final updated = [
+      ...current,
+      if (!current.any((m) => m.toLowerCase() == added.toLowerCase())) added,
+    ];
+    setState(() => _extraMethods.add(added));
+    widget.viewModel.selectPaymentLabel(added);
+    final session = context.read<SessionViewModel?>();
+    final account = session?.account;
+    if (account == null) return;
+    try {
+      final store = await context.read<StoreRepository>().savePaymentMethods(
+        storeId: account.store.id,
+        paymentMethods: updated,
+      );
+      await session!.enter(Account(user: account.user, store: store));
+    } on ApiException {
+      // Keep local selection even if offline.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final methods = _methods(context);
+    final selected = widget.viewModel.paymentLabel;
+    return Wrap(
+      spacing: MalasSpace.s8,
+      runSpacing: MalasSpace.s8,
+      children: [
+        for (final method in methods)
+          SelectChip(
+            label: method,
+            isSelected:
+                selected != null &&
+                (selected.toLowerCase() == method.toLowerCase() ||
+                    (selected.toLowerCase() == 'cash' &&
+                        method.toLowerCase() == 'tunai')),
+            onPressed: () => widget.viewModel.selectPaymentLabel(method),
+          ),
+        SelectChip(
+          label: 'Belum bayar',
+          isSelected: selected == null,
+          onPressed: () => widget.viewModel.selectPaymentLabel(null),
+        ),
+        SelectChip(
+          label: '+ Tambah',
+          isSelected: false,
+          onPressed: () => _addMethod(context),
+        ),
+      ],
+    );
+  }
+}
 const _categorySkeletonWidths = [96.0, 120.0, 88.0, 132.0, 104.0];
 
 class _KetikDateChips extends StatelessWidget {

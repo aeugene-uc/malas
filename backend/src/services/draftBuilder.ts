@@ -22,6 +22,7 @@ export type SavedRecords = {
   categories?: SavedCategory[];
   unitConversionsByKey?: Map<string, SavedUnitConversion>;
   businessTypes?: string[];
+  paymentMethods?: string[];
 };
 
 export const BUNDLE_UNITS = [

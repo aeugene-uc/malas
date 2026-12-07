@@ -2,13 +2,39 @@ import { Prisma, type Category, type Item, type ItemUnitConversion, type Person 
 import { prisma } from "../db.js";
 import { ApiError } from "../errors.js";
 import { normaliseName } from "./normaliseName.js";
+import { StoreQueries } from "./tanyaQueries.js";
+import type { StockRow } from "./tanya.js";
 
 // A store's items, people and categories (contract "Store and setup"). Every
 // query is scoped by storeId from the token, so an id from another store is
 // simply not found.
 
+const SERVICE_UNITS = new Set(["jam", "sesi", "paket", "proyek", "layanan", "kali", "orang", "hari", "bulan"]);
+const NON_STOCK_BUSINESS_TYPES = new Set(["JASA", "SEWA", "ANTAR_OJEK"]);
+
+export function defaultTrackStock(businessTypes: unknown, unit: string | null): boolean {
+  if (unit !== null && SERVICE_UNITS.has(unit.trim().toLowerCase())) {
+    return false;
+  }
+  if (Array.isArray(businessTypes) && businessTypes.length > 0) {
+    const types = businessTypes.filter((t): t is string => typeof t === "string");
+    if (types.length > 0 && types.every((t) => NON_STOCK_BUSINESS_TYPES.has(t))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export type ItemKind = "SOLD" | "BOUGHT";
-export type ItemJson = { id: string; name: string; kind: ItemKind; unit: string | null; savedPrice: number | null; categoryId: string | null };
+export type ItemJson = {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  unit: string | null;
+  savedPrice: number | null;
+  categoryId: string | null;
+  trackStock: boolean;
+};
 export type UnitConversionJson = {
   id: string;
   normalisedItemName: string;
@@ -22,7 +48,14 @@ export type UnitConversionJson = {
 export type PersonJson = { id: string; name: string; whatsappNumber: string | null };
 export type CategoryJson = { id: string; name: string; direction: "IN" | "OUT"; countedInProfit: boolean; fixed: boolean };
 
-export type ItemInput = { name: string; kind: ItemKind; unit: string | null; savedPrice: number | null; categoryId: string | null };
+export type ItemInput = {
+  name: string;
+  kind: ItemKind;
+  unit: string | null;
+  savedPrice: number | null;
+  categoryId: string | null;
+  trackStock?: boolean;
+};
 export type ItemChanges = Partial<Omit<ItemInput, "kind">>;
 
 // ---- Items ------------------------------------------------------------------
@@ -39,9 +72,28 @@ export async function listItems(storeId: string, filter: { q: string | null; kin
   return items.map(toItemJson);
 }
 
+export async function listStock(storeId: string): Promise<StockRow[]> {
+  const queries = new StoreQueries(storeId, []);
+  return queries.stock(null);
+}
+
 export async function createItem(storeId: string, input: ItemInput): Promise<ItemJson> {
   await requireCategory(storeId, input.categoryId, input.kind);
-  const data = { storeId, ...input, normalisedName: normaliseName(input.name) };
+  let trackStock = input.trackStock;
+  if (trackStock === undefined) {
+    const store = await prisma.store.findUnique({ where: { id: storeId }, select: { businessTypes: true } });
+    trackStock = defaultTrackStock(store?.businessTypes, input.unit);
+  }
+  const data = {
+    storeId,
+    name: input.name,
+    kind: input.kind,
+    unit: input.unit,
+    savedPrice: input.savedPrice,
+    categoryId: input.categoryId,
+    trackStock,
+    normalisedName: normaliseName(input.name),
+  };
   return toItemJson(await withUniqueName(() => prisma.item.create({ data }), "Barang ini sudah ada"));
 }
 
@@ -206,7 +258,15 @@ async function withUniqueName<T>(write: () => Promise<T>, message: string): Prom
 }
 
 function toItemJson(item: Item): ItemJson {
-  return { id: item.id, name: item.name, kind: item.kind, unit: item.unit, savedPrice: item.savedPrice, categoryId: item.categoryId };
+  return {
+    id: item.id,
+    name: item.name,
+    kind: item.kind,
+    unit: item.unit,
+    savedPrice: item.savedPrice,
+    categoryId: item.categoryId,
+    trackStock: item.trackStock,
+  };
 }
 
 function toPersonJson(person: Person): PersonJson {

@@ -32,6 +32,7 @@ export class StoreQueries implements TanyaQueries {
       where: { date: { gte: toDate(range.from), lte: toDate(range.to) }, transaction: { storeId: this.storeId, deletedAt: null } },
       select: {
         amount: true,
+        label: true,
         transaction: {
           select: { direction: true, lines: { select: { lineTotal: true, category: { select: { name: true, countedInProfit: true } } } } },
         },
@@ -39,6 +40,7 @@ export class StoreQueries implements TanyaQueries {
     });
     return payments.map((payment) => ({
       amount: payment.amount,
+      label: payment.label,
       direction: payment.transaction.direction,
       lines: payment.transaction.lines.map((line) => ({
         lineTotal: line.lineTotal,
@@ -135,6 +137,7 @@ export class StoreQueries implements TanyaQueries {
         where: {
           itemId: { not: null },
           quantity: { not: null },
+          item: { trackStock: true },
           transaction: { storeId: this.storeId, deletedAt: null },
         },
         select: {
@@ -267,9 +270,44 @@ export function isCountedInProfit(lineCategoryFlags: (boolean | null)[]): boolea
 
 export type PaymentRow = {
   amount: number;
+  label?: string | null;
   direction: "IN" | "OUT";
   lines: { lineTotal: number; categoryName: string | null; countedInProfit: boolean | null }[];
 };
+
+export type PaymentMethodRow = {
+  label: string;
+  masuk: number;
+  keluar: number;
+  net: number;
+};
+
+export function normalisePaymentMethodLabel(raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return "Tunai";
+  const lower = trimmed.toLowerCase();
+  if (lower === "cash" || lower === "tunai") return "Tunai";
+  if (lower === "qris") return "QRIS";
+  if (lower === "transfer") return "Transfer";
+  return trimmed;
+}
+
+export function groupPaymentsByMethod(payments: PaymentRow[]): PaymentMethodRow[] {
+  const byKey = new Map<string, PaymentMethodRow>();
+  for (const payment of payments) {
+    const label = normalisePaymentMethodLabel(payment.label);
+    const key = label.toLowerCase();
+    const existing = byKey.get(key) ?? { label, masuk: 0, keluar: 0, net: 0 };
+    if (payment.direction === "IN") {
+      existing.masuk += payment.amount;
+    } else {
+      existing.keluar += payment.amount;
+    }
+    existing.net = existing.masuk - existing.keluar;
+    byKey.set(key, existing);
+  }
+  return [...byKey.values()].sort((a, b) => b.masuk + b.keluar - (a.masuk + a.keluar));
+}
 
 // Spec §7.6: money not counted in profit gets its own line, in four groups.
 // Loans and money held for others are shown net: in minus out.

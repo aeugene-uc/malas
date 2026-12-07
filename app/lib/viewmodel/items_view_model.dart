@@ -14,13 +14,28 @@ class ItemsViewModel extends ChangeNotifier {
 
   List<Item> _items = const [];
   List<UnitConversion> _unitConversions = const [];
+  List<StockRow> _stockRows = const [];
   bool _isLoading = false;
   String? _errorMessage;
 
   List<Item> get items => _items;
   List<UnitConversion> get unitConversions => _unitConversions;
+  List<StockRow> get stockRows => _stockRows;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  StockRow? stockFor(Item item) {
+    if (!item.trackStock) return null;
+    final key = item.name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    for (final row in _stockRows) {
+      final rowKey = row.name.trim().toLowerCase().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      if (rowKey == key) return row;
+    }
+    return null;
+  }
 
   List<UnitConversion> conversionsFor(Item item) {
     final key = item.name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -47,6 +62,11 @@ class ItemsViewModel extends ChangeNotifier {
       } on ApiException {
         _unitConversions = const [];
       }
+      try {
+        _stockRows = await _storeRepository.fetchStock();
+      } on ApiException {
+        _stockRows = const [];
+      }
     } on ApiException catch (error) {
       _errorMessage = error.message;
     } finally {
@@ -62,6 +82,7 @@ class ItemsViewModel extends ChangeNotifier {
     required String name,
     required String? unit,
     required String priceText,
+    bool? trackStock,
   }) async {
     final formattedName = titleCaseWords(name);
     if (formattedName == null) {
@@ -83,6 +104,7 @@ class ItemsViewModel extends ChangeNotifier {
       unit: unit,
       savedPrice: parsedPrice,
       categoryId: item.categoryId,
+      trackStock: trackStock ?? item.trackStock,
     );
     try {
       await _storeRepository.updateItem(
@@ -90,6 +112,7 @@ class ItemsViewModel extends ChangeNotifier {
         name: savedItem.name,
         unit: savedItem.unit,
         savedPrice: savedItem.savedPrice,
+        trackStock: savedItem.trackStock,
       );
       _items = [
         for (final existingItem in _items)
@@ -126,6 +149,7 @@ class ItemsViewModel extends ChangeNotifier {
     required String name,
     required String? unit,
     required String priceText,
+    bool? trackStock,
   }) async {
     final formattedName = titleCaseWords(name);
     if (formattedName == null) {
@@ -145,6 +169,7 @@ class ItemsViewModel extends ChangeNotifier {
         name: formattedName,
         unit: unit ?? 'pcs',
         savedPrice: parsedPrice,
+        trackStock: trackStock,
       );
       _items = [..._items, created]
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countDaysRecorded, isCountedInProfit, rankRows, sumOpenBalances } from "../../src/services/tanyaQueries.js";
+import { countDaysRecorded, groupPaymentsByMethod, isCountedInProfit, rankRows, sumOpenBalances } from "../../src/services/tanyaQueries.js";
+import { defaultTrackStock } from "../../src/services/catalogService.js";
 
 test("leavesOutMoneyInCategoriesNotCountedInProfit", () => {
   assert.equal(isCountedInProfit([true, true]), true);
@@ -64,4 +65,25 @@ test("countsUnpaidPurchasesAndOverpaymentsOwedBackAsUtang", () => {
     "UTANG",
   );
   assert.deepEqual(balances, { rows: [{ personName: "Toko Sumber Rejeki", remaining: 150_000 }, { personName: "Bu Rina", remaining: 20_000 }], total: 170_000 });
+});
+
+test("groupsCashInAndOutByPaymentMethodAndNormalisesAliases", () => {
+  const rows = groupPaymentsByMethod([
+    { amount: 100_000, label: "cash", direction: "IN", lines: [] },
+    { amount: 40_000, label: "Tunai", direction: "OUT", lines: [] },
+    { amount: 25_000, label: null, direction: "IN", lines: [] },
+    { amount: 80_000, label: "GoPay", direction: "IN", lines: [] },
+    { amount: 30_000, label: "gopay", direction: "OUT", lines: [] },
+  ]);
+  assert.deepEqual(rows, [
+    { label: "Tunai", masuk: 125_000, keluar: 40_000, net: 85_000 },
+    { label: "GoPay", masuk: 80_000, keluar: 30_000, net: 50_000 },
+  ]);
+});
+
+test("defaultsTrackStockFalseForServiceStoresAndServiceUnits", () => {
+  assert.equal(defaultTrackStock(["JASA"], "pcs"), false);
+  assert.equal(defaultTrackStock(["MAKANAN_MINUMAN"], "sesi"), false);
+  assert.equal(defaultTrackStock(["MAKANAN_MINUMAN", "JASA"], "pcs"), true);
+  assert.equal(defaultTrackStock(["AGEN"], "dus"), true);
 });

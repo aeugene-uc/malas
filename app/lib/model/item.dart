@@ -7,6 +7,7 @@ class Item {
     required this.unit,
     required this.savedPrice,
     required this.categoryId,
+    this.trackStock = true,
   });
 
   factory Item.fromJson(Map<String, Object?> json) {
@@ -17,6 +18,7 @@ class Item {
       unit: json['unit'] as String?,
       savedPrice: json['savedPrice'] as int?,
       categoryId: json['categoryId'] as String?,
+      trackStock: json['trackStock'] as bool? ?? true,
     );
   }
 
@@ -30,6 +32,9 @@ class Item {
 
   /// Null when the owner never set one; the entry then takes the default.
   final String? categoryId;
+
+  /// Whether this item is included in stock reporting. False for services.
+  final bool trackStock;
 }
 
 enum ItemKind {
@@ -96,4 +101,35 @@ class UnitConversion {
   final int? buyPrice;
 
   int? get savedPrice => sellPrice;
+}
+
+/// Net stock row computed by the server across base sales and bundle purchases.
+class StockRow {
+  const StockRow({
+    required this.name,
+    required this.bought,
+    required this.sold,
+    required this.remaining,
+    required this.baseUnit,
+    this.unconvertedUnits = const [],
+  });
+
+  factory StockRow.fromJson(Map<String, Object?> json) {
+    final unconverted = json['unconvertedUnits'] as List<Object?>? ?? const [];
+    return StockRow(
+      name: json['name'] as String,
+      bought: (json['bought'] as num).toDouble(),
+      sold: (json['sold'] as num).toDouble(),
+      remaining: (json['remaining'] as num).toDouble(),
+      baseUnit: json['baseUnit'] as String?,
+      unconvertedUnits: [for (final u in unconverted) u as String],
+    );
+  }
+
+  final String name;
+  final double bought;
+  final double sold;
+  final double remaining;
+  final String? baseUnit;
+  final List<String> unconvertedUnits;
 }

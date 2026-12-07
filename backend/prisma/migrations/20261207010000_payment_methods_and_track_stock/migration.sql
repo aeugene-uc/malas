@@ -1,0 +1,2 @@
+ALTER TABLE `stores` ADD COLUMN `paymentMethods` JSON NULL;
+ALTER TABLE `items` ADD COLUMN `trackStock` BOOLEAN NOT NULL DEFAULT true;

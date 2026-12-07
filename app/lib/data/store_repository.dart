@@ -27,6 +27,7 @@ class StoreRepository {
     required int dayChangeHour,
     required String? reminderTime,
     required bool isAlertsOn,
+    List<String>? paymentMethods,
   }) async {
     await _apiClient.patch(
       '/stores/$storeId',
@@ -36,8 +37,30 @@ class StoreRepository {
         'dayChangeHour': dayChangeHour,
         'reminderTime': reminderTime,
         'alertsOn': isAlertsOn,
+        'paymentMethods': ?paymentMethods,
       },
     );
+  }
+
+  Future<Store> savePaymentMethods({
+    required String storeId,
+    required List<String> paymentMethods,
+  }) async {
+    final body =
+        await _apiClient.patch(
+              '/stores/$storeId',
+              body: {'paymentMethods': paymentMethods},
+            )
+            as Map<String, Object?>;
+    return Store.fromJson(body['store'] as Map<String, Object?>);
+  }
+
+  Future<List<StockRow>> fetchStock() async {
+    final body = await _apiClient.get('/items/stock') as Map<String, Object?>;
+    final rows = body['rows'] as List<Object?>? ?? const [];
+    return [
+      for (final row in rows) StockRow.fromJson(row as Map<String, Object?>),
+    ];
   }
 
   Future<List<Item>> fetchItems() async {
@@ -76,6 +99,7 @@ class StoreRepository {
     required String? unit,
     required int? savedPrice,
     ItemKind kind = ItemKind.dijual,
+    bool? trackStock,
   }) async {
     final body =
         await _apiClient.post(
@@ -85,6 +109,7 @@ class StoreRepository {
                 'kind': kind.wireValue,
                 'unit': unit,
                 'savedPrice': savedPrice,
+                'trackStock': ?trackStock,
               },
             )
             as Map<String, Object?>;
@@ -96,10 +121,16 @@ class StoreRepository {
     required String name,
     required String? unit,
     required int? savedPrice,
+    bool? trackStock,
   }) async {
     await _apiClient.patch(
       '/items/$itemId',
-      body: {'name': name, 'unit': unit, 'savedPrice': savedPrice},
+      body: {
+        'name': name,
+        'unit': unit,
+        'savedPrice': savedPrice,
+        'trackStock': ?trackStock,
+      },
     );
   }
 

@@ -20,7 +20,7 @@ test("rejectsReplyShapesOutsideTheContract", () => {
     { items: [] },
     null,
     { lines: [{ ...validLine, direction: "MASUK" }] },
-    { lines: [{ ...validLine, paymentLabel: "gopay" }] },
+    { lines: [{ ...validLine, paymentLabel: 123 }] },
     { lines: [{ ...validLine, dueInDays: 1.5 }] },
     { lines: [{ ...validLine, confidence: 7 }] },
     { lines: [{ ...validLine, name: { text: "kopi" } }] },

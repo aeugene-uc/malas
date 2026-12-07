@@ -81,6 +81,11 @@ class SettingsView extends StatelessWidget {
                       value: _formatClosedDays(viewModel.closedDays),
                       onTap: () => _pickClosedDays(context),
                     ),
+                    _SettingRow(
+                      label: 'Metode pembayaran',
+                      value: viewModel.paymentMethods.join(', '),
+                      onTap: () => _editPaymentMethods(context),
+                    ),
                   ],
                 ),
                 const SizedBox(height: MalasSpace.s24),
@@ -221,6 +226,18 @@ class SettingsView extends StatelessWidget {
         viewModel.toggleClosedDay(day);
       }
     }
+  }
+
+  Future<void> _editPaymentMethods(BuildContext context) {
+    final viewModel = context.read<SettingsViewModel>();
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: viewModel,
+        child: const _PaymentMethodsSheet(),
+      ),
+    );
   }
 
   Future<void> _pickDayChangeHour(BuildContext context) async {
@@ -555,6 +572,99 @@ class _SheetHandle extends StatelessWidget {
         decoration: BoxDecoration(
           color: MalasColors.borderCard,
           borderRadius: BorderRadius.circular(MalasRadius.xs),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentMethodsSheet extends StatefulWidget {
+  const _PaymentMethodsSheet();
+
+  @override
+  State<_PaymentMethodsSheet> createState() => _PaymentMethodsSheetState();
+}
+
+class _PaymentMethodsSheetState extends State<_PaymentMethodsSheet> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _add(SettingsViewModel viewModel) {
+    if (viewModel.addPaymentMethod(_controller.text)) {
+      _controller.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<SettingsViewModel>();
+    final methods = viewModel.paymentMethods;
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          MalasSpace.screen,
+          MalasSpace.s12,
+          MalasSpace.screen,
+          MalasSpace.s20 + keyboardHeight,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _SheetHandle(),
+            const SizedBox(height: MalasSpace.s20),
+            Text('Metode pembayaran', style: MalasText.titleScreen),
+            const SizedBox(height: MalasSpace.s16),
+            for (final method in methods)
+              Padding(
+                padding: const EdgeInsets.only(bottom: MalasSpace.s8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(method, style: MalasText.bodyStrong)),
+                    if (methods.length > 1)
+                      IconButton(
+                        tooltip: 'Hapus metode',
+                        color: MalasColors.textError,
+                        onPressed: () => viewModel.removePaymentMethod(method),
+                        icon: const Icon(MalasIcons.trash, size: 20),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: MalasSpace.s8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama metode',
+                    ),
+                    onSubmitted: (_) => _add(viewModel),
+                  ),
+                ),
+                const SizedBox(width: MalasSpace.s8),
+                LipButton(
+                  label: 'Tambah',
+                  variant: LipVariant.secondary,
+                  isSmall: true,
+                  onPressed: () => _add(viewModel),
+                ),
+              ],
+            ),
+            const SizedBox(height: MalasSpace.s20),
+            LipButton(
+              label: 'Selesai',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
         ),
       ),
     );

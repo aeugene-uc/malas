@@ -26,8 +26,14 @@ type ReadOptions = {
 };
 
 export async function readVoiceTranscript(options: ReadOptions): Promise<ReadResult> {
+  const parts: string[] = [];
   const businessContext = formatBusinessContext(options.saved?.businessTypes);
-  const userText = businessContext === null ? options.transcript : `${businessContext}\n${options.transcript}`;
+  if (businessContext !== null) parts.push(businessContext);
+  if (options.saved?.paymentMethods && options.saved.paymentMethods.length > 0) {
+    parts.push(`Metode pembayaran toko: ${options.saved.paymentMethods.join(", ")}.`);
+  }
+  parts.push(options.transcript);
+  const userText = parts.join("\n");
   const reply = await callModel(
     { systemPrompt: VOICE_SYSTEM_PROMPT, userText },
     validateHeardVoice,

@@ -12,6 +12,7 @@ class SettingsViewModel extends ChangeNotifier {
       _savedStore = account.store,
       _businessTypes = {...account.store.businessTypes},
       _closedDays = {...account.store.closedDays},
+      _paymentMethods = [...account.store.paymentMethods],
       _dayChangeHour = account.store.dayChangeHour,
       _reminderTime = account.store.reminderTime,
       _isAlertsOn = account.store.isAlertsOn;
@@ -27,6 +28,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   final Set<BusinessType> _businessTypes;
   final Set<int> _closedDays;
+  final List<String> _paymentMethods;
   int _dayChangeHour;
   String? _reminderTime;
   bool _isAlertsOn;
@@ -35,6 +37,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   Set<BusinessType> get businessTypes => Set.unmodifiable(_businessTypes);
   Set<int> get closedDays => Set.unmodifiable(_closedDays);
+  List<String> get paymentMethods => List.unmodifiable(_paymentMethods);
   int get dayChangeHour => _dayChangeHour;
   String? get reminderTime => _reminderTime;
   bool get isReminderOn => _reminderTime != null;
@@ -46,9 +49,26 @@ class SettingsViewModel extends ChangeNotifier {
   bool get hasChanges =>
       !setEquals(_businessTypes, _savedStore.businessTypes) ||
       !setEquals(_closedDays, _savedStore.closedDays) ||
+      !listEquals(_paymentMethods, _savedStore.paymentMethods) ||
       _dayChangeHour != _savedStore.dayChangeHour ||
       _reminderTime != _savedStore.reminderTime ||
       _isAlertsOn != _savedStore.isAlertsOn;
+
+  bool addPaymentMethod(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty || trimmed.length > 30) return false;
+    final lower = trimmed.toLowerCase();
+    if (_paymentMethods.any((m) => m.toLowerCase() == lower)) return false;
+    _paymentMethods.add(trimmed);
+    _changed();
+    return true;
+  }
+
+  void removePaymentMethod(String name) {
+    if (_paymentMethods.length <= 1) return;
+    _paymentMethods.remove(name);
+    _changed();
+  }
 
   void toggleBusinessType(BusinessType type) {
     if (!_businessTypes.remove(type)) _businessTypes.add(type);
@@ -100,6 +120,7 @@ class SettingsViewModel extends ChangeNotifier {
         storeId: _savedStore.id,
         businessTypes: _businessTypes,
         closedDays: _closedDays,
+        paymentMethods: _paymentMethods,
         dayChangeHour: _dayChangeHour,
         reminderTime: _reminderTime,
         isAlertsOn: _isAlertsOn,
@@ -109,6 +130,7 @@ class SettingsViewModel extends ChangeNotifier {
         store: _savedStore.withSettings(
           businessTypes: {..._businessTypes},
           closedDays: {..._closedDays},
+          paymentMethods: [..._paymentMethods],
           dayChangeHour: _dayChangeHour,
           reminderTime: _reminderTime,
           isAlertsOn: _isAlertsOn,
