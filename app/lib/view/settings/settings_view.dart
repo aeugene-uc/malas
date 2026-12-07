@@ -535,8 +535,6 @@ class _SettingRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
                     style: MalasText.bodySecondary,
                   ),

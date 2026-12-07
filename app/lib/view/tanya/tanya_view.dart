@@ -445,8 +445,6 @@ class _AnswerContent extends StatelessWidget {
                 Expanded(
                   child: Text(
                     figure.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: MalasText.bodySecondary,
                   ),
                 ),

@@ -223,8 +223,6 @@ class _OpenRow extends StatelessWidget {
                         Expanded(
                           child: Text(
                             personName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: MalasText.titleItem,
                           ),
                         ),
