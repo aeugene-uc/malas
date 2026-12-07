@@ -73,6 +73,7 @@ void main() {
     expect(patch.data, {
       'businessTypes': ['MAKANAN_MINUMAN'],
       'closedDays': [5, 7],
+      'paymentMethods': ['Tunai', 'Transfer', 'QRIS'],
       'dayChangeHour': 3,
       'reminderTime': null,
       'alertsOn': false,
@@ -121,11 +122,12 @@ void main() {
 
       expect(isSaved, isTrue);
       expect(adapter.lastRequest.data, {
-        'name': 'Es teh manis',
+        'name': 'Es Teh Manis',
         'unit': 'pcs',
         'savedPrice': 4000,
+        'trackStock': true,
       });
-      expect(items.items[1].name, 'Es teh manis');
+      expect(items.items[1].name, 'Es Teh Manis');
     });
 
     test('editingOneItemLeavesTheOthersAsTheyWere', () async {
@@ -143,7 +145,7 @@ void main() {
       expect(items.items.map((item) => item.name), [
         'Nasi goreng',
         'Es teh',
-        'Gas 3 kg',
+        'Gas 3 Kg',
       ]);
       expect(items.items.last.kind, ItemKind.dibeli);
       expect(items.items.last.savedPrice, 22000);
