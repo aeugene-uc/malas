@@ -16,7 +16,7 @@ export type CopyLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
-  priceKind: null;
+  priceKind: "SELL" | "BUY";
   proposedUnitConversion: null;
 };
 
@@ -61,7 +61,7 @@ export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
     ...startDraft(entry, today),
     total: entry.total,
     linkedTransactionId: null,
-    lines: entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity, lineTotal: line.lineTotal })),
+    lines: entry.lines.map((line) => toCopyLine(entry.direction, line, { quantity: line.quantity, lineTotal: line.lineTotal })),
     payments: isPaidInFull ? [{ date: today, amount: entry.total, label: "cash" }] : [],
     paymentLabel: isPaidInFull ? "cash" : null,
   };
@@ -73,7 +73,7 @@ export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
 export function buildReturDraft(entry: SourceEntry, today: string): CopyDraft {
   // The whole line back by default, at what was charged: a discounted sale
   // refunds the discounted amount.
-  const lines = entry.lines.map((line) => toCopyLine(line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
+  const lines = entry.lines.map((line) => toCopyLine(entry.direction, line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
   return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [], paymentLabel: null };
 }
 
@@ -81,8 +81,8 @@ function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" 
   return { businessDate: today, direction: entry.direction, personId: entry.person?.id ?? null, personName: entry.person?.name ?? null, dueDate: null, source: "TYPED", inputId: null, note: null };
 }
 
-function toCopyLine(line: SourceEntry["lines"][number], money: { quantity: string | null; lineTotal: number | null }): CopyLine {
-  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal, priceKind: null, proposedUnitConversion: null };
+function toCopyLine(direction: "IN" | "OUT", line: SourceEntry["lines"][number], money: { quantity: string | null; lineTotal: number | null }): CopyLine {
+  return { itemId: line.itemId, itemName: line.itemName, categoryId: line.categoryId, categoryName: line.categoryName, categoryHint: null, quantity: money.quantity, unit: line.unit, unitPrice: line.unitPrice, lineTotal: money.lineTotal, priceKind: direction === "IN" ? "SELL" : "BUY", proposedUnitConversion: null };
 }
 
 function negate(quantity: string): string {

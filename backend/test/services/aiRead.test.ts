@@ -100,6 +100,83 @@ test("returnsNoDraftsWhenAPhotoReadFailsTwice", async () => {
   assert.equal(result.isRead, false);
 });
 
+test("revisesCurrentDraftsByVoiceAndRecomputesTotalsInCode", async () => {
+  let sentBody = "";
+  mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    sentBody = typeof init?.body === "string" ? init.body : "";
+    const text = JSON.stringify({
+      lines: [
+        {
+          direction: "IN",
+          name: "Es Teh",
+          quantityText: "12",
+          unit: "gelas",
+          unitPriceText: "5000",
+          amountText: null,
+          priceKind: "SELL",
+          sellPriceText: null,
+          proposedUnitConversion: null,
+          priceAmbiguous: false,
+          paidText: null,
+          person: "Pak Budi",
+          dueInDays: null,
+          category: "Penjualan",
+          paymentLabel: "cash",
+          dateOffset: 0,
+          confidence: 0.95,
+        },
+      ],
+      clarifications: [],
+    });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { totalTokenCount: 120 } }), { status: 200 });
+  });
+  mock.method(console, "warn", () => undefined);
+
+  const result = await readVoiceTranscript({
+    transcript: "es tehnya jadi 12 gelas",
+    inputId: "input-rev-1",
+    todayBusinessDate: "2026-12-07",
+    currentDrafts: [
+      {
+        businessDate: "2026-12-07",
+        direction: "IN",
+        total: 15_000,
+        personName: "Pak Budi",
+        dueDate: null,
+        note: null,
+        paymentLabel: "cash",
+        lines: [
+          {
+            itemId: null,
+            itemName: "Es Teh",
+            categoryId: null,
+            categoryName: "Penjualan",
+            quantity: "3",
+            unit: "gelas",
+            unitPrice: 5_000,
+            lineTotal: 15_000,
+            priceKind: "SELL",
+            sellPrice: null,
+            unitMultiplier: null,
+            unitBaseUnit: null,
+          },
+        ],
+        payments: [{ date: "2026-12-07", amount: 15_000, label: "cash" }],
+      },
+    ],
+  });
+  assert.equal(result.isRead, true);
+  if (!result.isRead) return;
+  assert.match(sentBody, /Draf saat ini/);
+  assert.match(sentBody, /Koreksi pemilik: es tehnya jadi 12 gelas/);
+  assert.equal(result.drafts.length, 1);
+  assert.deepEqual(
+    [result.drafts[0]?.total, result.drafts[0]?.personName, result.drafts[0]?.lines[0]?.quantity, result.drafts[0]?.lines[0]?.unit, result.drafts[0]?.lines[0]?.lineTotal],
+    [60_000, "Pak Budi", "12", "gelas", 60_000],
+  );
+  assert.equal(result.drafts[0]?.payments[0]?.amount, 60_000);
+});
+
 test("readsAPriceListIntoItemsWithoutDuplicatesOrImpossiblePrices", async () => {
   mockModelReplies([
     JSON.stringify({

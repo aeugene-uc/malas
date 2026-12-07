@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { config } from "../../src/config.js";
 import type { ClarificationField } from "../../src/ai/readPrompt.js";
+import type { CurrentDraftInput } from "../../src/ai/revisePrompt.js";
 import { readVoiceTranscript } from "../../src/services/aiRead.js";
 import { SetTally, scoreCase, toSavedRecords, type ExpectedDraft, type SavedSeed } from "./score.js";
 
@@ -17,6 +18,7 @@ type VoiceCase = {
   note: string;
   transcript: string;
   saved?: SavedSeed;
+  currentDrafts?: CurrentDraftInput[];
   drafts: ExpectedDraft[];
   expectClarificationFields?: ClarificationField[];
 };
@@ -40,6 +42,7 @@ for (let run = 1; run <= runs; run++) {
       inputId: null,
       todayBusinessDate: voiceSet.today,
       saved: toSavedRecords(voiceCase.saved),
+      ...(voiceCase.currentDrafts === undefined ? {} : { currentDrafts: voiceCase.currentDrafts }),
     });
     const seconds = (Date.now() - startedAt) / 1000;
     const label = `${voiceCase.id} run ${run}`;

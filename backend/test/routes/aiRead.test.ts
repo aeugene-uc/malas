@@ -63,6 +63,61 @@ test("readsAVoiceTranscriptAndTrimsIt", async () => {
   assert.deepEqual([status, body], [200, { kind: "VOICE", transcript: "jual kopi 3" }]);
 });
 
+test("readsOptionalCurrentDraftsForVoiceRevision", async () => {
+  const { status, body } = await postJson({
+    kind: "VOICE",
+    transcript: "es tehnya jadi 12 gelas",
+    currentDrafts: [
+      {
+        businessDate: "2026-12-07",
+        direction: "IN",
+        total: 15000,
+        personId: null,
+        personName: "Pak Budi",
+        dueDate: null,
+        source: "VOICE",
+        inputId: "input-1",
+        note: null,
+        lines: [
+          {
+            itemId: null,
+            itemName: "Es Teh",
+            categoryId: "cat-1",
+            quantity: "3",
+            unit: "gelas",
+            unitPrice: 5000,
+            lineTotal: 15000,
+            priceKind: "SELL",
+          },
+        ],
+        payments: [{ date: "2026-12-07", amount: 15000, label: "cash" }],
+        linkedTransactionId: null,
+      },
+    ],
+  });
+  assert.equal(status, 200);
+  const currentDrafts = body.currentDrafts as { direction: string; personName: string; lines: { itemName: string; quantity: string; priceKind: string }[] }[];
+  assert.equal(currentDrafts.length, 1);
+  assert.deepEqual(
+    [currentDrafts[0]?.direction, currentDrafts[0]?.personName, currentDrafts[0]?.lines[0]?.itemName, currentDrafts[0]?.lines[0]?.quantity, currentDrafts[0]?.lines[0]?.priceKind],
+    ["IN", "Pak Budi", "Es Teh", "3", "SELL"],
+  );
+});
+
+test("rejectsMalformedCurrentDrafts", async () => {
+  const nonArray = await postJson({ kind: "VOICE", transcript: "ubah", currentDrafts: "not-an-array" });
+  assert.equal(nonArray.status, 400);
+  assert.deepEqual(Object.keys(nonArray.body.error?.fields ?? {}), ["currentDrafts"]);
+
+  const badDirection = await postJson({
+    kind: "VOICE",
+    transcript: "ubah",
+    currentDrafts: [{ direction: "MASUK", lines: [] }],
+  });
+  assert.equal(badDirection.status, 400);
+  assert.deepEqual(Object.keys(badDirection.body.error?.fields ?? {}), ["currentDrafts"]);
+});
+
 test("rejectsAnEmptyTranscriptOrAnUnknownKind", async () => {
   assert.deepEqual(Object.keys((await postJson({ kind: "VOICE", transcript: "  " })).body.error?.fields ?? {}), ["transcript"]);
   assert.deepEqual(Object.keys((await postJson({ kind: "TYPED", transcript: "kopi" })).body.error?.fields ?? {}), ["kind"]);

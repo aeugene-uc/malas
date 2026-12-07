@@ -7,6 +7,11 @@ import {
   validateHeardPriceList,
 } from "../ai/photoPrompt.js";
 import { VOICE_SYSTEM_PROMPT, validateHeardVoice } from "../ai/readPrompt.js";
+import {
+  VOICE_REVISE_SYSTEM_PROMPT,
+  formatCurrentDraftsContext,
+  type CurrentDraftInput,
+} from "../ai/revisePrompt.js";
 import { formatBusinessContext } from "./businessProfiles.js";
 import { buildDrafts, formatStoreCatalogContext, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
 import { buildPriceList, type PriceListResult } from "./priceList.js";
@@ -23,6 +28,8 @@ type ReadOptions = {
   todayBusinessDate: string;
   // The store's saved items and people, for matching names and filling prices.
   saved?: SavedRecords;
+  // Optional current drafts to revise by voice (#107).
+  currentDrafts?: CurrentDraftInput[];
 };
 
 export async function readVoiceTranscript(options: ReadOptions): Promise<ReadResult> {
@@ -31,10 +38,21 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
   if (businessContext !== null) parts.push(businessContext);
   const catalogContext = formatStoreCatalogContext(options.saved);
   if (catalogContext !== null) parts.push(catalogContext);
-  parts.push(options.transcript);
+  const isRevision = options.currentDrafts !== undefined && options.currentDrafts.length > 0;
+  if (isRevision) {
+    parts.push(
+      formatCurrentDraftsContext(options.currentDrafts!, {
+        todayBusinessDate: options.todayBusinessDate,
+        ...(options.saved?.categories === undefined ? {} : { categories: options.saved.categories }),
+      }),
+    );
+    parts.push(`Koreksi pemilik: ${options.transcript}`);
+  } else {
+    parts.push(options.transcript);
+  }
   const userText = parts.join("\n");
   const reply = await callModel(
-    { systemPrompt: VOICE_SYSTEM_PROMPT, userText },
+    { systemPrompt: isRevision ? VOICE_REVISE_SYSTEM_PROMPT : VOICE_SYSTEM_PROMPT, userText },
     validateHeardVoice,
   );
   if (!reply.isRead) {

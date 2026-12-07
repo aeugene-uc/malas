@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Store } from "@prisma/client";
 import type { AiImage } from "../ai/provider.js";
+import type { CurrentDraftInput } from "../ai/revisePrompt.js";
 import { prisma } from "../db.js";
 import { ApiError } from "../errors.js";
 import { buildWarning } from "../warnings.js";
@@ -16,7 +17,9 @@ import { readStorePaymentMethods } from "./storeService.js";
 // record the Input, read it with the model, and count it only when it worked.
 // Nothing the model returns is saved; the owner saves with Simpan.
 
-export type ReadRequest = { kind: "VOICE"; transcript: string } | { kind: "PHOTO" | "NOTEBOOK"; image: AiImage };
+export type ReadRequest =
+  | { kind: "VOICE"; transcript: string; currentDrafts?: CurrentDraftInput[] }
+  | { kind: "PHOTO" | "NOTEBOOK"; image: AiImage };
 
 export type ReadResponse = { inputId: string; drafts: Draft[]; warnings: DraftWarning[]; clarifications: DraftClarification[] };
 
@@ -42,7 +45,13 @@ export async function readForStore(storeId: string, request: ReadRequest): Promi
   const saved = { ...(await loadSavedRecords(storeId)), businessTypes, paymentMethods };
   const result =
     request.kind === "VOICE"
-      ? await readVoiceTranscript({ transcript: request.transcript, inputId: input.id, todayBusinessDate, saved })
+      ? await readVoiceTranscript({
+          transcript: request.transcript,
+          inputId: input.id,
+          todayBusinessDate,
+          saved,
+          ...(request.currentDrafts === undefined ? {} : { currentDrafts: request.currentDrafts }),
+        })
       : await readPhoto({ source: request.kind, image: request.image, inputId: input.id, todayBusinessDate, saved });
 
   if (!result.isRead) {

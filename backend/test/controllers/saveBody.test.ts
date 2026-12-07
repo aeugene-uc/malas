@@ -89,3 +89,20 @@ test("readsUnitMultiplierAndUnitBaseUnitForProposedUnitConversion", () => {
   assert.equal(parsed.lines[0]?.unitMultiplier, 6);
   assert.equal(parsed.lines[0]?.unitBaseUnit, "botol");
 });
+
+test("readsAndValidatesPriceKindAndSellPriceOnSaveLines", () => {
+  const parsed = readSaveRequest({
+    ...KETIK_BODY,
+    direction: "OUT",
+    lines: [{ itemName: "Kopi", quantity: "10", unit: "bungkus", unitPrice: 10000, lineTotal: 100000, priceKind: "BUY", sellPrice: 15000 }],
+  });
+  assert.deepEqual([parsed.lines[0]?.priceKind, parsed.lines[0]?.sellPrice], ["BUY", 15000]);
+
+  assert.deepEqual(
+    readFields({
+      ...KETIK_BODY,
+      lines: [{ itemName: "Kopi", quantity: "1", lineTotal: 10000, priceKind: "GROSIR" }],
+    }),
+    ["lines.0.priceKind"],
+  );
+});

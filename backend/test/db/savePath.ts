@@ -324,6 +324,92 @@ test("persistsProposedUnitConversionWithUnitBaseUnit", async () => {
   assert.ok(conversion !== null, "expected ItemUnitConversion to be persisted");
   assert.equal(Number(conversion.multiplier), 6);
   assert.equal(conversion.baseUnit, "botol");
+  assert.equal(conversion.buyPrice, 40_000);
+});
+
+test("persistsBuyPriceWithoutOverwritingSoldItemPriceAndSavesPairedSellPrice", async () => {
+  // Existing SOLD item Kopi Susu at Rp 15.000/gelas.
+  const soldKopi = await prisma.item.create({
+    data: {
+      storeId: owner.storeId,
+      name: "Kopi Susu",
+      normalisedName: "kopi susu",
+      kind: "SOLD",
+      unit: "gelas",
+      savedPrice: 15_000,
+      categoryId: categoryId(owner, "IN:Penjualan"),
+    },
+  });
+
+  // Buying Kopi Susu at Rp 10.000/gelas must store buyPrice = 10.000 without overwriting sold savedPrice = 15.000.
+  const buyReply = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 50_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Kopi Susu",
+        categoryId: categoryId(owner, "OUT:Barang dagangan"),
+        quantity: "5",
+        unit: "gelas",
+        unitPrice: 10_000,
+        lineTotal: 50_000,
+        priceKind: "BUY",
+      },
+    ],
+    payments: [{ date: today, amount: 50_000, label: "cash" }],
+  });
+  assert.equal(buyReply.status, 201);
+
+  const refreshedSoldKopi = await prisma.item.findUniqueOrThrow({ where: { id: soldKopi.id } });
+  assert.equal(refreshedSoldKopi.savedPrice, 15_000);
+  const kopiConv = await prisma.itemUnitConversion.findUnique({
+    where: {
+      storeId_normalisedItemName_unitName: {
+        storeId: owner.storeId,
+        normalisedItemName: "kopi susu",
+        unitName: "gelas",
+      },
+    },
+  });
+  assert.ok(kopiConv !== null);
+  assert.equal(kopiConv.savedPrice, 15_000);
+  assert.equal(kopiConv.buyPrice, 10_000);
+
+  // Restocking with paired future selling price ("beli kopi sachet 10 bungkus 10 ribu, jualnya 15 ribu") stores both.
+  const pairedReply = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 100_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Kopi Sachet",
+        categoryId: categoryId(owner, "OUT:Barang dagangan"),
+        quantity: "10",
+        unit: "bungkus",
+        unitPrice: 10_000,
+        lineTotal: 100_000,
+        priceKind: "BUY",
+        sellPrice: 15_000,
+      },
+    ],
+    payments: [{ date: today, amount: 100_000, label: "cash" }],
+  });
+  assert.equal(pairedReply.status, 201);
+  const sachetConv = await prisma.itemUnitConversion.findUnique({
+    where: {
+      storeId_normalisedItemName_unitName: {
+        storeId: owner.storeId,
+        normalisedItemName: "kopi sachet",
+        unitName: "bungkus",
+      },
+    },
+  });
+  assert.ok(sachetConv !== null);
+  assert.equal(sachetConv.buyPrice, 10_000);
+  assert.equal(sachetConv.savedPrice, 15_000);
 });
 
 // ---- Helpers ----------------------------------------------------------------

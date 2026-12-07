@@ -16,6 +16,8 @@ import { TRANSACTION_ROW_SELECT, toTransactionRow, type TransactionRow } from ".
 export type Direction = "IN" | "OUT";
 export type Source = "TYPED" | "VOICE" | "PHOTO" | "NOTEBOOK";
 
+export type PriceKind = "SELL" | "BUY";
+
 export type SaveLine = {
   itemId: string | null;
   itemName: string | null;
@@ -24,6 +26,8 @@ export type SaveLine = {
   unit: string | null;
   unitPrice: number | null;
   lineTotal: number | null;
+  priceKind?: PriceKind | null;
+  sellPrice?: number | null;
   unitMultiplier?: number | null;
   unitBaseUnit?: string | null;
 };
@@ -287,6 +291,9 @@ async function resolveLine(
   const categoryId = chosenCategoryId ?? found?.categoryId ?? options.defaultCategoryId;
   const isImplausible = line.unitPrice !== null && saveRules.isPriceImplausible(line.unitPrice, savedPrice);
 
+  const effectivePriceKind: PriceKind = line.priceKind ?? (direction === "IN" ? "SELL" : "BUY");
+  const isRetur = line.quantity !== null && line.quantity.startsWith("-");
+
   let item: Item | null = found;
   let isNew = false;
   if (item === null && line.itemName !== null) {
@@ -305,10 +312,21 @@ async function resolveLine(
     });
     isNew = true;
   } else if (item !== null && !isImplausible) {
-    await rememberLastPrice(tx, { item, line });
+    await rememberLastPrice(tx, { item, line, effectivePriceKind, isRetur });
   }
 
   const effectiveUnit = line.unit ?? item?.unit ?? null;
+  const sellToSave =
+    !isRetur && line.sellPrice != null && line.sellPrice > 0
+      ? line.sellPrice
+      : !isRetur && !isImplausible && effectivePriceKind === "SELL" && money.unitPrice !== null && money.unitPrice > 0
+        ? money.unitPrice
+        : null;
+  const buyToSave =
+    !isRetur && !isImplausible && effectivePriceKind === "BUY" && money.unitPrice !== null && money.unitPrice > 0
+      ? money.unitPrice
+      : null;
+
   if (line.unitMultiplier != null && line.unitMultiplier > 0 && item !== null && effectiveUnit !== null) {
     const unitName = effectiveUnit.toLowerCase();
     const trimmedBase = line.unitBaseUnit?.trim().toLowerCase() ?? "";
@@ -327,12 +345,51 @@ async function resolveLine(
         unitName,
         multiplier: line.unitMultiplier,
         baseUnit,
+        ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
+        ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
       },
       update: {
         multiplier: line.unitMultiplier,
         ...(trimmedBase.length > 0 ? { baseUnit } : {}),
+        ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
+        ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
       },
     });
+  } else if (item !== null && (sellToSave !== null || buyToSave !== null)) {
+    const unitName = (effectiveUnit ?? "pcs").toLowerCase();
+    const existingConversion = await tx.itemUnitConversion.findUnique({
+      where: {
+        storeId_normalisedItemName_unitName: {
+          storeId,
+          normalisedItemName: item.normalisedName,
+          unitName,
+        },
+      },
+    });
+    const needsOppositePrice =
+      (item.kind === "SOLD" && buyToSave !== null) ||
+      (item.kind === "BOUGHT" && sellToSave !== null);
+    if (existingConversion !== null) {
+      await tx.itemUnitConversion.update({
+        where: { id: existingConversion.id },
+        data: {
+          ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
+          ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
+        },
+      });
+    } else if (needsOppositePrice) {
+      await tx.itemUnitConversion.create({
+        data: {
+          storeId,
+          normalisedItemName: item.normalisedName,
+          unitName,
+          multiplier: 1,
+          baseUnit: unitName,
+          savedPrice: sellToSave ?? (item.kind === "SOLD" ? item.savedPrice : null),
+          buyPrice: buyToSave ?? (item.kind === "BOUGHT" ? item.savedPrice : null),
+        },
+      });
+    }
   }
 
   const warningCodes: PendingLine["warningCodes"] = [];
@@ -363,13 +420,23 @@ async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUG
   return tx.item.findFirst({ where: { storeId, normalisedName } });
 }
 
-// §7.3: an item's saved price becomes the last price used. A retur's price is
-// the old one, so it changes nothing.
-async function rememberLastPrice(tx: Tx, options: { item: Item; line: SaveLine }): Promise<void> {
-  const { item, line } = options;
-  const isRetur = line.quantity !== null && line.quantity.startsWith("-");
+// §7.3 + #116: an item's saved price becomes the last price used for its own
+// side (SOLD <-> SELL, BOUGHT <-> BUY), so buying a sold item never overwrites
+// its selling price. A retur's price is the old one, so it changes nothing.
+async function rememberLastPrice(
+  tx: Tx,
+  options: { item: Item; line: SaveLine; effectivePriceKind: PriceKind; isRetur: boolean },
+): Promise<void> {
+  const { item, line, effectivePriceKind, isRetur } = options;
   const changes: Prisma.ItemUpdateInput = {};
-  if (line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) changes.savedPrice = line.unitPrice;
+  const matchesKind =
+    (item.kind === "SOLD" && effectivePriceKind === "SELL") ||
+    (item.kind === "BOUGHT" && effectivePriceKind === "BUY");
+  if (matchesKind && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
+    changes.savedPrice = line.unitPrice;
+  } else if (item.kind === "SOLD" && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
+    changes.savedPrice = line.sellPrice;
+  }
   if (item.unit === null && line.unit !== null) changes.unit = line.unit;
   if (Object.keys(changes).length > 0) {
     await tx.item.update({ where: { id: item.id }, data: changes });
