@@ -797,3 +797,116 @@ test("promotesSellPriceTextToUnitPriceOnInSalesLines", () => {
   assert.deepEqual([line?.unitPrice, line?.lineTotal, line?.priceKind], [5_000, 20_000, "SELL"]);
   assert.equal("sellPrice" in (line ?? {}), false);
 });
+
+test("deterministicallyReadsHargaAfterQuantityAsPerUnitPriceEvenWhenModelPutsItInAmountText", () => {
+  // Exact V27 failure mode on Haiku (#122): model returned amountText "15 ribu"
+  // with unitPriceText null on "jual kopi susu 5 gelas harga 15 ribu".
+  const v27 = buildDrafts({
+    heardLines: [
+      heard({
+        direction: "IN",
+        name: "kopi susu",
+        quantityText: "5",
+        unit: "gelas",
+        unitPriceText: null,
+        amountText: "15 ribu",
+        priceAmbiguous: true,
+      }),
+    ],
+    source: "VOICE",
+    inputId: "in-v27",
+    todayBusinessDate: today,
+    transcript: "jual kopi susu 5 gelas harga 15 ribu",
+  });
+  const line = v27.drafts[0]?.lines[0];
+  assert.deepEqual([line?.unitPrice, line?.lineTotal, v27.drafts[0]?.total], [15_000, 75_000, 75_000]);
+  assert.deepEqual(v27.clarifications.filter((c) => c.field === "lineTotal"), []);
+
+  // Also covers masing-masing, @ glued without space, satunya, per kilo, and harga beli/jual.
+  const variants: { transcript: string; heardLine: HeardLine; wantUnitPrice: number; wantTotal: number }[] = [
+    {
+      transcript: "beli aqua 2 dos masing-masing 40 ribu",
+      heardLine: heard({ direction: "OUT", name: "aqua", quantityText: "2", unit: "dos", amountText: "40 ribu" }),
+      wantUnitPrice: 40_000,
+      wantTotal: 80_000,
+    },
+    {
+      transcript: "jual kopi 3 gelas @15rb",
+      heardLine: heard({ direction: "IN", name: "kopi", quantityText: "3", unit: "gelas", amountText: "15rb" }),
+      wantUnitPrice: 15_000,
+      wantTotal: 45_000,
+    },
+    {
+      transcript: "kemarin jual kopi susu 20 gelas, 18 ribu satunya",
+      heardLine: heard({ direction: "IN", name: "kopi susu", quantityText: "20", unit: "gelas", amountText: "18 ribu" }),
+      wantUnitPrice: 18_000,
+      wantTotal: 360_000,
+    },
+    {
+      transcript: "kulakan gula 5 kilo harga beli 16 ribu",
+      heardLine: heard({ direction: "OUT", name: "gula", quantityText: "5", unit: "kg", amountText: "16 ribu", priceKind: "BUY" }),
+      wantUnitPrice: 16_000,
+      wantTotal: 80_000,
+    },
+  ];
+  for (const variant of variants) {
+    const built = buildDrafts({
+      heardLines: [variant.heardLine],
+      source: "VOICE",
+      inputId: "in-var",
+      todayBusinessDate: today,
+      transcript: variant.transcript,
+    });
+    assert.deepEqual(
+      [built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal],
+      [variant.wantUnitPrice, variant.wantTotal],
+      variant.transcript,
+    );
+  }
+});
+
+test("keepsSpokenTotalsAndMultiLineNonMarkedAmountsUntouched", () => {
+  // Total qualifiers ("total harga", "harga total", "semuanya", "aja") and bare
+  // ambiguous utterances ("beli gula 2 kilo 30 ribu") must NOT be promoted.
+  const nonPerUnit = [
+    { transcript: "jual kopi susu 5 gelas total harga 60 ribu", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
+    { transcript: "jual kopi susu 5 gelas harga total 60 ribu", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
+    { transcript: "jual kopi susu 5 gelas harga 60 ribu semuanya", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
+    { transcript: "nasi 2, 25 ribu aja", name: "nasi", qty: "2", unit: null, amount: "25 ribu", wantTotal: 25_000 },
+    { transcript: "beli gula 2 kilo 30 ribu", name: "gula", qty: "2", unit: "kg", amount: "30 ribu", wantTotal: 30_000 },
+  ];
+  for (const sample of nonPerUnit) {
+    const built = buildDrafts({
+      heardLines: [heard({ direction: "IN", name: sample.name, quantityText: sample.qty, unit: sample.unit, amountText: sample.amount })],
+      source: "VOICE",
+      inputId: "in-total",
+      todayBusinessDate: today,
+      transcript: sample.transcript,
+    });
+    assert.deepEqual(
+      [built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal],
+      [null, sample.wantTotal],
+      sample.transcript,
+    );
+  }
+
+  // Multi-line isolation: only the line preceded by "harga 15 ribu" is promoted,
+  // even when another line has the exact same numeric amount without a marker.
+  const multi = buildDrafts({
+    heardLines: [
+      heard({ direction: "IN", name: "kopi susu", quantityText: "5", unit: "gelas", amountText: "15 ribu" }),
+      heard({ direction: "IN", name: "es teh", quantityText: "3", unit: "gelas", amountText: "15 ribu" }),
+    ],
+    source: "VOICE",
+    inputId: "in-multi",
+    todayBusinessDate: today,
+    transcript: "jual kopi susu 5 gelas harga 15 ribu, es teh 3 gelas 15 ribu",
+  });
+  assert.deepEqual(
+    multi.drafts[0]?.lines.map((l) => [l.itemName, l.unitPrice, l.lineTotal]),
+    [
+      ["kopi susu", 15_000, 75_000],
+      ["es teh", null, 15_000],
+    ],
+  );
+});

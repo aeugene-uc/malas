@@ -4,6 +4,7 @@ import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
+import { isSpokenPerUnitAmount } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -184,6 +185,8 @@ type BuildOptions = {
   todayBusinessDate: string;
   document?: PrintedDocument;
   saved?: SavedRecords;
+  // Raw spoken transcript for deterministic per-unit price disambiguation (#122).
+  transcript?: string;
 };
 
 const LOW_CONFIDENCE = 0.6;
@@ -198,6 +201,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
   const lineTargetByHeardIndex = new Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>();
+  const promotedPerUnitHeardIndices = new Set<number>();
   const documentDate = readDocumentDate(document?.date ?? null, todayBusinessDate);
 
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
@@ -209,7 +213,15 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
       draftIndexByKey.set(key, draftIndex);
     }
     const draft = drafts[draftIndex] as Draft;
-    const { line, unclearFields } = buildLine(heard, { isPrinted, saved });
+    const { line, unclearFields, promotedPerUnit } = buildLine(heard, {
+      isPrinted,
+      saved,
+      ...(options.transcript === undefined ? {} : { transcript: options.transcript }),
+      lineCount: heardLines.length,
+    });
+    if (promotedPerUnit) {
+      promotedPerUnitHeardIndices.add(heardIndex);
+    }
     draft.lines.push(line);
     const lineIndex = draft.lines.length - 1;
     lineTargetByHeardIndex.set(heardIndex, { draftIndex, lineIndex, direction: heard.direction });
@@ -230,7 +242,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const baseClarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
   const clarifications = [
     ...baseClarifications,
-    ...buildAmbiguousPriceClarifications(heardLines, drafts, lineTargetByHeardIndex, baseClarifications),
+    ...buildAmbiguousPriceClarifications(heardLines, drafts, lineTargetByHeardIndex, baseClarifications, promotedPerUnitHeardIndices),
     ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
   ];
   return { drafts, warnings, clarifications };
@@ -241,11 +253,12 @@ function buildAmbiguousPriceClarifications(
   drafts: Draft[],
   lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>,
   existing: DraftClarification[],
+  promotedPerUnitHeardIndices: Set<number>,
 ): DraftClarification[] {
   const result: DraftClarification[] = [];
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
     const heard = heardLines[heardIndex] as HeardLine;
-    if (heard.priceAmbiguous !== true) continue;
+    if (heard.priceAmbiguous !== true || promotedPerUnitHeardIndices.has(heardIndex)) continue;
     const target = lineTargetByHeardIndex.get(heardIndex);
     if (target === undefined) continue;
     if (existing.some((c) => c.draftIndex === target.draftIndex && c.lineIndex === target.lineIndex && c.field === "lineTotal")) {
@@ -414,7 +427,10 @@ function startDraft(
 
 // A field the model gave but code could not turn into a number is unclear: it
 // stays null and the line is flagged, never guessed (spec §7.3).
-function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: SavedRecords }): { line: DraftLine; unclearFields: string[] } {
+function buildLine(
+  heard: HeardLine,
+  context: { isPrinted: boolean; saved: SavedRecords; transcript?: string; lineCount: number },
+): { line: DraftLine; unclearFields: string[]; promotedPerUnit: boolean } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
   const sameDirSavedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
@@ -445,8 +461,27 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   const { quantityText, amountText } = isPrinted ? heardTexts : moveBareNumberToQuantity(heardTexts);
 
   const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
-  const heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
-  const amount = convert(amountText, parseRupiah, "amount", unclearFields);
+  let heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
+  let amount = convert(amountText, parseRupiah, "amount", unclearFields);
+  let promotedPerUnit = false;
+  if (
+    !isPrinted &&
+    context.transcript !== undefined &&
+    heardUnitPrice === null &&
+    amount !== null &&
+    quantity !== null &&
+    isSpokenPerUnitAmount({
+      transcript: context.transcript,
+      itemName,
+      quantity: quantity.quantity,
+      amount,
+      lineCount: context.lineCount,
+    })
+  ) {
+    heardUnitPrice = amount;
+    amount = null;
+    promotedPerUnit = true;
+  }
   const resolvedCategory = resolveCategory({
     direction: heard.direction,
     savedCategoryId: sameDirSavedItem?.categoryId ?? null,
@@ -538,7 +573,7 @@ function buildLine(heard: HeardLine, context: { isPrinted: boolean; saved: Saved
   if (isPrinted && isBareSmallAmount) {
     unclearFields.push("amount");
   }
-  return { line, unclearFields };
+  return { line, unclearFields, promotedPerUnit };
 }
 
 type LineTexts = { quantityText: string | null; amountText: string | null };
