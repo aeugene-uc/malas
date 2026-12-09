@@ -960,6 +960,8 @@ test("forcesAmbiguousTotalAndClarificationForHarganyaAfterQuantityEvenWhenModelS
   const modelVariants = [
     heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", amountText: null, priceAmbiguous: false }),
     heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: null, amountText: "30 ribu", priceAmbiguous: false }),
+    // Even if a model pre-multiplies 2 x 30 ribu into amountText "60 ribu", code recovers 30.000 and asks.
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: null, amountText: "60 ribu", priceAmbiguous: false }),
   ];
   for (const variant of modelVariants) {
     const built = buildDrafts({

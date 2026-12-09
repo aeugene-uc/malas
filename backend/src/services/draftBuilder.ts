@@ -4,7 +4,7 @@ import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
-import { isSpokenAmbiguousHarganyaAmount, isSpokenPerUnitAmount } from "./spokenUnitPrice.js";
+import { isSpokenPerUnitAmount, resolveAmbiguousHarganyaAmount } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -479,22 +479,23 @@ function buildLine(
   let promotedPerUnit = false;
   let forcedAmbiguousPrice = false;
   const harganyaCandidate = heardUnitPrice ?? amount;
-  if (
+  const resolvedHarganyaAmount =
     !isPrinted &&
     context.transcript !== undefined &&
     quantity !== null &&
     toThousandths(quantity.quantity) > 1000 &&
-    harganyaCandidate !== null &&
-    isSpokenAmbiguousHarganyaAmount({
-      transcript: context.transcript,
-      itemName,
-      quantity: quantity.quantity,
-      amount: harganyaCandidate,
-      lineCount: context.lineCount,
-    })
-  ) {
+    harganyaCandidate !== null
+      ? resolveAmbiguousHarganyaAmount({
+          transcript: context.transcript,
+          itemName,
+          quantity: quantity.quantity,
+          amount: harganyaCandidate,
+          lineCount: context.lineCount,
+        })
+      : null;
+  if (resolvedHarganyaAmount !== null) {
     heardUnitPrice = null;
-    amount = harganyaCandidate;
+    amount = resolvedHarganyaAmount;
     forcedAmbiguousPrice = true;
   } else if (
     !isPrinted &&
