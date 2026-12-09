@@ -953,3 +953,50 @@ test("doesNotPromoteHarganyaAndSupportsSixTokenSpokenAmounts", () => {
   });
   assert.deepEqual([sixToken.drafts[0]?.lines[0]?.unitPrice, sixToken.drafts[0]?.lines[0]?.lineTotal], [125_000, 250_000]);
 });
+
+test("forcesAmbiguousTotalAndClarificationForHarganyaAfterQuantityEvenWhenModelSetsUnitPrice", () => {
+  // Exact #963 Haiku failure mode: model put "30 ribu" into unitPriceText with
+  // priceAmbiguous: false on "beli gula 2 kilo, harganya 30 ribu".
+  const modelVariants = [
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", amountText: null, priceAmbiguous: false }),
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: null, amountText: "30 ribu", priceAmbiguous: false }),
+  ];
+  for (const variant of modelVariants) {
+    const built = buildDrafts({
+      heardLines: [variant],
+      source: "VOICE",
+      inputId: "in-harganya-force",
+      todayBusinessDate: today,
+      transcript: "beli gula 2 kilo, harganya 30 ribu",
+    });
+    const line = built.drafts[0]?.lines[0];
+    assert.deepEqual([line?.unitPrice, line?.lineTotal, built.drafts[0]?.total], [null, 30_000, 30_000]);
+    const clarification = built.clarifications.find((c) => c.field === "lineTotal");
+    assert.ok(clarification, "expected deterministic lineTotal clarification for harganya");
+    assert.deepEqual(
+      clarification.options.map((o) => o.value),
+      ["30000", "60000"],
+    );
+  }
+
+  // Explicit per-unit suffix or total qualifier on "harganya" stays unambiguous.
+  const perKilo = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu" })],
+    source: "VOICE",
+    inputId: "in-harganya-per-kilo",
+    todayBusinessDate: today,
+    transcript: "beli gula 2 kilo, harganya 30 ribu per kilo",
+  });
+  assert.deepEqual([perKilo.drafts[0]?.lines[0]?.unitPrice, perKilo.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
+  assert.deepEqual(perKilo.clarifications.filter((c) => c.field === "lineTotal"), []);
+
+  const totalAja = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu" })],
+    source: "VOICE",
+    inputId: "in-harganya-aja",
+    todayBusinessDate: today,
+    transcript: "beli gula 2 kilo, harganya 30 ribu aja",
+  });
+  assert.deepEqual([totalAja.drafts[0]?.lines[0]?.unitPrice, totalAja.drafts[0]?.lines[0]?.lineTotal], [null, 30_000]);
+  assert.deepEqual(totalAja.clarifications.filter((c) => c.field === "lineTotal"), []);
+});
