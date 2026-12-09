@@ -21,7 +21,7 @@ const TOTAL_AFTER_RE = /^(?:aja|saja|total|totalnya|semua|semuanya|keseluruhan)\
 const TOTAL_BEFORE_RE = /(?:^|[\s,;:])(?:total|totalnya|jumlah|semua|semuanya|keseluruhan)(?:\s+harga(?:nya)?)?$/;
 const HARGA_TOTAL_BEFORE_RE = /(?:^|[\s,;:])harga\s+(?:total|semua|semuanya|keseluruhan)$/;
 const PREFIX_UNIT_MARKER_RE =
-  /(?:^|[\s,;:])(harga(?:\s+(?:satuan|jual|beli|modal|ecer|eceran|per\s+[a-z]+))?|harganya|masing[- ]masing|satunya|sebiji|per(?:\s+[a-z]+)?|@)\s*(?:rp\.?\s*)?$/;
+  /(?:^|[\s,;:])(harga(?:\s+(?:satuan|jual|beli|modal|ecer|eceran|per\s+[a-z]+))?|masing[- ]masing|satunya|sebiji|per(?:\s+[a-z]+)?|@)\s*(?:rp\.?\s*)?$/;
 const SUFFIX_UNIT_MARKER_RE = /^(?:per\s+[a-z]+|satunya|sebiji|satuan|masing[- ]masing)\b/;
 const TRAILING_MULTIPLIER_RE = /^(?:ribu|rb|k|juta|jt|rupiah)\b/;
 
@@ -41,7 +41,7 @@ export function isSpokenPerUnitAmount(options: SpokenUnitPriceOptions): boolean 
   }
 
   for (let i = 0; i < tokens.length; i++) {
-    for (let len = Math.min(4, tokens.length - i); len >= 1; len--) {
+    for (let len = Math.min(6, tokens.length - i); len >= 1; len--) {
       const start = tokens[i]!.start;
       const end = tokens[i + len - 1]!.end;
       const rawSpan = lower.slice(start, end).replace(/^[.,;:]+|[.,;:]+$/g, "");
@@ -128,5 +128,6 @@ function clauseMatchesLine(clause: string, itemName: string | null, quantity: st
     }
     return false;
   }
-  return normClause.includes(quantity.toLowerCase());
+  const escapedQty = quantity.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^0-9a-z])${escapedQty}(?:$|[^0-9a-z])`).test(normClause);
 }
