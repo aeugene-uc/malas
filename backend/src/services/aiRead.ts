@@ -64,6 +64,7 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
     source: "VOICE",
     inputId: options.inputId,
     todayBusinessDate: options.todayBusinessDate,
+    transcript: options.transcript,
     ...(options.saved === undefined ? {} : { saved: options.saved }),
   });
   return { isRead: true, model: reply.model, tokens: reply.tokens, ...built };
