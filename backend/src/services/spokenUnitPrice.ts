@@ -22,6 +22,7 @@ const TOTAL_BEFORE_RE = /(?:^|[\s,;:])(?:total|totalnya|jumlah|semua|semuanya|ke
 const HARGA_TOTAL_BEFORE_RE = /(?:^|[\s,;:])harga\s+(?:total|semua|semuanya|keseluruhan)$/;
 const PREFIX_UNIT_MARKER_RE =
   /(?:^|[\s,;:])(harga(?:\s+(?:satuan|jual|beli|modal|ecer|eceran|per\s+[a-z]+))?|masing[- ]masing|satunya|sebiji|per(?:\s+[a-z]+)?|@)\s*(?:rp\.?\s*)?$/;
+const HARGANYA_BEFORE_RE = /(?:^|[\s,;:])harganya\s*(?:rp\.?\s*)?$/;
 const SUFFIX_UNIT_MARKER_RE = /^(?:per\s+[a-z]+|satunya|sebiji|satuan|masing[- ]masing)\b/;
 const TRAILING_MULTIPLIER_RE = /^(?:ribu|rb|k|juta|jt|rupiah)\b/;
 
@@ -78,6 +79,62 @@ export function isSpokenPerUnitAmount(options: SpokenUnitPriceOptions): boolean 
         return true;
       }
       if (clauseMatchesLine(clause, itemName, quantity)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Deterministic code rule (#122 / #965): when the owner says "harganya X" after
+// a quantity > 1 without an explicit total or per-unit qualifier (e.g.
+// "beli gula 2 kilo, harganya 30 ribu"), treat X as ambiguous regardless of
+// whether the model placed it in unitPriceText or amountText.
+export function isSpokenAmbiguousHarganyaAmount(options: SpokenUnitPriceOptions): boolean {
+  const { transcript, itemName, quantity, amount, lineCount } = options;
+  if (quantity === null || amount <= 0) {
+    return false;
+  }
+  const numericQty = Number(quantity);
+  if (!Number.isFinite(numericQty) || numericQty <= 1) {
+    return false;
+  }
+  const lower = transcript.toLowerCase();
+  const tokens = tokenize(lower);
+  if (tokens.length === 0) {
+    return false;
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    for (let len = Math.min(6, tokens.length - i); len >= 1; len--) {
+      const start = tokens[i]!.start;
+      const end = tokens[i + len - 1]!.end;
+      const rawSpan = lower.slice(start, end).replace(/^[.,;:]+|[.,;:]+$/g, "");
+      if (rawSpan === "" || rawSpan === "@") {
+        continue;
+      }
+      const after = lower.slice(end).trimStart();
+      if (TRAILING_MULTIPLIER_RE.test(after)) {
+        continue;
+      }
+      const parsed = parseRupiah(rawSpan);
+      if (parsed !== amount) {
+        continue;
+      }
+      const before = lower.slice(0, start).trimEnd();
+      if (TOTAL_AFTER_RE.test(after) || TOTAL_BEFORE_RE.test(before) || SUFFIX_UNIT_MARKER_RE.test(after)) {
+        continue;
+      }
+      const harganyaMatch = before.match(HARGANYA_BEFORE_RE);
+      if (harganyaMatch === null || harganyaMatch.index === undefined) {
+        continue;
+      }
+      const markerStart = harganyaMatch.index + (harganyaMatch[0].length - harganyaMatch[0].trimStart().length);
+      const clause = extractOwningClause(lower, markerStart);
+      if (clause === "") {
+        continue;
+      }
+      if (lineCount <= 1 || clauseMatchesLine(clause, itemName, quantity)) {
         return true;
       }
     }

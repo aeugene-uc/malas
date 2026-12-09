@@ -4,7 +4,7 @@ import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
-import { isSpokenPerUnitAmount } from "./spokenUnitPrice.js";
+import { isSpokenAmbiguousHarganyaAmount, isSpokenPerUnitAmount } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -202,6 +202,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const draftIndexByKey = new Map<string, number>();
   const lineTargetByHeardIndex = new Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>();
   const promotedPerUnitHeardIndices = new Set<number>();
+  const forcedAmbiguousHeardIndices = new Set<number>();
   const documentDate = readDocumentDate(document?.date ?? null, todayBusinessDate);
 
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
@@ -213,7 +214,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
       draftIndexByKey.set(key, draftIndex);
     }
     const draft = drafts[draftIndex] as Draft;
-    const { line, unclearFields, promotedPerUnit } = buildLine(heard, {
+    const { line, unclearFields, promotedPerUnit, forcedAmbiguousPrice } = buildLine(heard, {
       isPrinted,
       saved,
       ...(options.transcript === undefined ? {} : { transcript: options.transcript }),
@@ -221,6 +222,9 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     });
     if (promotedPerUnit) {
       promotedPerUnitHeardIndices.add(heardIndex);
+    }
+    if (forcedAmbiguousPrice) {
+      forcedAmbiguousHeardIndices.add(heardIndex);
     }
     draft.lines.push(line);
     const lineIndex = draft.lines.length - 1;
@@ -242,7 +246,14 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const baseClarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
   const clarifications = [
     ...baseClarifications,
-    ...buildAmbiguousPriceClarifications(heardLines, drafts, lineTargetByHeardIndex, baseClarifications, promotedPerUnitHeardIndices),
+    ...buildAmbiguousPriceClarifications(
+      heardLines,
+      drafts,
+      lineTargetByHeardIndex,
+      baseClarifications,
+      promotedPerUnitHeardIndices,
+      forcedAmbiguousHeardIndices,
+    ),
     ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
   ];
   return { drafts, warnings, clarifications };
@@ -254,11 +265,13 @@ function buildAmbiguousPriceClarifications(
   lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>,
   existing: DraftClarification[],
   promotedPerUnitHeardIndices: Set<number>,
+  forcedAmbiguousHeardIndices: Set<number>,
 ): DraftClarification[] {
   const result: DraftClarification[] = [];
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
     const heard = heardLines[heardIndex] as HeardLine;
-    if (heard.priceAmbiguous !== true || promotedPerUnitHeardIndices.has(heardIndex)) continue;
+    const isForcedAmbiguous = forcedAmbiguousHeardIndices.has(heardIndex);
+    if (!isForcedAmbiguous && (heard.priceAmbiguous !== true || promotedPerUnitHeardIndices.has(heardIndex))) continue;
     const target = lineTargetByHeardIndex.get(heardIndex);
     if (target === undefined) continue;
     if (existing.some((c) => c.draftIndex === target.draftIndex && c.lineIndex === target.lineIndex && c.field === "lineTotal")) {
@@ -267,8 +280,8 @@ function buildAmbiguousPriceClarifications(
     const line = drafts[target.draftIndex]?.lines[target.lineIndex];
     if (line === undefined || line.quantity === null || line.lineTotal === null || line.lineTotal <= 0) continue;
     if (toThousandths(line.quantity) <= 1000) continue;
-    // Handle both amountText (preferred) and fallback unitPriceText when priceAmbiguous is true.
-    const spokenAmount = heard.unitPriceText === null ? line.lineTotal : line.unitPrice;
+    // Handle both amountText / forced-ambiguous total and fallback unitPriceText.
+    const spokenAmount = isForcedAmbiguous || heard.unitPriceText === null ? line.lineTotal : line.unitPrice;
     if (spokenAmount === null || spokenAmount <= 0) continue;
     const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount });
     if (perUnitTotal === null || perUnitTotal === spokenAmount) continue;
@@ -430,7 +443,7 @@ function startDraft(
 function buildLine(
   heard: HeardLine,
   context: { isPrinted: boolean; saved: SavedRecords; transcript?: string; lineCount: number },
-): { line: DraftLine; unclearFields: string[]; promotedPerUnit: boolean } {
+): { line: DraftLine; unclearFields: string[]; promotedPerUnit: boolean; forcedAmbiguousPrice: boolean } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
   const sameDirSavedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
@@ -464,7 +477,26 @@ function buildLine(
   let heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
   let amount = convert(amountText, parseRupiah, "amount", unclearFields);
   let promotedPerUnit = false;
+  let forcedAmbiguousPrice = false;
+  const harganyaCandidate = heardUnitPrice ?? amount;
   if (
+    !isPrinted &&
+    context.transcript !== undefined &&
+    quantity !== null &&
+    toThousandths(quantity.quantity) > 1000 &&
+    harganyaCandidate !== null &&
+    isSpokenAmbiguousHarganyaAmount({
+      transcript: context.transcript,
+      itemName,
+      quantity: quantity.quantity,
+      amount: harganyaCandidate,
+      lineCount: context.lineCount,
+    })
+  ) {
+    heardUnitPrice = null;
+    amount = harganyaCandidate;
+    forcedAmbiguousPrice = true;
+  } else if (
     !isPrinted &&
     context.transcript !== undefined &&
     heardUnitPrice === null &&
@@ -573,7 +605,7 @@ function buildLine(
   if (isPrinted && isBareSmallAmount) {
     unclearFields.push("amount");
   }
-  return { line, unclearFields, promotedPerUnit };
+  return { line, unclearFields, promotedPerUnit, forcedAmbiguousPrice };
 }
 
 type LineTexts = { quantityText: string | null; amountText: string | null };
