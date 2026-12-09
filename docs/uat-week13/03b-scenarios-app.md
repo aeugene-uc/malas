@@ -2,7 +2,11 @@
 
 Owner: Jason (#125). Part A (Bicara, pack units, voice revision, Barang & Jasa by voice, Foto, Ketik) is in Grevi's section (#124).
 
-**How to run each case.** The tester is a warung or UMKM owner using the beta APK on their own Android phone. They do the steps in their own words and with their own goods. The prices below are only examples. The observer marks each case Pass or Fail against its "Pass if" column, and writes any extra feedback on the feedback form.
+**Who runs which case.**
+- **Owner cases (beta, 4 cases):** B-01 sign up, B-09 check today's Masuk, B-21 Belum bayar then Bayar, and B-30 ask Tanya one question. A warung or UMKM owner runs these on their own Android phone, in their own words and with their own goods. Together with Part A's owner cases, they make up the short list each owner runs.
+- **Team cases (pre-beta, the other 33):** the team runs these on real phones before the beta starts. A failed team case is fixed before any owner gets the APK.
+
+The prices below are only examples. The observer marks each case Pass or Fail against its "Pass if" column, and writes any extra feedback on the feedback form.
 
 **Shared preconditions.**
 - **P1:** the beta APK is installed, the phone is online, and the tester is signed in to their own account.
@@ -77,7 +81,5 @@ Owner: Jason (#125). Part A (Bicara, pack units, voice revision, Barang & Jasa b
 
 ## Pass bar for this part
 
-- Every case runs on at least 3 testers' phones.
-- **Money and stock cases** (B-09, B-11, B-15 to B-19, B-21, B-23, B-24, B-26, B-27, B-30 to B-32) must pass for every tester. A wrong number is a blocker.
-- **Overall:** at least 90% of all Part B runs pass, matching spec §2's 90% bar.
-- **Readability:** B-35 to B-37 pass on every phone tested.
+- **Owner cases** (B-01, B-09, B-21, B-30): this is where the beta's 100% and 90% bars apply (#949). Each owner case runs with at least 3 owners. B-09, B-21 and B-30 involve money, so they must pass for every owner. Owner runs overall, Part A included, must pass at least 90% of the time, matching spec §2's 90% bar.
+- **Team cases:** all must pass before the beta APK goes to owners. Readability cases B-35 to B-37 must pass on every phone the team has, including one 360 dp phone.
