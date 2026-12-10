@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { BUNDLE_UNITS } from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import type { OpenBalances, PeriodRange, RankOptions, Ranked, RankedRow, StockRow, TanyaQueries, Totals } from "./tanya.js";
 
@@ -188,19 +189,7 @@ export type UnitConversionInput = {
   baseUnit: string | null;
 };
 
-const BUNDLE_UNIT_SET = new Set([
-  "dus",
-  "kardus",
-  "box",
-  "pak",
-  "pack",
-  "slop",
-  "krat",
-  "karton",
-  "renteng",
-  "karung",
-  "bal",
-]);
+const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
 
 export function computeStockRows(options: {
   name: string | null;

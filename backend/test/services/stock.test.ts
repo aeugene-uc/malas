@@ -39,3 +39,19 @@ test("flagsUnconvertedBundleUnitsWhenNoConversionExists", () => {
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0]?.unconvertedUnits, ["dus"]);
 });
+
+test("flagsDosAndOtherDraftBuilderBundleUnitsWhenUnconverted", () => {
+  const rows = computeStockRows({
+    name: "aqua",
+    lines: [
+      { itemName: "Aqua", normalisedName: "aqua", direction: "OUT", quantity: 2, unit: "dos" },
+      { itemName: "Aqua", normalisedName: "aqua", direction: "OUT", quantity: 1, unit: "peti" },
+      { itemName: "Aqua", normalisedName: "aqua", direction: "IN", quantity: 3, unit: "botol" },
+    ],
+    conversions: [],
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.baseUnit, "botol");
+  assert.deepEqual(rows[0]?.unconvertedUnits, ["dos", "peti"]);
+});
