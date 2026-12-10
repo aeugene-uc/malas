@@ -208,13 +208,15 @@ class ItemsViewModel extends ChangeNotifier {
     required String multiplierText,
     required String sellPriceText,
     required String buyPriceText,
+    String baseUnit = 'pcs',
   }) async {
     final trimmedUnit = unitName.trim().toLowerCase();
+    final trimmedBase = baseUnit.trim().isEmpty ? 'pcs' : baseUnit.trim().toLowerCase();
     final multiplier = double.tryParse(
       multiplierText.trim().replaceAll(',', '.'),
     );
     if (trimmedUnit.isEmpty || multiplier == null || multiplier <= 0) {
-      _errorMessage = 'Isi nama satuan dan jumlah pcs';
+      _errorMessage = 'Isi nama satuan dan jumlah $trimmedBase';
       notifyListeners();
       return false;
     }
@@ -227,7 +229,7 @@ class ItemsViewModel extends ChangeNotifier {
         itemName: itemName,
         unitName: trimmedUnit,
         multiplier: multiplier,
-        baseUnit: 'pcs',
+        baseUnit: trimmedBase,
         sellPrice: sellPrice,
         buyPrice: buyPrice,
       );

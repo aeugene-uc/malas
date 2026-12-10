@@ -398,7 +398,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'Isi (pcs)'),
+                    decoration: InputDecoration(
+                      labelText: 'Isi (${_unit ?? 'pcs'})',
+                    ),
                   ),
                 ),
               ],
@@ -497,6 +499,7 @@ class _ItemSheetState extends State<_ItemSheet> {
       multiplierText: _unitMultiplierController.text,
       sellPriceText: _unitSellPriceController.text,
       buyPriceText: _unitBuyPriceController.text,
+      baseUnit: _unit ?? 'pcs',
     );
     if (!mounted) return;
     if (isAdded) {
@@ -512,15 +515,19 @@ class _ItemSheetState extends State<_ItemSheet> {
     final viewModel = context.read<ItemsViewModel>();
     setState(() => _isSaving = true);
     final activeItem = _activeItem;
+    Item? savedItem;
     final bool isSaved;
     if (activeItem == null) {
-      final created = await viewModel.createItem(
+      savedItem = await viewModel.createItem(
         name: _nameController.text,
         unit: _unit,
         priceText: _priceController.text,
         trackStock: _trackStock,
       );
-      isSaved = created != null;
+      if (savedItem != null) {
+        _createdItem = savedItem;
+      }
+      isSaved = savedItem != null;
     } else {
       isSaved = await viewModel.saveItem(
         item: activeItem,
@@ -529,13 +536,31 @@ class _ItemSheetState extends State<_ItemSheet> {
         priceText: _priceController.text,
         trackStock: _trackStock,
       );
+      savedItem = activeItem;
     }
     if (!mounted) return;
-    if (isSaved) {
-      Navigator.of(context).pop();
-    } else {
+    if (!isSaved) {
       setState(() => _isSaving = false);
+      return;
     }
+    if (_unitNameController.text.trim().isNotEmpty && savedItem != null) {
+      final unitSaved = await viewModel.saveUnitConversion(
+        itemName: _nameController.text.trim().isEmpty
+            ? savedItem.name
+            : _nameController.text.trim(),
+        unitName: _unitNameController.text,
+        multiplierText: _unitMultiplierController.text,
+        sellPriceText: _unitSellPriceController.text,
+        buyPriceText: _unitBuyPriceController.text,
+        baseUnit: _unit ?? 'pcs',
+      );
+      if (!mounted) return;
+      if (!unitSaved) {
+        setState(() => _isSaving = false);
+        return;
+      }
+    }
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
