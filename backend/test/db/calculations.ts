@@ -170,12 +170,12 @@ test("raisesNoAlertsWhenPeringatanIsOff", async () => {
 test("breaksDownMasukByWeekdayItemAndDailyTotalsExcludingModalDeletedAndOtherStores", async () => {
   const result = await getByWeekday(owner.storeId, "bulan", OCTOBER.from);
   assert.equal(result.weekdays.length, 7);
-  // Mon Oct 5 (150k Es teh) + Mon Oct 12 (30k Pak Budi bon) = 180k across 2 Mondays.
-  assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 180_000, daysRecorded: 2, averageMasuk: 90_000 });
+  // Mon Oct 5 (150k Es teh) across 2 Mondays: Pak Budi's bon of Oct 12 is not paid.
+  assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 150_000, daysRecorded: 2, averageMasuk: 75_000 });
   // Tue Oct 6 deleted; Tue Oct 20 had OUT Ambil pribadi -> 0 masuk, 1 recorded day.
   assert.deepEqual(result.weekdays[1], { weekday: 2, masuk: 0, daysRecorded: 1, averageMasuk: 0 });
-  // Sat Oct 10 (1M Kue lapis).
-  assert.deepEqual(result.weekdays[5], { weekday: 6, masuk: 1_000_000, daysRecorded: 1, averageMasuk: 1_000_000 });
+  // Sat Oct 10 (300k DP of the 1M Kue lapis order).
+  assert.deepEqual(result.weekdays[5], { weekday: 6, masuk: 300_000, daysRecorded: 1, averageMasuk: 300_000 });
   // Sun Oct 11 (20k lump sum).
   assert.deepEqual(result.weekdays[6], { weekday: 7, masuk: 20_000, daysRecorded: 1, averageMasuk: 20_000 });
 
@@ -192,9 +192,8 @@ test("breaksDownMasukByWeekdayItemAndDailyTotalsExcludingModalDeletedAndOtherSto
     result.totals.rows.filter((row) => row.masuk > 0),
     [
       { from: "2026-10-05", masuk: 150_000 },
-      { from: "2026-10-10", masuk: 1_000_000 },
+      { from: "2026-10-10", masuk: 300_000 },
       { from: "2026-10-11", masuk: 20_000 },
-      { from: "2026-10-12", masuk: 30_000 },
     ],
   );
 });
@@ -229,6 +228,34 @@ test("tanyaByItemConvertsBundleQuantitiesUsingSavedUnitConversions", async () =>
 });
 
 // ---- Seed ------------------------------------------------------------------
+
+test("givesEachDayTheMasukOfBerandaAndAddsUpToTheCard", async () => {
+  const july = (day: number) => `2026-07-${String(day).padStart(2, "0")}`;
+  const sell = (day: number, total: number, payments: { date: string; amount: number }[]) =>
+    createEntry(owner, { businessDate: july(day), direction: "IN", total, lines: [{ category: "IN:Penjualan", lineTotal: total }], payments });
+  await sell(1, 50_000, [{ date: july(1), amount: 50_000 }]);
+  await sell(1, 40_000, []); // never paid
+  await sell(2, 100_000, [{ date: july(2), amount: 30_000 }, { date: july(9), amount: 70_000 }]); // the rest a week later
+  await sell(3, -20_000, [{ date: july(3), amount: -20_000 }]); // a Retur
+  const result = await getByWeekday(owner.storeId, "bulan", july(1));
+  assert.deepEqual(
+    result.totals.rows.filter((row) => row.masuk !== 0),
+    [
+      { from: july(1), masuk: 50_000 },
+      { from: july(2), masuk: 30_000 },
+      { from: july(3), masuk: -20_000 },
+      { from: july(9), masuk: 70_000 },
+    ],
+  );
+  const queries = new StoreQueries(owner.storeId, [SUNDAY]);
+  for (const row of result.totals.rows) {
+    assert.equal(row.masuk, (await queries.totals({ kind: "hari", offset: 0, from: row.from, to: row.from })).masuk, row.from);
+  }
+  const { masuk } = await getSummary(owner.storeId, "bulan", july(1));
+  assert.equal(result.totals.rows.reduce((sum, row) => sum + row.masuk, 0), masuk);
+  // Thursday: 30.000 on the 2nd and 70.000 on the 9th, which has no entry of its own.
+  assert.deepEqual(result.weekdays[3], { weekday: 4, masuk: 100_000, daysRecorded: 2, averageMasuk: 50_000 });
+});
 
 async function seedEntries(): Promise<void> {
   const esTeh = await createItem(owner, { name: "Es teh", kind: "SOLD" });

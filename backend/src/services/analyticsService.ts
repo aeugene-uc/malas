@@ -21,6 +21,7 @@ import {
   groupPaymentsByMethod,
   splitPayments,
   StoreQueries,
+  type DatedPaymentRow,
   type NotCountedInProfit,
   type PaymentMethodRow,
 } from "./tanyaQueries.js";
@@ -171,12 +172,13 @@ export async function getRankedRows(
 }
 
 export async function getByWeekday(storeId: string, period: AnalysisPeriod, start: string): Promise<ByWeekdayResult> {
-  const { today } = await loadStore(storeId);
+  const { today, closedDays } = await loadStore(storeId);
   const range = periodFromStart(period, start, today);
   if (range.from > range.to) {
-    return aggregateByWeekday({ period, range, lines: [], recordedDates: [] });
+    return aggregateByWeekday({ period, range, masukByDate: new Map(), lines: [], recordedDates: [] });
   }
-  const [lines, recorded] = await Promise.all([
+  const [payments, lines, recorded] = await Promise.all([
+    new StoreQueries(storeId, closedDays).paymentsIn(range),
     prisma.line.findMany({
       where: { transaction: { storeId, deletedAt: null, direction: "IN", businessDate: dateFilter(range) } },
       select: {
@@ -195,6 +197,7 @@ export async function getByWeekday(storeId: string, period: AnalysisPeriod, star
   return aggregateByWeekday({
     period,
     range,
+    masukByDate: sumMasukByDate(payments),
     lines: lines.map((line) => ({
       businessDate: line.transaction.businessDate.toISOString().slice(0, 10),
       lineTotal: line.lineTotal,
@@ -203,6 +206,17 @@ export async function getByWeekday(storeId: string, period: AnalysisPeriod, star
     })),
     recordedDates: recorded.map((entry) => entry.businessDate.toISOString().slice(0, 10)),
   });
+}
+
+function sumMasukByDate(payments: DatedPaymentRow[]): Map<string, number> {
+  const masukByDate = new Map<string, number>();
+  for (const payment of payments) {
+    const { masuk } = splitPayments([payment]);
+    if (masuk !== 0) {
+      masukByDate.set(payment.date, (masukByDate.get(payment.date) ?? 0) + masuk);
+    }
+  }
+  return masukByDate;
 }
 
 export async function getAlerts(storeId: string): Promise<AlertJson[]> {

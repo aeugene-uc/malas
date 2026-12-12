@@ -28,10 +28,11 @@ export class StoreQueries implements TanyaQueries {
   // Payments made in the period, with what each transaction's lines were for.
   // Tanya's totals and Analisis's summary both add these up with splitPayments,
   // so the two screens give the same numbers.
-  async paymentsIn(range: { from: string; to: string }): Promise<PaymentRow[]> {
+  async paymentsIn(range: { from: string; to: string }): Promise<DatedPaymentRow[]> {
     const payments = await prisma.payment.findMany({
       where: { date: { gte: toDate(range.from), lte: toDate(range.to) }, transaction: { storeId: this.storeId, deletedAt: null } },
       select: {
+        date: true,
         amount: true,
         label: true,
         transaction: {
@@ -40,6 +41,7 @@ export class StoreQueries implements TanyaQueries {
       },
     });
     return payments.map((payment) => ({
+      date: payment.date.toISOString().slice(0, 10),
       amount: payment.amount,
       label: payment.label,
       direction: payment.transaction.direction,
@@ -290,6 +292,8 @@ export type PaymentRow = {
   direction: "IN" | "OUT";
   lines: { lineTotal: number; categoryName: string | null; countedInProfit: boolean | null }[];
 };
+
+export type DatedPaymentRow = PaymentRow & { date: string };
 
 export type PaymentMethodRow = {
   label: string;
