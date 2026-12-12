@@ -99,3 +99,39 @@ test("renamingItemAndEditingBasePriceSyncsUnitConversions", async () => {
   assert.equal(updatedBase?.baseUnit, "btl");
   assert.equal(updatedBase?.sellPrice, 5_000);
 });
+
+test("changingBaseUnitToAnExistingUnitDoesNotTurnOldBaseRowIntoBogusConversion", async () => {
+  const item = await catalogService.createItem(storeId, {
+    name: "Teh Tarik",
+    kind: "SOLD",
+    unit: "pcs",
+    savedPrice: 8_000,
+    categoryId: null,
+  });
+  await catalogService.upsertUnitConversion(storeId, {
+    itemName: "Teh Tarik",
+    unitName: "pcs",
+    multiplier: 1,
+    baseUnit: "pcs",
+    savedPrice: 8_000,
+    buyPrice: 5_000,
+  });
+  await catalogService.upsertUnitConversion(storeId, {
+    itemName: "Teh Tarik",
+    unitName: "botol",
+    multiplier: 1,
+    baseUnit: "botol",
+    savedPrice: 9_000,
+    buyPrice: 6_000,
+  });
+
+  await catalogService.updateItem(storeId, item.id, { unit: "botol" });
+
+  const conversions = (await catalogService.listUnitConversions(storeId)).filter(
+    (row) => row.normalisedItemName === "teh tarik",
+  );
+  assert.deepEqual(
+    conversions.map((row) => [row.unitName, row.multiplier, row.baseUnit, row.sellPrice, row.buyPrice]),
+    [["botol", 1, "botol", 9_000, 6_000]],
+  );
+});

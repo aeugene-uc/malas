@@ -164,12 +164,16 @@ export async function updateItem(storeId: string, itemId: string, changes: ItemC
           });
           const existingUnitNames = new Set(itemConversions.map((row) => row.unitName));
           for (const conversion of itemConversions) {
-            if (Number(conversion.multiplier) === 1 && conversion.unitName === oldUnit && !existingUnitNames.has(newUnit)) {
-              await tx.itemUnitConversion.update({
-                where: { id: conversion.id },
-                data: { unitName: newUnit, baseUnit: newUnit },
-              });
-              existingUnitNames.add(newUnit);
+            if (Number(conversion.multiplier) === 1 && conversion.unitName === oldUnit) {
+              if (!existingUnitNames.has(newUnit)) {
+                await tx.itemUnitConversion.update({
+                  where: { id: conversion.id },
+                  data: { unitName: newUnit, baseUnit: newUnit },
+                });
+                existingUnitNames.add(newUnit);
+              } else {
+                await tx.itemUnitConversion.delete({ where: { id: conversion.id } });
+              }
             } else if (conversion.baseUnit?.toLowerCase() === oldUnit) {
               await tx.itemUnitConversion.update({
                 where: { id: conversion.id },
