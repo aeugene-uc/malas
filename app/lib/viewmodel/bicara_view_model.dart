@@ -148,7 +148,8 @@ class BicaraViewModel extends ChangeNotifier {
         transcript,
         currentDrafts: _currentDrafts,
       );
-      if (readResult.drafts.isEmpty) {
+      // In a revision, no drafts means the owner removed every line by voice.
+      if (readResult.drafts.isEmpty && _currentDrafts == null) {
         _errorMessage = nothingReadMessage;
         return null;
       }

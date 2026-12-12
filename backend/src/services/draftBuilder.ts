@@ -271,7 +271,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   if (drafts.length > 0 && (hasUnclearDocument || (document?.date != null && documentDate === null))) {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
-  const draftedLines = heardLines.filter((heard) => draftIndexByKey.has(groupKey(heard)));
+  const draftedLines = isPrinted ? heardLines : heardLines.filter((heard) => !isNothingHeard(heard));
   addPayments(drafts, draftedLines, draftIndexByKey, todayBusinessDate, warnings);
   // Rule 6: code asks for every voice price, so the model's own price choices,
   // which may be invented, are dropped.

@@ -33,6 +33,7 @@ void main() {
 
   BicaraViewModel buildViewModel({
     Map<String, Object>? bodiesByRoute,
+    List<Draft>? currentDrafts,
     Duration restartDelay = Duration.zero,
   }) {
     adapter = RecordingAdapter(
@@ -43,6 +44,7 @@ void main() {
     return BicaraViewModel(
       speech: speech,
       draftRepository: DraftRepository(ApiClient(dio)),
+      currentDrafts: currentDrafts,
       beepMuter: beepMuter,
       restartDelay: restartDelay,
     );
@@ -200,23 +202,38 @@ void main() {
     expect(viewModel.isReading, isFalse);
   });
 
-  test('keepsTheTranscriptAndOpensNoDraftWhenNothingWasRead', () async {
-    final viewModel = buildViewModel(
-      bodiesByRoute: const {
-        'POST /ai/read': {
-          'inputId': 'input-1',
-          'drafts': <Object>[],
-          'warnings': <Object>[],
-        },
+  group('aReadWithNoDrafts', () {
+    const emptyRead = {
+      'POST /ai/read': {
+        'inputId': 'input-1',
+        'drafts': <Object>[],
+        'warnings': <Object>[],
       },
-    );
+    };
 
-    await viewModel.startListening();
-    speech.hear('halo', isFinal: true);
+    test('keepsTheTranscriptAndOpensNoDraft', () async {
+      final viewModel = buildViewModel(bodiesByRoute: emptyRead);
 
-    expect(await viewModel.read(), isNull);
-    expect(viewModel.errorMessage, nothingReadMessage);
-    expect(viewModel.transcriptParts, ['halo']);
+      await viewModel.startListening();
+      speech.hear('halo', isFinal: true);
+
+      expect(await viewModel.read(), isNull);
+      expect(viewModel.errorMessage, nothingReadMessage);
+      expect(viewModel.transcriptParts, ['halo']);
+    });
+
+    test('emptiesTheOpenDraftWhenTheOwnerRemovedEveryLine', () async {
+      final viewModel = buildViewModel(
+        bodiesByRoute: emptyRead,
+        currentDrafts: const [],
+      );
+
+      await viewModel.startListening();
+      speech.hear('hapus semuanya', isFinal: true);
+
+      expect((await viewModel.read())?.drafts, isEmpty);
+      expect(viewModel.errorMessage, isNull);
+    });
   });
 
   test('showsAMessageWhenTheMicrophoneIsUnavailable', () async {
