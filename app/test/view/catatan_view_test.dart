@@ -185,6 +185,17 @@ void main() {
     expect(draft.linkedTransactionId, 'trx-2');
   });
 
+  for (final button in ['Ubah', 'Ulangi', 'Retur']) {
+    testWidgets('unchanged${button}ClosesWithoutAsking', (tester) async {
+      await openCopyOfGas(tester, button);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DraftView), findsNothing);
+    });
+  }
+
   testWidgets('ubahShowsThePickedDateAsADayNotAnIsoDate', (tester) async {
     await openCopyOfGas(tester, 'Ubah');
 

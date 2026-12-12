@@ -35,7 +35,13 @@ Future<void> openKetik(
           businessToday: businessToday,
           unsentDraftsStore: routeContext.read<UnsentDraftsStore>(),
         )..loadCategories(),
-        child: const KetikView(),
+        child: Consumer<KetikViewModel>(
+          builder: (_, viewModel, child) => AskBeforeDiscard(
+            isLost: viewModel.isLostOnClosing,
+            child: child!,
+          ),
+          child: const KetikView(),
+        ),
       ),
     ),
   );
@@ -78,7 +84,7 @@ class KetikView extends StatelessWidget {
               IconButton(
                 tooltip: 'Tutup',
                 color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
                 icon: const Icon(MalasIcons.x),
               ),
             ],

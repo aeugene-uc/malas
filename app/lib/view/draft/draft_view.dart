@@ -32,6 +32,7 @@ Future<void> openDraftScreen(
   required VoidCallback onChanged,
   List<String>? idempotencyKeys,
   bool isUnsent = false,
+  bool isCopyOfEntry = false,
   String? editingTransactionId,
 }) async {
   final viewModel = DraftViewModel(
@@ -48,12 +49,19 @@ Future<void> openDraftScreen(
     editingTransactionId: editingTransactionId,
     idempotencyKeys: idempotencyKeys,
     isUnsent: isUnsent,
+    isCopyOfEntry: isCopyOfEntry,
   );
   final isSaved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => ChangeNotifierProvider.value(
         value: viewModel,
-        child: const DraftView(),
+        child: Consumer<DraftViewModel>(
+          builder: (_, viewModel, child) => AskBeforeDiscard(
+            isLost: viewModel.isLostOnClosing,
+            child: child!,
+          ),
+          child: const DraftView(),
+        ),
       ),
     ),
   );
@@ -98,7 +106,7 @@ class DraftView extends StatelessWidget {
               IconButton(
                 tooltip: 'Tutup',
                 color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
                 icon: const Icon(MalasIcons.x),
               ),
             ],
@@ -146,6 +154,66 @@ class DraftView extends StatelessWidget {
       ),
       bottomNavigationBar: const _SimpanBar(),
     );
+  }
+}
+
+/// Android's back gesture is easy to make by accident, so back and Tutup ask
+/// first while [isLost].
+class AskBeforeDiscard extends StatelessWidget {
+  const AskBeforeDiscard({
+    super.key,
+    required this.isLost,
+    required this.child,
+  });
+
+  final bool isLost;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !isLost,
+      onPopInvokedWithResult: (isClosed, _) async {
+        if (isClosed || !await _confirmDiscard(context)) return;
+        if (context.mounted) Navigator.of(context).pop();
+      },
+      child: child,
+    );
+  }
+
+  Future<bool> _confirmDiscard(BuildContext context) async {
+    // §4.2: a sheet, primary for the action and a text button for Batal.
+    final isConfirmed = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MalasSpace.screen,
+            MalasSpace.s20,
+            MalasSpace.screen,
+            MalasSpace.s20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Buang draf ini?', style: MalasText.titleScreen),
+              const SizedBox(height: MalasSpace.s24),
+              LipButton(
+                label: 'Buang',
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+              const SizedBox(height: MalasSpace.s8),
+              TextButton(
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                child: const Text('Batal'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return isConfirmed ?? false;
   }
 }
 
