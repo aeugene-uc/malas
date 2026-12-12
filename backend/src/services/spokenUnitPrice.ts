@@ -36,12 +36,12 @@ const TOTAL_AFTER_RE = /^(?:aja|saja|total|totalnya|semua|semuanya|keseluruhan)\
 const TOTAL_BEFORE_RE = /(?:^|[\s,;:])(?:total|totalnya|jumlah|jumlahnya|semua|semuanya|keseluruhan)(?:\s+harga(?:nya)?)?(?:\s+jadi)?\s*(?:rp\.?\s*)?$/;
 const HARGA_TOTAL_BEFORE_RE = /(?:^|[\s,;:])harga\s+(?:total|semua|semuanya|keseluruhan)$/;
 const PREFIX_UNIT_MARKER_RE =
-  /(?:^|[\s,;:])(harga(?:\s+(?:satuan|jual|beli|modal|ecer|eceran|per\s+[a-z]+))?|masing[- ]masing|satunya|sebiji|per(?:\s+[a-z]+)?|@)\s*(?:rp\.?\s*)?$/;
+  /(?:^|[\s,;:])(harga(?:\s+(?:satuan|jual|beli|modal|ecer|eceran|per\s+[a-z]+))?|masing[- ]masing|satunya|sebiji|sebuah|per(?:\s+[a-z]+)?|@)\s*(?:rp\.?\s*)?$/;
 const HARGANYA_BEFORE_RE = /(?:^|[\s,;:])harganya(?:\s+jadi)?\s*(?:rp\.?\s*)?$/;
 const JADI_BEFORE_RE = /(?:^|[\s,;:])jadi\s*(?:rp\.?\s*)?$/;
 // A future selling price said during a purchase ("jualnya 15 ribu") belongs to sellPrice.
 const OTHER_PRICE_BEFORE_RE = /(?:^|[\s,;:])(?:jualnya|belinya|modalnya)\s*(?:rp\.?\s*)?$/;
-const SUFFIX_UNIT_MARKER_RE = /^(?:per\s+[a-z]+|satunya|sebiji|satuan|masing[- ]masing)\b/;
+const SUFFIX_UNIT_MARKER_RE = /^(?:per\s+[a-z]+|satunya|sebiji|sebuah|satuan|masing[- ]masing)\b/;
 const TRAILING_MULTIPLIER_RE = /^(?:ribu|rb|k|juta|jt|rupiah)\b/;
 
 export function isSpokenPerUnitAmount(options: SpokenUnitPriceOptions): boolean {
@@ -66,6 +66,30 @@ export function isSpokenPerUnitAmount(options: SpokenUnitPriceOptions): boolean 
   );
 }
 
+const PER_UNIT_BEFORE_RE = /(?:^|[\s,;:])(?:per\s+([a-z]+)|se(biji|buah))\s*(?:rp\.?\s*)?$/;
+const PER_UNIT_AFTER_RE = /^(?:per\s+([a-z]+)|se(kilo|kg|ons|liter|lusin|biji|buah))\b/;
+
+// The unit in "18 ribu per ons", "per kilo 16 ribu" or "2 ribu sebiji", which
+// can differ from the unit of the quantity.
+export function findPricedUnit(options: Pick<SpokenUnitPriceOptions, "transcript" | "itemName" | "amount" | "lineCount">): string | null {
+  let pricedUnit: string | null = null;
+  findMatchingSpokenAmount(
+    { ...options, quantity: "1", unit: null },
+    {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) => {
+        const afterMatch = after.match(PER_UNIT_AFTER_RE);
+        const beforeMatch = before.match(PER_UNIT_BEFORE_RE);
+        const unitWord = afterMatch?.[1] ?? afterMatch?.[2] ?? beforeMatch?.[1] ?? beforeMatch?.[2];
+        pricedUnit = unitWord?.replace(/nya$/, "") ?? null;
+        return pricedUnit === null ? null : spanStart;
+      },
+    },
+  );
+  return pricedUnit;
+}
+
 // True when the transcript says the amount is the whole line ("25 ribu aja",
 // "totalnya 50 ribu", "5 gelas jadi 75 ribu" in a new read).
 export function isSpokenTotalAmount(options: AmbiguousAmountOptions): boolean {
@@ -79,11 +103,40 @@ export function isSpokenTotalAmount(options: AmbiguousAmountOptions): boolean {
   );
 }
 
-// Returns the spoken figure X when a quantity above 1 is followed by "harganya X" or a
-// bare X with no satuan or total word, even if the model pre-multiplied qty * X.
+const HARGA_BEFORE_RE = /(?:^|[\s,;:])harga(?:\s+(?:jual|beli|modal|ecer|eceran))?\s*(?:rp\.?\s*)?$/;
+
+// True for "harga X" with no other word that says what X prices. Below one unit
+// ("setengah kilo harga 8 ribu") that can mean a kilo or the half kilo.
+export function isHargaOnlyAmount(options: SpokenUnitPriceOptions): boolean {
+  return (
+    findMatchingSpokenAmount(options, {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) =>
+        HARGA_BEFORE_RE.test(before) && !SUFFIX_UNIT_MARKER_RE.test(after) && !TOTAL_AFTER_RE.test(after) ? spanStart : null,
+    }) !== null
+  );
+}
+
+// "satunya", "masing-masing" or "@": the price of each one, without saying each what.
+const EACH_BEFORE_RE = /(?:^|[\s,;:])(?:masing[- ]masing|satunya|harga\s+satuan|@)\s*(?:rp\.?\s*)?$/;
+const EACH_AFTER_RE = /^(?:satunya|satuan|masing[- ]masing)\b/;
+
+export function isSpokenEachAmount(options: SpokenUnitPriceOptions): boolean {
+  return (
+    findMatchingSpokenAmount(options, {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) => (EACH_BEFORE_RE.test(before) || EACH_AFTER_RE.test(after) ? spanStart : null),
+    }) !== null
+  );
+}
+
+// Returns the spoken figure X when a quantity is followed by "harganya X" or a bare X
+// with no satuan or total word, even if the model pre-multiplied qty * X.
 export function resolveAmbiguousSpokenAmount(options: AmbiguousAmountOptions): number | null {
   return findMatchingSpokenAmount(options, {
-    minQtyExclusive: 1,
+    minQtyExclusive: 0,
     matchesAmount: (parsed, qty, target) => parsed === target || Math.round(qty * parsed) === target,
     findMarkerStart: (before, after, spanStart) => {
       if (SUFFIX_UNIT_MARKER_RE.test(after) || isTotalMarked({ before, after, isRevision: options.isRevision })) {

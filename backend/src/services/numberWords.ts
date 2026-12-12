@@ -26,6 +26,8 @@ const rupiahBySlang: Record<string, number> = {
 export const RUPIAH_SLANG = Object.keys(rupiahBySlang);
 
 const valueByWord: Record<string, number> = {
+  // The model splits "selusin" into "se" and "lusin".
+  se: 1,
   nol: 0,
   satu: 1,
   dua: 2,
@@ -118,6 +120,22 @@ export function isUnitAlias(text: string): boolean {
   }
   const word = words[0] as string;
   return Object.hasOwn(unitByWord, word) && !(UNITS as readonly string[]).includes(word);
+}
+
+// What one of a spoken unit is in the unit it is saved in, in thousandths: one
+// ons is 100 thousandths of a kg. Null for a unit with no fixed size (gelas, dus).
+export type UnitSize = { word: string; unit: Unit; factor: number };
+
+export function readUnitSize(word: string): UnitSize | null {
+  const size = Object.hasOwn(unitByWord, word) ? unitByWord[word] : undefined;
+  return size === undefined ? null : { word, ...size };
+}
+
+// The ons, gram or ml a quantity was said in ("5 ons"), which parseQuantity
+// turns into kg or liter. Null when it was said in the saved unit itself.
+export function readSubUnit(quantityText: string): UnitSize | null {
+  const size = readUnitSize((tokenize(quantityText).at(-1) ?? "").replace(/^se(?=ons$|gram$)/, ""));
+  return size !== null && size.factor < SCALE ? size : null;
 }
 
 // "Rp", "Rp." and "IDR", alone or stuck to the digits ("rp.12.500").
