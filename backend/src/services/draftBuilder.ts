@@ -4,6 +4,7 @@ import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, readSubUnit, readUnitSize, type Unit, type UnitSize } from "./numberWords.js";
+import { resolveItemName } from "./spokenItemName.js";
 import {
   findPriceClause,
   findPricedUnit,
@@ -234,7 +235,12 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const { source, inputId, todayBusinessDate, document } = options;
   const saved = options.saved ?? NOTHING_SAVED;
   const isPrinted = source !== "VOICE";
-  const heardLines = options.heardLines.map((heard) => ({ ...heard, person: heard.person ?? document?.seller ?? null }));
+  const savedNames = [...saved.itemsByKey].map(([key, item]) => item.name ?? key.slice(key.indexOf("|") + 1));
+  const heardLines = options.heardLines.map((heard) => ({
+    ...heard,
+    person: heard.person ?? document?.seller ?? null,
+    name: resolveItemName({ name: heard.name, spokenName: heard.spokenName ?? null, unit: heard.unit, transcript: options.transcript ?? "", savedNames }),
+  }));
   const drafts: Draft[] = [];
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
