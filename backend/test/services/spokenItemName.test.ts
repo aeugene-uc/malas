@@ -24,7 +24,7 @@ const heardNasi: HeardLine = {
 
 const savedNames = ["Nasi Goreng", "Aqua", "Kopi", "Kopi Susu", "Gula", "Pensil", "Cuci Motor", "Indomie Goreng"];
 
-function resolve(options: { name: string; spokenName: string; unit?: string; transcript?: string; openNames?: string[] }): string | null {
+function resolve(options: { name: string | null; spokenName: string; unit?: string; transcript?: string; openNames?: string[] }): string | null {
   const { name, spokenName, unit, transcript, openNames } = options;
   return resolveItemName({
     name,
@@ -103,6 +103,20 @@ test("asksWhichItemWhenTheWordsFitSeveralSavedOnes", () => {
   assert.deepEqual(sellNasi({ spokenName: "nasi goreng" }).item, ["item-goreng", "Nasi Goreng", 60_000]);
   const priced = sellNasi({ spokenName: "nasi", price: "15 ribu" });
   assert.deepEqual([priced.item, priced.card[0]?.options.map((option) => option.lineTotal)], [[null, "nasi", 30_000], [30_000, 30_000]]);
+});
+
+test("takesTheOwnersWordsWhenTheModelGivesNoName", () => {
+  assert.equal(resolve({ name: null, spokenName: "sendal", unit: "pasang" }), "sendal");
+  assert.equal(resolve({ name: null, spokenName: "aqua" }), "Aqua");
+  assert.equal(resolve({ name: null, spokenName: "sendal", transcript: "omzet hari ini 500 ribu" }), null);
+  const { drafts } = buildDrafts({
+    source: "VOICE",
+    inputId: null,
+    todayBusinessDate: "2026-12-12",
+    heardLines: [{ ...heardNasi, name: null, spokenName: "sendal", quantityText: "3", unit: "pasang", amountText: "60 ribu" }],
+    transcript: "jual sendal 3 pasang 60 ribu",
+  });
+  assert.equal(drafts[0]?.lines[0]?.itemName, "sendal");
 });
 
 test("ignoresSpokenWordsThatAreNotInTheTranscript", () => {

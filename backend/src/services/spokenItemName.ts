@@ -21,11 +21,13 @@ type ResolvedItem = { name: string | null; fittingNames: string[] };
 // uduk" into Nasi Goreng, with Nasi Goreng's price. So code compares the owner's
 // own words with the saved name and keeps the words when they differ.
 export function resolveItemName(item: SpokenItem): ResolvedItem {
-  const { name, unit, transcript, savedNames, openNames } = item;
+  const { unit, transcript, savedNames, openNames } = item;
   const spokenName = item.spokenName === null ? "" : normaliseName(item.spokenName);
-  if (name === null || spokenName === "" || !normaliseName(transcript).includes(spokenName)) {
-    return { name, fittingNames: [] };
+  if (spokenName === "" || !normaliseName(transcript).includes(spokenName)) {
+    return { name: item.name, fittingNames: [] };
   }
+  // For an item that is not saved, the model often gives only the spoken words.
+  const name = item.name ?? spokenName;
   const isSpokenItem = (savedName: string): boolean => isSameItem({ spokenName, savedName: normaliseName(savedName), unit });
   const isNamed = (names: string[]): boolean => names.some((each) => normaliseName(each) === normaliseName(name));
   // "kopinya jadi 3" is about the Kopi Susu in the draft, also when Kopi is saved.
