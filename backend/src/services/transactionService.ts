@@ -5,6 +5,7 @@ import { ApiError } from "../errors.js";
 import { buildWarning, type Warning } from "../warnings.js";
 import { resolveBusinessDate } from "./businessDate.js";
 import { defaultTrackStock } from "./catalogService.js";
+import * as draftBuilder from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import * as saveRules from "./saveRules.js";
 import { TRANSACTION_ROW_SELECT, toTransactionRow, type TransactionRow } from "./transactionRows.js";
@@ -369,14 +370,11 @@ async function resolveLine(
     const unitName = effectiveUnit.toLowerCase();
     const trimmedBase = line.unitBaseUnit?.trim().toLowerCase() ?? "";
     const baseUnit = trimmedBase.length > 0 ? trimmedBase : "pcs";
+    const unitKey = { storeId, normalisedItemName: item.normalisedName, unitName };
+    const savedRow = await tx.itemUnitConversion.findUnique({ where: { storeId_normalisedItemName_unitName: unitKey } });
+    const isPackSizeNew = savedRow === null || !draftBuilder.isPackSizeKnown(savedRow);
     await tx.itemUnitConversion.upsert({
-      where: {
-        storeId_normalisedItemName_unitName: {
-          storeId,
-          normalisedItemName: item.normalisedName,
-          unitName,
-        },
-      },
+      where: { storeId_normalisedItemName_unitName: unitKey },
       create: {
         storeId,
         normalisedItemName: item.normalisedName,
@@ -388,7 +386,7 @@ async function resolveLine(
       },
       update: {
         multiplier: line.unitMultiplier,
-        ...(trimmedBase.length > 0 ? { baseUnit } : {}),
+        ...(trimmedBase.length > 0 || isPackSizeNew ? { baseUnit } : {}),
         ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
         ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
       },
@@ -408,7 +406,9 @@ async function resolveLine(
     const oppositeItem = await tx.item.findUnique({
       where: { storeId_normalisedName_kind: { storeId, normalisedName: item.normalisedName, kind: oppositeKind } },
     });
-    const needsOppositePrice =
+    const isOtherUnitThanItem = item.unit !== null && item.unit.toLowerCase() !== unitName;
+    const needsUnitRow =
+      isOtherUnitThanItem ||
       (item.kind === "SOLD" && buyToSave !== null) ||
       (item.kind === "BOUGHT" && sellToSave !== null) ||
       oppositeItem !== null;
@@ -420,9 +420,9 @@ async function resolveLine(
           ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
         },
       });
-    } else if (needsOppositePrice) {
-      const fallbackSell = item.kind === "SOLD" ? item.savedPrice : oppositeItem?.savedPrice ?? null;
-      const fallbackBuy = item.kind === "BOUGHT" ? item.savedPrice : oppositeItem?.savedPrice ?? null;
+    } else if (needsUnitRow) {
+      const soldItem = item.kind === "SOLD" ? item : oppositeItem;
+      const boughtItem = item.kind === "BOUGHT" ? item : oppositeItem;
       await tx.itemUnitConversion.create({
         data: {
           storeId,
@@ -430,8 +430,8 @@ async function resolveLine(
           unitName,
           multiplier: 1,
           baseUnit: unitName,
-          savedPrice: sellToSave ?? fallbackSell,
-          buyPrice: buyToSave ?? fallbackBuy,
+          savedPrice: sellToSave ?? savedPriceInUnit(soldItem, unitName),
+          buyPrice: buyToSave ?? savedPriceInUnit(boughtItem, unitName),
         },
       });
     }
@@ -441,6 +441,11 @@ async function resolveLine(
   if (isImplausible) warningCodes.push("PRICE_IMPLAUSIBLE");
   if (money.hasNoPrice || (item !== null && money.unitPrice === null && item.savedPrice === null)) warningCodes.push("ITEM_NO_PRICE");
   return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
+}
+
+// The price of a dus says nothing about the price of a botol.
+function savedPriceInUnit(item: Item | null, unitName: string): number | null {
+  return (item?.unit ?? "pcs").toLowerCase() === unitName ? (item?.savedPrice ?? null) : null;
 }
 
 // Match items within the transaction's own kind (SOLD for IN, BOUGHT for OUT)

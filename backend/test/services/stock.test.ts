@@ -40,6 +40,19 @@ test("flagsUnconvertedBundleUnitsWhenNoConversionExists", () => {
   assert.deepEqual(rows[0]?.unconvertedUnits, ["dus"]);
 });
 
+test("neverCountsADusAsOnePieceWhenOnlyItsPriceIsSaved", () => {
+  const rows = computeStockRows({
+    name: "teh pucuk",
+    lines: [
+      { itemName: "Teh Pucuk", normalisedName: "teh pucuk", direction: "OUT", quantity: 2, unit: "dus" },
+      { itemName: "Teh Pucuk", normalisedName: "teh pucuk", direction: "IN", quantity: 3, unit: "botol" },
+    ],
+    conversions: [{ normalisedItemName: "teh pucuk", unitName: "dus", multiplier: 1, baseUnit: "dus" }],
+  });
+
+  assert.deepEqual([rows[0]?.baseUnit, rows[0]?.unconvertedUnits], ["botol", ["dus"]]);
+});
+
 test("flagsDosAndOtherDraftBuilderBundleUnitsWhenUnconverted", () => {
   const rows = computeStockRows({
     name: "aqua",
