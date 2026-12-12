@@ -189,7 +189,10 @@ function findMatchingSpokenAmount(options: SpokenUnitPriceOptions, rule: MatchRu
       const before = lower.slice(0, start).trimEnd();
       const markerStart = rule.findMarkerStart(before, after, start);
       if (markerStart === null) {
-        continue;
+        // The rest of this price is not another price: "ribu" in "5 ribu" reads as
+        // 1.000, and 5 gelas x 1.000 would match.
+        i += len - 1;
+        break;
       }
       // A correction often starts with the price ("harganya jadi 20 ribu"), so its
       // clause is empty; that only identifies the line when there is one.
