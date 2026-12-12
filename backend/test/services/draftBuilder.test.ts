@@ -1040,6 +1040,30 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
   assert.deepEqual(buy({ ...severalOns, saved: savedAt(22_000) }), ["0.5", "kg", null, 10_000]);
 });
 
+test("neverReadsTheEndOfTheSellingPriceAsTheBuyingPrice", () => {
+  const buyRoti = (quantity: string, buyText: string, sellText: string) => {
+    const built = voice({
+      lines: [heard({ direction: "OUT", name: "roti", quantityText: quantity, unit: "bungkus", unitPriceText: buyText, sellPriceText: sellText })],
+      transcript: `beli roti ${quantity} bungkus harga ${buyText}, jualnya ${sellText}`,
+    });
+    const line = built.drafts[0]?.lines[0];
+    return [line?.unitPrice, line?.lineTotal, line?.sellPrice];
+  };
+  // 10 x "ribu" is 10.000 too, and 2 x "lima ribu" as well.
+  assert.deepEqual(buyRoti("10", "10 ribu", "15 ribu"), [10_000, 100_000, 15_000]);
+  assert.deepEqual(buyRoti("2", "sepuluh ribu", "dua puluh lima ribu"), [10_000, 20_000, 25_000]);
+  assert.deepEqual(buyRoti("5", "1 juta", "1 juta 200 ribu"), [1_000_000, 5_000_000, 1_200_000]);
+  assert.deepEqual(buyRoti("2", "dua puluh lima ribu", "lima ribu"), [25_000, 50_000, 5_000]);
+});
+
+test("readsASecondPriceSaidRightAfterTheFirst", () => {
+  const corrected = voice({
+    lines: [heard({ direction: "OUT", name: "roti", quantityText: "5", unitPriceText: "30 ribu" })],
+    transcript: "beli roti 5 harganya 25 ribu 30 ribu aja",
+  });
+  assert.equal(corrected.drafts[0]?.lines[0]?.lineTotal, 30_000);
+});
+
 test("readsAPriceForLessThanOneUnitAsTheWholeLineOrAsks", () => {
   const buyGula = (options: { transcript: string; quantityText: string; savedPrice?: number }) => {
     const { transcript, quantityText, savedPrice } = options;
