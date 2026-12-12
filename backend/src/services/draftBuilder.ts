@@ -53,6 +53,13 @@ export const BUNDLE_UNITS = [
 
 const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
 
+// "1 dus = 1 dus" is saved when only the price of a dus is known, so it says
+// nothing about what a dus holds.
+export function isPackSizeKnown(conversion: { unitName: string; baseUnit: string | null }): boolean {
+  const unit = conversion.unitName.toLowerCase();
+  return !BUNDLE_UNIT_SET.has(unit) || conversion.baseUnit?.toLowerCase() !== unit;
+}
+
 export function unitConversionKey(itemName: string, unitName: string): string {
   return `${normaliseName(itemName)}|${unitName.toLowerCase()}`;
 }
@@ -460,7 +467,8 @@ function buildUnitConversionClarifications(
       if (line.proposedUnitConversion !== null) continue;
       const unitLower = line.unit.toLowerCase();
       if (!BUNDLE_UNIT_SET.has(unitLower)) continue;
-      if (unitConversionsByKey?.has(unitConversionKey(line.itemName, unitLower))) continue;
+      const savedConversion = unitConversionsByKey?.get(unitConversionKey(line.itemName, unitLower));
+      if (savedConversion !== undefined && isPackSizeKnown({ unitName: unitLower, baseUnit: savedConversion.baseUnit })) continue;
       const baseUnit = findLooseUnitOfItem(allLines, line.itemName, unitLower) ?? "pcs";
       result.push({
         draftIndex,
@@ -673,7 +681,7 @@ function buildLine(
   // Resolve unit-specific sell/buy price when the line uses a saved unit
   // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Respect an
   // explicit priceKind ("SELL" / "BUY") when spoken, otherwise follow direction.
-  // Never copy the base pcs price onto a bundle unit line.
+  // Never copy the price of one unit onto a line in another.
   const effectivePriceKind: PriceKind =
     readClausePriceKind({ heard, price: heardUnitPrice ?? amount ?? reading.ambiguousAmount, isPrinted, transcript: context.transcript }) ??
     (heard.direction === "IN" ? "SELL" : "BUY");
@@ -692,16 +700,12 @@ function buildLine(
   let savedUnitPrice: number | null = null;
   if (conversion !== undefined) {
     savedUnitPrice = effectivePriceKind === "SELL" ? (conversion.sellPrice ?? null) : (conversion.buyPrice ?? null);
-  } else if (
-    resolvedUnit !== null &&
-    BUNDLE_UNIT_SET.has(resolvedUnit.toLowerCase()) &&
-    savedItem?.unit?.toLowerCase() !== resolvedUnit.toLowerCase()
-  ) {
-    savedUnitPrice = null;
   } else {
     const priceDirSavedItem =
       itemName === null ? undefined : saved.itemsByKey.get(savedItemKey(effectivePriceKind === "SELL" ? "IN" : "OUT", itemName));
-    savedUnitPrice = priceDirSavedItem?.savedPrice ?? null;
+    const savedItemUnit = priceDirSavedItem?.unit ?? null;
+    const isSameUnit = resolvedUnit === null || savedItemUnit === null || resolvedUnit.toLowerCase() === savedItemUnit.toLowerCase();
+    savedUnitPrice = isSameUnit ? (priceDirSavedItem?.savedPrice ?? null) : null;
   }
   // Spec §7.3: code fills prices from saved items/units when none was said.
   // If a model places an IN sale's "harga jual" into sellPriceText instead of

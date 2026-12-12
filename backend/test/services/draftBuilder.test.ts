@@ -508,6 +508,22 @@ test("asksUnitConversionClarificationForUnknownBundleUnitAndSkipsWhenSaved", () 
   assert.deepEqual(withConversion.clarifications, []);
 });
 
+test("stillAsksWhatABundleHoldsWhenOnlyItsPriceIsSaved", () => {
+  const { clarifications } = buildDrafts({
+    heardLines: [heard({ direction: "OUT", name: "teh pucuk", quantityText: "1", unit: "dus", amountText: "18 ribu" })],
+    source: "VOICE",
+    inputId: "input-1",
+    todayBusinessDate: today,
+    saved: {
+      itemsByKey: new Map(),
+      personIdsByName: new Map(),
+      unitConversionsByKey: new Map([[unitConversionKey("teh pucuk", "dus"), { multiplier: 1, baseUnit: "dus", buyPrice: 18_000 }]]),
+    },
+  });
+
+  assert.deepEqual(clarifications.map((clarification) => clarification.field), ["unitConversion"]);
+});
+
 test("fillsDefaultUnitFromStoreBusinessTypesWhenNoUnitWasSpoken", () => {
   const warung = buildDrafts({
     heardLines: [heard({ direction: "IN", name: "nasi goreng", quantityText: "2", amountText: "30 ribu" })],
@@ -640,6 +656,24 @@ test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
     saved,
   });
   assert.deepEqual([fallback.drafts[0]?.lines[0]?.quantity, fallback.drafts[0]?.lines[0]?.unit], ["48", "pcs"]);
+});
+
+test("asksForThePriceInsteadOfUsingTheOneSavedForAnotherUnit", () => {
+  const savedPerDus: SavedRecords = {
+    itemsByKey: new Map([[savedItemKey("OUT", "Aqua"), { id: "item-aqua", name: "Aqua", categoryId: null, unit: "dus", savedPrice: 20_000 }]]),
+    personIdsByName: new Map(),
+  };
+  const buyAqua = (unit: string) =>
+    buildDrafts({
+      heardLines: [heard({ direction: "OUT", name: "Aqua", quantityText: "2", unit })],
+      source: "VOICE",
+      inputId: "input-1",
+      todayBusinessDate: today,
+      saved: savedPerDus,
+    }).drafts[0]?.lines[0];
+
+  assert.equal(buyAqua("botol")?.lineTotal, null);
+  assert.equal(buyAqua("dus")?.lineTotal, 40_000);
 });
 
 test("preservesSavedItemBaseUnitLikeLusinAndHonorsPriceKindAndProposedUnitConversion", () => {

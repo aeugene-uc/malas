@@ -1,5 +1,5 @@
 import { prisma } from "../db.js";
-import { BUNDLE_UNITS } from "./draftBuilder.js";
+import { BUNDLE_UNITS, isPackSizeKnown } from "./draftBuilder.js";
 import { normaliseName } from "./normaliseName.js";
 import type { OpenBalances, PeriodRange, RankOptions, Ranked, RankedRow, StockRow, TanyaQueries, Totals } from "./tanya.js";
 
@@ -225,7 +225,7 @@ export function computeStockRows(options: {
 }): StockRow[] {
   const wanted = options.name === null ? null : normaliseName(options.name);
   const conversionByKey = new Map<string, UnitConversionInput>();
-  for (const conversion of options.conversions) {
+  for (const conversion of options.conversions.filter(isPackSizeKnown)) {
     conversionByKey.set(`${conversion.normalisedItemName}|${conversion.unitName.toLowerCase()}`, conversion);
   }
   const byName = new Map<
