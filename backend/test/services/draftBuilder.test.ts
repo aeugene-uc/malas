@@ -659,21 +659,23 @@ test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
 });
 
 test("asksForThePriceInsteadOfUsingTheOneSavedForAnotherUnit", () => {
-  const savedPerDus: SavedRecords = {
-    itemsByKey: new Map([[savedItemKey("OUT", "Aqua"), { id: "item-aqua", name: "Aqua", categoryId: null, unit: "dus", savedPrice: 20_000 }]]),
-    personIdsByName: new Map(),
-  };
-  const buyAqua = (unit: string) =>
+  const buyTwoAqua = (unit: string, savedUnit: string | null) =>
     buildDrafts({
       heardLines: [heard({ direction: "OUT", name: "Aqua", quantityText: "2", unit })],
       source: "VOICE",
       inputId: "input-1",
       todayBusinessDate: today,
-      saved: savedPerDus,
-    }).drafts[0]?.lines[0];
+      saved: {
+        itemsByKey: new Map([[savedItemKey("OUT", "Aqua"), { id: "item-aqua", name: "Aqua", categoryId: null, unit: savedUnit, savedPrice: 20_000 }]]),
+        personIdsByName: new Map(),
+      },
+    }).drafts[0]?.lines[0]?.lineTotal;
 
-  assert.equal(buyAqua("botol")?.lineTotal, null);
-  assert.equal(buyAqua("dus")?.lineTotal, 40_000);
+  assert.equal(buyTwoAqua("botol", "dus"), null);
+  assert.equal(buyTwoAqua("dus", "dus"), 40_000);
+  // Saved with no unit: the price of one piece, so not the price of a dus.
+  assert.equal(buyTwoAqua("dus", null), null);
+  assert.equal(buyTwoAqua("botol", null), 40_000);
 });
 
 test("preservesSavedItemBaseUnitLikeLusinAndHonorsPriceKindAndProposedUnitConversion", () => {

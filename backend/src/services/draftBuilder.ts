@@ -703,8 +703,11 @@ function buildLine(
   } else {
     const priceDirSavedItem =
       itemName === null ? undefined : saved.itemsByKey.get(savedItemKey(effectivePriceKind === "SELL" ? "IN" : "OUT", itemName));
-    const savedItemUnit = priceDirSavedItem?.unit ?? null;
-    const isSameUnit = resolvedUnit === null || savedItemUnit === null || resolvedUnit.toLowerCase() === savedItemUnit.toLowerCase();
+    const savedItemUnit = priceDirSavedItem?.unit?.toLowerCase() ?? null;
+    const lineUnit = resolvedUnit?.toLowerCase() ?? null;
+    // An item saved with no unit is priced per piece, which a dus is not.
+    const isPerPiece = savedItemUnit === null && lineUnit !== null && !BUNDLE_UNIT_SET.has(lineUnit);
+    const isSameUnit = lineUnit === null || lineUnit === savedItemUnit || isPerPiece;
     savedUnitPrice = isSameUnit ? (priceDirSavedItem?.savedPrice ?? null) : null;
   }
   // Spec §7.3: code fills prices from saved items/units when none was said.
