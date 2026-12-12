@@ -285,8 +285,31 @@ async function resolveLine(
   const { storeId, direction, line, index } = options;
   const chosenCategoryId = requireCategory(options.categories, { categoryId: line.categoryId, direction, field: `lines.${index}.categoryId` });
   const kind = direction === "IN" ? "SOLD" : "BOUGHT";
+  const effectivePriceKind: PriceKind = line.priceKind ?? (direction === "IN" ? "SELL" : "BUY");
   const found = await findItem(tx, { storeId, kind, line, field: `lines.${index}.itemId` });
-  const savedPrice = found?.savedPrice ?? null;
+  const unitConversion =
+    found !== null && line.unit !== null
+      ? await tx.itemUnitConversion.findUnique({
+          where: {
+            storeId_normalisedItemName_unitName: {
+              storeId,
+              normalisedItemName: found.normalisedName,
+              unitName: line.unit.toLowerCase(),
+            },
+          },
+        })
+      : null;
+  const isSameUnit =
+    found === null ||
+    line.unit === null ||
+    found.unit === null ||
+    line.unit.toLowerCase() === found.unit.toLowerCase();
+  const savedPrice =
+    unitConversion !== null
+      ? (effectivePriceKind === "BUY" ? unitConversion.buyPrice : unitConversion.savedPrice)
+      : isSameUnit
+        ? (found?.savedPrice ?? null)
+        : null;
   const money = saveRules.computeLineMoney(line, savedPrice);
   const foundCategoryId =
     found?.categoryId != null &&
@@ -296,7 +319,6 @@ async function resolveLine(
   const categoryId = chosenCategoryId ?? foundCategoryId ?? options.defaultCategoryId;
   const isImplausible = line.unitPrice !== null && saveRules.isPriceImplausible(line.unitPrice, savedPrice);
 
-  const effectivePriceKind: PriceKind = line.priceKind ?? (direction === "IN" ? "SELL" : "BUY");
   const isRetur = line.quantity !== null && line.quantity.startsWith("-");
 
   let item: Item | null = found;
@@ -444,9 +466,10 @@ async function rememberLastPrice(
   const matchesKind =
     (item.kind === "SOLD" && effectivePriceKind === "SELL") ||
     (item.kind === "BOUGHT" && effectivePriceKind === "BUY");
-  if (matchesKind && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
+  const isSameUnit = line.unit === null || item.unit === null || line.unit.toLowerCase() === item.unit.toLowerCase();
+  if (matchesKind && isSameUnit && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
     changes.savedPrice = line.unitPrice;
-  } else if (item.kind === "SOLD" && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
+  } else if (item.kind === "SOLD" && isSameUnit && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
     changes.savedPrice = line.sellPrice;
   }
   if (item.unit === null && line.unit !== null) changes.unit = line.unit;

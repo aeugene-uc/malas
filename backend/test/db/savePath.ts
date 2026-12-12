@@ -510,6 +510,81 @@ test("buyingASoldOnlyItemTwiceAtHigherPriceTriggersPriceRiseAlert", async () => 
   );
 });
 
+test("bundleUnitPriceDoesNotTriggerImplausibleWarningAgainstBaseUnitWhileTenXBaseJumpStillWarns", async () => {
+  await prisma.item.create({
+    data: {
+      storeId: owner.storeId,
+      name: "Teh Botol",
+      normalisedName: "teh botol",
+      kind: "BOUGHT",
+      unit: "pcs",
+      savedPrice: 3_000,
+      categoryId: categoryId(owner, "OUT:Barang dagangan"),
+    },
+  });
+
+  // Buying 1 dus (= 24 pcs) at Rp 64.000 is > 10x the Rp 3.000/pcs base price,
+  // but it's a different bundle unit so it must NOT trigger PRICE_IMPLAUSIBLE.
+  const bundleReply = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 64_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Teh Botol",
+        categoryId: null,
+        quantity: "1",
+        unit: "dus",
+        unitPrice: 64_000,
+        lineTotal: 64_000,
+        unitMultiplier: 24,
+        unitBaseUnit: "pcs",
+      },
+    ],
+    payments: [{ date: today, amount: 64_000, label: "cash" }],
+  });
+  assert.equal(bundleReply.status, 201);
+  assert.equal(
+    bundleReply.body.warnings.some((w) => w.code === "PRICE_IMPLAUSIBLE"),
+    false,
+  );
+  const dusConv = await prisma.itemUnitConversion.findUnique({
+    where: {
+      storeId_normalisedItemName_unitName: {
+        storeId: owner.storeId,
+        normalisedItemName: "teh botol",
+        unitName: "dus",
+      },
+    },
+  });
+  assert.equal(dusConv?.buyPrice, 64_000);
+
+  // A real 10x jump on the same base unit (pcs) still emits PRICE_IMPLAUSIBLE.
+  const tenXReply = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 35_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Teh Botol",
+        categoryId: null,
+        quantity: "1",
+        unit: "pcs",
+        unitPrice: 35_000,
+        lineTotal: 35_000,
+      },
+    ],
+    payments: [{ date: today, amount: 35_000, label: "cash" }],
+  });
+  assert.equal(tenXReply.status, 201);
+  assert.equal(
+    tenXReply.body.warnings.some((w) => w.code === "PRICE_IMPLAUSIBLE"),
+    true,
+  );
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function save(saveOwner: Owner, entry: Record<string, unknown>, key: string = randomUUID()): Promise<SaveReply> {
