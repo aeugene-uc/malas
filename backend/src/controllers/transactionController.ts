@@ -135,7 +135,7 @@ function readPayments(value: unknown, fields: FieldErrors): SavePayment[] | unde
     }
     const date = readOptionalDate(payment.date, `${prefix}.date`, fields);
     if (date === null) fields[`${prefix}.date`] = "Tanggal tidak valid";
-    return { date: date ?? "", amount: Number(amount), label: readOptionalText(payment.label, `${prefix}.label`, fields, 20) ?? null };
+    return { date: date ?? "", amount: Number(amount), label: readOptionalText(payment.label, `${prefix}.label`, fields, 30) ?? null };
   });
 }
 
@@ -236,7 +236,7 @@ export const payTransaction = handleAsync(async (req, res) => {
     fields.amount = "Jumlah bayar tidak valid";
   }
   const date = readOptionalDate(body.date, "date", fields);
-  const label = readOptionalText(body.label, "label", fields, 20);
+  const label = readOptionalText(body.label, "label", fields, 30);
   throwIfInvalid(fields);
   const paid = await transactionService.pay({ storeId: readAuth(res).storeId, transactionId: String(req.params.id), amount: amount as number, date: date ?? null, label: label ?? null });
   res.status(201).json(paid);
