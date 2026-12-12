@@ -3,8 +3,8 @@ import { buildWarning, type Warning } from "../warnings.js";
 import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
-import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
-import { findPriceClause, isSpokenPerUnitAmount, isSpokenTotalAmount, resolveAmbiguousSpokenAmount } from "./spokenUnitPrice.js";
+import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, readSubUnit, readUnitSize, type Unit, type UnitSize } from "./numberWords.js";
+import { findPriceClause, findPricedUnit, isSpokenPerUnitAmount, isSpokenTotalAmount, resolveAmbiguousSpokenAmount } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -57,7 +57,8 @@ const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
 // nothing about what a dus holds.
 export function isPackSizeKnown(conversion: { unitName: string; baseUnit: string | null }): boolean {
   const unit = conversion.unitName.toLowerCase();
-  return !BUNDLE_UNIT_SET.has(unit) || conversion.baseUnit?.toLowerCase() !== unit;
+  const isBundle = BUNDLE_UNIT_SET.has(unit) || unit === "lusin";
+  return !isBundle || conversion.baseUnit?.toLowerCase() !== unit;
 }
 
 export function unitConversionKey(itemName: string, unitName: string): string {
@@ -299,9 +300,9 @@ function buildSatuanTotalCard(
   entry: { draftIndex: number; lineIndex: number; price: AmbiguousPrice },
 ): DraftClarification {
   const line = drafts[entry.draftIndex]?.lines[entry.lineIndex] as DraftLine;
-  const { spokenAmount } = entry.price;
-  const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount }) ?? spokenAmount;
-  const unitLabel = line.unit ?? "satuan";
+  const { spokenAmount, unitPrice } = entry.price;
+  const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice }) ?? spokenAmount;
+  const unitLabel = entry.price.spokenUnit ?? line.unit ?? "satuan";
   return {
     draftIndex: entry.draftIndex,
     lineIndex: entry.lineIndex,
@@ -311,7 +312,7 @@ function buildSatuanTotalCard(
       {
         label: `Per ${unitLabel} (total ${formatRupiahLabel(perUnitTotal)})`,
         value: String(perUnitTotal),
-        unitPrice: spokenAmount,
+        unitPrice,
         categoryId: null,
       },
       { label: `Total ${formatRupiahLabel(spokenAmount)}`, value: String(spokenAmount), unitPrice: null, categoryId: null },
@@ -629,7 +630,9 @@ export type SpokenReading = "unit" | "total" | "ambiguous";
 
 type AmbiguousReading = "unit" | "total" | "ask";
 
-type AmbiguousPrice = { spokenAmount: number };
+// unitPrice is per line.unit. spokenUnit is set when that is not the unit the
+// owner said: "5 ons" is saved as 0.5 kg.
+type AmbiguousPrice = { spokenAmount: number; unitPrice: number; spokenUnit: string | null };
 
 function buildLine(
   heard: HeardLine,
@@ -650,13 +653,15 @@ function buildLine(
   // "4 lusin") matches a saved unit conversion OR the item's own saved base
   // unit (like Telur saved in "lusin"), keep that unit instead of converting it
   // through hardcoded aliases like lusin -> 12 pcs (#106).
-  const { savedUnit, strippedQuantityText } = extractSavedConversionUnit(
+  const pricedUnit = readPricedUnit(heard, { itemName, isPrinted, transcript: context.transcript, lineCount: context.lineCount });
+  const { savedUnit, strippedQuantityText } = extractSavedConversionUnit({
     itemName,
-    savedItem?.unit ?? null,
-    heard.quantityText,
-    heard.unit,
+    savedItemUnit: savedItem?.unit ?? null,
+    quantityText: heard.quantityText?.replace(/^selusin\b/i, "1 lusin") ?? null,
+    heardUnit: heard.unit,
+    isLusinPriced: isPriceHeard(heard) && (pricedUnit === null || pricedUnit === "lusin"),
     saved,
-  );
+  });
   const quantityWithUnit =
     savedUnit !== null
       ? strippedQuantityText
@@ -675,6 +680,8 @@ function buildLine(
     amount,
     itemName,
     unit: spokenUnit,
+    subUnit: quantityText === null ? null : readSubUnit(quantityText),
+    pricedUnit,
     isPrinted,
     context,
   });
@@ -745,11 +752,14 @@ function buildLine(
       ? null
       : parsedSellPrice;
   const ambiguousAmount = reading.ambiguousAmount;
+  const unitPriceIfPerUnit =
+    ambiguousAmount === null ? null : reading.ambiguousUnit === undefined ? ambiguousAmount : toSavedUnitPrice(ambiguousAmount, reading.ambiguousUnit);
   const ambiguousReading =
-    ambiguousAmount === null || quantity === null
+    ambiguousAmount === null || unitPriceIfPerUnit === null || quantity === null
       ? null
       : chooseAmbiguousReading({
           spokenAmount: ambiguousAmount,
+          unitPriceIfPerUnit,
           quantity: quantity.quantity,
           savedUnitPrice,
           hasPairedSellPrice: sellPrice !== null,
@@ -758,9 +768,12 @@ function buildLine(
     amount = ambiguousAmount;
   } else if (ambiguousAmount !== null && ambiguousReading === "unit") {
     amount = null;
-    heardUnitPrice = ambiguousAmount;
+    heardUnitPrice = unitPriceIfPerUnit;
   }
-  const ambiguousPrice = ambiguousAmount !== null && ambiguousReading === "ask" ? { spokenAmount: ambiguousAmount } : null;
+  const ambiguousPrice =
+    ambiguousAmount !== null && unitPriceIfPerUnit !== null && ambiguousReading === "ask"
+      ? { spokenAmount: ambiguousAmount, unitPrice: unitPriceIfPerUnit, spokenUnit: reading.ambiguousUnit?.word ?? null }
+      : null;
   // Rule 1: with quantity 1 the satuan and the total are the same figure. With
   // no quantity there is no unit to price, so a saved price is not filled in.
   const isSingleUnitTotal = !isPrinted && amount !== null && quantity !== null && toThousandths(quantity.quantity) === 1000;
@@ -808,7 +821,29 @@ function buildLine(
   return { line, unclearFields, ambiguousPrice };
 }
 
-type SpokenPriceReading = { heardUnitPrice: number | null; amount: number | null; ambiguousAmount: number | null };
+function isPriceHeard(heard: HeardLine): boolean {
+  return heard.unitPriceText !== null || heard.amountText !== null;
+}
+
+function readPricedUnit(
+  heard: HeardLine,
+  context: { itemName: string | null; isPrinted: boolean; transcript: string | undefined; lineCount: number },
+): string | null {
+  const priceText = heard.unitPriceText ?? heard.amountText;
+  const amount = priceText === null ? null : parseRupiah(priceText);
+  if (context.isPrinted || context.transcript === undefined || amount === null) {
+    return null;
+  }
+  return findPricedUnit({ transcript: context.transcript, itemName: context.itemName, amount, lineCount: context.lineCount });
+}
+
+// 18.000 per ons is 180.000 per kg.
+function toSavedUnitPrice(price: number, spokenUnit: UnitSize): number {
+  return Math.round((price * 1000) / spokenUnit.factor);
+}
+
+// ambiguousUnit is set when the question is about ons, not about the kg it is saved in.
+type SpokenPriceReading = { heardUnitPrice: number | null; amount: number | null; ambiguousAmount: number | null; ambiguousUnit?: UnitSize };
 
 // Rules 2 and 3 of #1021: explicit satuan or total words decide at once; a
 // quantity above 1 with "harganya X" or a bare X is ambiguous and asks.
@@ -819,10 +854,12 @@ function readSpokenPrice(options: {
   amount: number | null;
   itemName: string | null;
   unit: string | null;
+  subUnit: UnitSize | null;
+  pricedUnit: string | null;
   isPrinted: boolean;
   context: LineContext;
 }): SpokenPriceReading {
-  const { heard, quantity, heardUnitPrice, amount, itemName, unit, isPrinted, context } = options;
+  const { heard, quantity, heardUnitPrice, amount, itemName, unit, subUnit, isPrinted, context } = options;
   const override = context.priceOverride;
   if (override?.kind === "spoken") {
     if (override.reading === "unit") return { heardUnitPrice: override.amount, amount: null, ambiguousAmount: null };
@@ -836,6 +873,10 @@ function readSpokenPrice(options: {
   if (isPrinted || candidate === null || quantity === null) {
     return { heardUnitPrice, amount, ambiguousAmount: null };
   }
+  const pricedUnit = options.pricedUnit === null ? null : readUnitSize(options.pricedUnit);
+  if (pricedUnit !== null && pricedUnit.unit === unit) {
+    return { heardUnitPrice: toSavedUnitPrice(candidate, pricedUnit), amount: null, ambiguousAmount: null };
+  }
   const isAboveOne = toThousandths(quantity) > 1000;
   const transcript = context.transcript;
   if (transcript === undefined) {
@@ -846,6 +887,17 @@ function readSpokenPrice(options: {
   const spoken = { transcript, itemName, quantity, unit, lineCount: context.lineCount, isRevision: context.isRevision };
   if (isSpokenTotalAmount({ ...spoken, amount: candidate })) {
     return { heardUnitPrice: null, amount: candidate, ambiguousAmount: null };
+  }
+  if (subUnit !== null) {
+    const hasUnitMarker = isSpokenPerUnitAmount({ ...spoken, amount: candidate });
+    const isSeveralOns = subUnit.word === "ons" && toThousandths(quantity) > subUnit.factor;
+    if (hasUnitMarker && isSeveralOns) {
+      return { heardUnitPrice: null, amount: null, ambiguousAmount: candidate, ambiguousUnit: subUnit };
+    }
+    // Nobody prices one gram or ml, so "500 gram harga 8 ribu" is the whole line.
+    if (hasUnitMarker || !isAboveOne) {
+      return { heardUnitPrice: null, amount: candidate, ambiguousAmount: null };
+    }
   }
   if (isAboveOne) {
     const ambiguousAmount = resolveAmbiguousSpokenAmount({ ...spoken, amount: candidate });
@@ -867,14 +919,15 @@ function readSpokenPrice(options: {
 // neither, code cannot tell, so it asks.
 function chooseAmbiguousReading(options: {
   spokenAmount: number;
+  unitPriceIfPerUnit: number;
   quantity: string;
   savedUnitPrice: number | null;
   hasPairedSellPrice: boolean;
 }): AmbiguousReading {
-  const { spokenAmount, quantity, savedUnitPrice, hasPairedSellPrice } = options;
+  const { spokenAmount, unitPriceIfPerUnit, quantity, savedUnitPrice, hasPairedSellPrice } = options;
   if (savedUnitPrice !== null) {
     const unitPriceIfTotal = (spokenAmount * 1000) / toThousandths(quantity);
-    return Math.abs(unitPriceIfTotal - savedUnitPrice) < Math.abs(spokenAmount - savedUnitPrice) ? "total" : "unit";
+    return Math.abs(unitPriceIfTotal - savedUnitPrice) < Math.abs(unitPriceIfPerUnit - savedUnitPrice) ? "total" : "unit";
   }
   return hasPairedSellPrice ? "unit" : "ask";
 }
@@ -995,19 +1048,23 @@ function resolveProposedUnitConversion(
   return { unit, equals: proposed.equals, baseUnit };
 }
 
-function extractSavedConversionUnit(
-  itemName: string | null,
-  savedItemUnit: string | null,
-  quantityText: string | null,
-  heardUnit: string | null,
-  saved: SavedRecords,
-): { savedUnit: string | null; strippedQuantityText: string | null } {
+function extractSavedConversionUnit(options: {
+  itemName: string | null;
+  savedItemUnit: string | null;
+  quantityText: string | null;
+  heardUnit: string | null;
+  // A price said with "2 lusin" is for a lusin, so the line must stay in lusin.
+  isLusinPriced: boolean;
+  saved: SavedRecords;
+}): { savedUnit: string | null; strippedQuantityText: string | null } {
+  const { itemName, savedItemUnit, quantityText, heardUnit, isLusinPriced, saved } = options;
   const savedBaseUnitLower = savedItemUnit?.trim().toLowerCase() ?? null;
   const hasSavedUnit = (unit: string): boolean =>
+    (isLusinPriced && unit === "lusin") ||
     (savedBaseUnitLower !== null && savedBaseUnitLower === unit) ||
     (itemName !== null && saved.unitConversionsByKey?.has(unitConversionKey(itemName, unit)) === true);
 
-  if (savedBaseUnitLower === null && (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0)) {
+  if (!isLusinPriced && savedBaseUnitLower === null && (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0)) {
     return { savedUnit: null, strippedQuantityText: quantityText };
   }
 

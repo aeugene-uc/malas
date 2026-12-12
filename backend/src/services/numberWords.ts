@@ -120,6 +120,22 @@ export function isUnitAlias(text: string): boolean {
   return Object.hasOwn(unitByWord, word) && !(UNITS as readonly string[]).includes(word);
 }
 
+// What one of a spoken unit is in the unit it is saved in, in thousandths: one
+// ons is 100 thousandths of a kg. Null for a unit with no fixed size (gelas, dus).
+export type UnitSize = { word: string; unit: Unit; factor: number };
+
+export function readUnitSize(word: string): UnitSize | null {
+  const size = Object.hasOwn(unitByWord, word) ? unitByWord[word] : undefined;
+  return size === undefined ? null : { word, ...size };
+}
+
+// The ons, gram or ml a quantity was said in ("5 ons"), which parseQuantity
+// turns into kg or liter. Null when it was said in the saved unit itself.
+export function readSubUnit(quantityText: string): UnitSize | null {
+  const size = readUnitSize((tokenize(quantityText).at(-1) ?? "").replace(/^se(?=ons$|gram$)/, ""));
+  return size !== null && size.factor < SCALE ? size : null;
+}
+
 // "Rp", "Rp." and "IDR", alone or stuck to the digits ("rp.12.500").
 const CURRENCY_PREFIX = /^(rp|idr)(\.|$|(?=\d))/;
 // Receipts end whole rupiah with ",-" or ",00" ("12.500,-", "2.500.000,00").

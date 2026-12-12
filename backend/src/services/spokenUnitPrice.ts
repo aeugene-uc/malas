@@ -66,6 +66,28 @@ export function isSpokenPerUnitAmount(options: SpokenUnitPriceOptions): boolean 
   );
 }
 
+const PER_UNIT_BEFORE_RE = /(?:^|[\s,;:])per\s+([a-z]+)\s*(?:rp\.?\s*)?$/;
+const PER_UNIT_AFTER_RE = /^(?:per\s+([a-z]+)|se(kilo|kg|ons|liter|lusin))\b/;
+
+// The unit in "18 ribu per ons", "per kilo 16 ribu" or "16 ribu sekilo", which
+// can differ from the unit of the quantity.
+export function findPricedUnit(options: Pick<SpokenUnitPriceOptions, "transcript" | "itemName" | "amount" | "lineCount">): string | null {
+  let pricedUnit: string | null = null;
+  findMatchingSpokenAmount(
+    { ...options, quantity: "1", unit: null },
+    {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) => {
+        const afterMatch = after.match(PER_UNIT_AFTER_RE);
+        pricedUnit = afterMatch?.[1] ?? afterMatch?.[2] ?? before.match(PER_UNIT_BEFORE_RE)?.[1] ?? null;
+        return pricedUnit === null ? null : spanStart;
+      },
+    },
+  );
+  return pricedUnit;
+}
+
 // True when the transcript says the amount is the whole line ("25 ribu aja",
 // "totalnya 50 ribu", "5 gelas jadi 75 ribu" in a new read).
 export function isSpokenTotalAmount(options: AmbiguousAmountOptions): boolean {

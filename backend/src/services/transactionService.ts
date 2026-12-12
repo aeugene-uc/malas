@@ -366,7 +366,9 @@ async function resolveLine(
       ? effectiveUnitPrice
       : null;
 
-  if (line.unitMultiplier != null && line.unitMultiplier > 0 && item !== null && effectiveUnit !== null) {
+  // A lusin is always 12, so stock can count it without asking.
+  const packSize = line.unitMultiplier ?? (effectiveUnit?.toLowerCase() === "lusin" ? 12 : null);
+  if (packSize !== null && packSize > 0 && item !== null && effectiveUnit !== null) {
     const unitName = effectiveUnit.toLowerCase();
     const trimmedBase = line.unitBaseUnit?.trim().toLowerCase() ?? "";
     const baseUnit = trimmedBase.length > 0 ? trimmedBase : "pcs";
@@ -379,13 +381,13 @@ async function resolveLine(
         storeId,
         normalisedItemName: item.normalisedName,
         unitName,
-        multiplier: line.unitMultiplier,
+        multiplier: packSize,
         baseUnit,
         ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
         ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),
       },
       update: {
-        multiplier: line.unitMultiplier,
+        ...(line.unitMultiplier != null || isPackSizeNew ? { multiplier: packSize } : {}),
         ...(trimmedBase.length > 0 || isPackSizeNew ? { baseUnit } : {}),
         ...(sellToSave !== null ? { savedPrice: sellToSave } : {}),
         ...(buyToSave !== null ? { buyPrice: buyToSave } : {}),

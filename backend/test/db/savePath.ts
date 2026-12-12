@@ -675,6 +675,21 @@ test("aPackSizeAnsweredLaterReplacesTheUnknownOneAndKeepsThePrices", async () =>
   assert.deepEqual([Number(knownPack.multiplier), knownPack.baseUnit, knownPack.buyPrice], [12, "pcs", 41_000]);
 });
 
+test("countsALusinAsTwelveUnlessTheOwnerSavedAnotherSize", async () => {
+  const lusinRow = () =>
+    prisma.itemUnitConversion.findUniqueOrThrow({
+      where: { storeId_normalisedItemName_unitName: { storeId: owner.storeId, normalisedItemName: "pensil", unitName: "lusin" } },
+    });
+  await saveLine({ direction: "OUT", itemName: "Pensil", quantity: "10", unit: "lusin", unitPrice: 20_000, lineTotal: 200_000 });
+  const firstRow = await lusinRow();
+  assert.deepEqual([Number(firstRow.multiplier), firstRow.baseUnit, firstRow.buyPrice], [12, "pcs", 20_000]);
+
+  await prisma.itemUnitConversion.update({ where: { id: firstRow.id }, data: { multiplier: 10 } });
+  await saveLine({ direction: "OUT", itemName: "Pensil", quantity: "1", unit: "lusin", unitPrice: 21_000, lineTotal: 21_000 });
+  const keptRow = await lusinRow();
+  assert.deepEqual([Number(keptRow.multiplier), keptRow.buyPrice], [10, 21_000]);
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function saveLine(entry: { direction: "IN" | "OUT"; lineTotal: number } & Record<string, unknown>): Promise<void> {
