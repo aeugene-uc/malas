@@ -563,7 +563,7 @@ class DraftLineEntry extends StatelessWidget {
     final isPriceOverridden =
         lineTotal != null &&
         expectedTotal != null &&
-        lineTotal.abs() != expectedTotal;
+        lineTotal.abs() != expectedTotal.abs();
     final quantityText = describeQuantity(line);
     final (tone, icon) = _toneForDraftLine(direction, line);
     return EntryRow(
@@ -829,13 +829,22 @@ class LineEdit {
       line.itemId = null;
     }
     final isNegative = (line.lineTotal ?? 0) < 0;
-    final computed = multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
-    final signedComputed = isNegative && computed != null
-        ? -computed
-        : computed;
+    final signedQuantity = switch (quantity) {
+      final q? when isNegative && !q.startsWith('-') => '-$q',
+      _ => quantity,
+    };
+    final computed = multiplyQuantity(
+      quantity: signedQuantity,
+      unitPrice: unitPrice,
+    );
+    final signedComputed = computed == null
+        ? null
+        : isNegative
+        ? -computed.abs()
+        : computed.abs();
     line
       ..itemName = formattedName
-      ..quantity = quantity
+      ..quantity = signedQuantity
       ..unit = unit
       ..unitPrice = unitPrice
       // A blank Total with a quantity and Harga satuan is their product, as
@@ -892,7 +901,7 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
     _isTotalOverridden =
         line.lineTotal != null &&
         initialComputed != null &&
-        line.lineTotal!.abs() != initialComputed;
+        line.lineTotal!.abs() != initialComputed.abs();
     _quantityController.addListener(_syncTotalFromInputs);
     _unitPriceController.addListener(_syncTotalFromInputs);
     _lineTotalController.addListener(_onTotalChanged);
@@ -913,7 +922,7 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
       if (mounted) setState(() {});
       return;
     }
-    final formatted = groupThousands(computed);
+    final formatted = groupThousands(computed.abs());
     if (_lineTotalController.text == formatted) {
       if (mounted) setState(() {});
       return;
@@ -931,7 +940,8 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
     if (_isSyncingTotal) return;
     final typed = parseRupiahInput(_lineTotalController.text);
     final computed = _computedTotal;
-    final nextOverridden = typed != null && computed != null && typed != computed;
+    final nextOverridden =
+        typed != null && computed != null && typed != computed.abs();
     if (nextOverridden != _isTotalOverridden) {
       setState(() => _isTotalOverridden = nextOverridden);
     } else if (mounted) {
@@ -942,18 +952,19 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
   void _selectUnitChip(String unitName, {UnitConversion? conversion}) {
     _unitController.text = unitName;
     final unitPrice = switch (widget.direction) {
-      Direction.keluar => conversion?.buyPrice ?? conversion?.sellPrice,
-      _ => conversion?.sellPrice ?? conversion?.buyPrice,
+      Direction.keluar => conversion?.buyPrice,
+      _ => conversion?.sellPrice,
     };
+    _isTotalOverridden = false;
     if (unitPrice != null) {
-      _isTotalOverridden = false;
       final formatted = groupThousands(unitPrice);
       _unitPriceController.value = TextEditingValue(
         text: formatted,
         selection: TextSelection.collapsed(offset: formatted.length),
       );
     } else {
-      _syncTotalFromInputs();
+      _unitPriceController.clear();
+      _lineTotalController.clear();
     }
     setState(() {});
   }
@@ -988,7 +999,7 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
         _isTotalOverridden &&
         computed != null &&
         typedTotal != null &&
-        typedTotal != computed;
+        typedTotal != computed.abs();
     final activeUnit = _unitController.text.trim().toLowerCase();
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -1042,25 +1053,38 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
           ),
           if (widget.unitConversions.isNotEmpty) ...[
             const SizedBox(height: MalasSpace.s8),
-            Wrap(
-              spacing: MalasSpace.s8,
-              runSpacing: MalasSpace.s8,
-              children: [
-                SelectChip(
-                  label: 'pcs',
-                  isSelected: activeUnit == 'pcs' || activeUnit.isEmpty,
-                  onPressed: () => _selectUnitChip('pcs'),
-                ),
-                for (final conversion in widget.unitConversions)
-                  SelectChip(
-                    label: conversion.unitName,
-                    isSelected: activeUnit == conversion.unitName.toLowerCase(),
-                    onPressed: () => _selectUnitChip(
-                      conversion.unitName,
-                      conversion: conversion,
-                    ),
-                  ),
-              ],
+            Builder(
+              builder: (context) {
+                final baseUnit =
+                    (widget.unitConversions.first.baseUnit ?? 'pcs')
+                        .trim()
+                        .toLowerCase();
+                final hasBaseConversion = widget.unitConversions.any(
+                  (c) => c.unitName.trim().toLowerCase() == baseUnit,
+                );
+                return Wrap(
+                  spacing: MalasSpace.s8,
+                  runSpacing: MalasSpace.s8,
+                  children: [
+                    if (!hasBaseConversion)
+                      SelectChip(
+                        label: baseUnit,
+                        isSelected: activeUnit == baseUnit || activeUnit.isEmpty,
+                        onPressed: () => _selectUnitChip(baseUnit),
+                      ),
+                    for (final conversion in widget.unitConversions)
+                      SelectChip(
+                        label: conversion.unitName,
+                        isSelected:
+                            activeUnit == conversion.unitName.toLowerCase(),
+                        onPressed: () => _selectUnitChip(
+                          conversion.unitName,
+                          conversion: conversion,
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
           const SizedBox(height: MalasSpace.s12),
@@ -1078,7 +1102,7 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
               child: Row(
                 children: [
                   Text(
-                    formatRupiah(computed),
+                    formatRupiah(computed.abs()),
                     style: MalasText.bodySecondary.copyWith(
                       color: MalasColors.textMeta,
                       decoration: TextDecoration.lineThrough,

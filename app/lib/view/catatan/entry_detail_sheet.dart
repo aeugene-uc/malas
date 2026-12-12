@@ -645,8 +645,8 @@ int? _overriddenExpectedTotal(Transaction transaction) {
     quantity: line.quantity,
     unitPrice: line.unitPrice,
   );
-  if (expected == null || line.lineTotal.abs() == expected) return null;
-  return expected;
+  if (expected == null || line.lineTotal.abs() == expected.abs()) return null;
+  return expected.abs();
 }
 
 Widget _buildMultiLineValue(TransactionLine line) {
@@ -654,7 +654,7 @@ Widget _buildMultiLineValue(TransactionLine line) {
     quantity: line.quantity,
     unitPrice: line.unitPrice,
   );
-  final isOverridden = expected != null && line.lineTotal.abs() != expected;
+  final isOverridden = expected != null && line.lineTotal.abs() != expected.abs();
   if (!isOverridden) return _amountText(line.lineTotal);
   return Wrap(
     alignment: WrapAlignment.end,
@@ -662,7 +662,7 @@ Widget _buildMultiLineValue(TransactionLine line) {
     spacing: MalasSpace.s8,
     children: [
       Text(
-        formatRupiah(expected),
+        formatRupiah(expected.abs()),
         style: MalasText.labelTag.copyWith(
           color: MalasColors.textMeta,
           decoration: TextDecoration.lineThrough,
@@ -679,7 +679,7 @@ Widget _buildSingleLineValue(TransactionLine line) {
   final qtyText = [quantity, ?line.unit].join(' ');
   final unitPrice = line.unitPrice;
   final expected = multiplyQuantity(quantity: quantity, unitPrice: unitPrice);
-  final isOverridden = expected != null && line.lineTotal.abs() != expected;
+  final isOverridden = expected != null && line.lineTotal.abs() != expected.abs();
   return Wrap(
     alignment: WrapAlignment.end,
     crossAxisAlignment: WrapCrossAlignment.center,
@@ -689,7 +689,7 @@ Widget _buildSingleLineValue(TransactionLine line) {
       _amountText(unitPrice ?? line.lineTotal),
       if (isOverridden)
         Text(
-          formatRupiah(expected),
+          formatRupiah(expected.abs()),
           style: MalasText.labelTag.copyWith(
             color: MalasColors.textMeta,
             decoration: TextDecoration.lineThrough,
