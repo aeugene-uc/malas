@@ -1461,12 +1461,18 @@ function addPayments(
     }
     handledDrafts.add(draftIndex);
     const label: PaymentLabel = heard.paymentLabel ?? "cash";
-    if (draft.total === 0) {
+    if (draft.total === 0 && heard.paidText === null) {
       // Nothing said about paying means paid in full once the owner fills in prices (F17).
-      draft.paymentLabel = heard.paidText === null ? label : null;
+      draft.paymentLabel = label;
       continue;
     }
-    const paid = heard.paidText === null ? draft.total : parseRupiah(heard.paidText);
+    const spokenPaid = heard.paidText === null ? draft.total : parseRupiah(heard.paidText);
+    // "20 ribu, bayar 50 ribu" with nobody named: the change went back over the
+    // counter, so it is not money in and not owed to anyone (Kembalikan). With a
+    // price still missing, the app compares once the owner has filled it in.
+    const hasEveryPrice = draft.lines.every((line) => line.lineTotal !== null);
+    const isChangeGiven = hasEveryPrice && heard.person === null && spokenPaid !== null && spokenPaid > draft.total;
+    const paid = isChangeGiven ? draft.total : spokenPaid;
     if (paid === null) {
       warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex: 0 });
     } else if (paid > 0) {
@@ -1475,7 +1481,7 @@ function addPayments(
         amount: paid,
         label,
       });
-      if (paid >= draft.total) {
+      if (hasEveryPrice && paid >= draft.total) {
         draft.paymentLabel = label;
       }
     }

@@ -107,6 +107,26 @@ test("recordsAPartPaymentForADpAndLeavesTheRestOpen", () => {
   assert.deepEqual([draft?.total, draft?.payments.map((payment) => payment.amount)], [2_000_000, [500_000]]);
 });
 
+test("countsACustomersChangeAsNeitherMasukNorKembalikan", () => {
+  const readPayment = (line: Partial<HeardLine>) => {
+    const draft = build([heard({ amountText: "20 ribu", ...line })]).drafts[0];
+    return [draft?.total, draft?.payments.map((payment) => payment.amount), draft?.paymentLabel];
+  };
+  assert.deepEqual(readPayment({ direction: "IN", name: "es teh", paidText: "50 ribu" }), [20_000, [20_000], "cash"]);
+  assert.deepEqual(readPayment({ direction: "OUT", name: "gas", paidText: "50 ribu", paymentLabel: "qris" }), [20_000, [20_000], "qris"]);
+  // §4.1: a named person is owed the extra (Kembalikan).
+  assert.deepEqual(readPayment({ person: "Pak Budi", name: "es teh", paidText: "50 ribu" }), [20_000, [50_000], "cash"]);
+  assert.deepEqual(readPayment({ name: "es teh", paidText: "5 ribu" }), [20_000, [5_000], null]);
+});
+
+test("keepsTheSpokenPaymentWhileAPriceIsStillMissing", () => {
+  const priced = heard({ direction: "IN", name: "es teh", amountText: "5 ribu", paidText: "20 ribu" });
+  const unpriced = heard({ direction: "IN", name: "kue", quantityText: "2", paidText: "20 ribu" });
+  const readPayment = (lines: HeardLine[]) => build(lines).drafts.map((draft) => [draft.total, draft.payments.map((payment) => payment.amount), draft.paymentLabel]);
+  assert.deepEqual(readPayment([unpriced]), [[0, [20_000], null]]);
+  assert.deepEqual(readPayment([priced, unpriced]), [[5_000, [20_000], null]]);
+});
+
 test("datesTheDraftYesterdayAndOmitsTheDateForToday", () => {
   const [todays, yesterdays] = build([
     heard({ name: "kopi", amountText: "10 ribu" }),
@@ -404,7 +424,7 @@ test("setsPaymentLabelForPaidInFullDraftsIncludingAllUnpricedOnesAndNullOtherwis
     heard({ direction: "IN", name: "soto", quantityText: "2", paymentLabel: "qris" }),
     // Unpriced bon: not paid in full.
     heard({ direction: "IN", name: "mie ayam", quantityText: "1", person: "Pak Budi", paidText: "0" }),
-    // Unpriced partial payment: not paid in full.
+    // Unpriced partial payment: kept as said, and not paid in full.
     heard({ direction: "IN", name: "es campur", quantityText: "2", person: "Bu Ani", paidText: "20 ribu" }),
     // Priced paid-in-full sale.
     heard({ direction: "OUT", name: "gas", amountText: "25 ribu", paymentLabel: "transfer" }),
@@ -420,7 +440,7 @@ test("setsPaymentLabelForPaidInFullDraftsIncludingAllUnpricedOnesAndNullOtherwis
       ["bakso", 0, 0, "cash"],
       ["soto", 0, 0, "qris"],
       ["mie ayam", 0, 0, null],
-      ["es campur", 0, 0, null],
+      ["es campur", 0, 1, null],
       ["gas", 25_000, 1, "transfer"],
       ["kue", 1_000_000, 1, null],
       ["nasi", 30_000, 0, null],
