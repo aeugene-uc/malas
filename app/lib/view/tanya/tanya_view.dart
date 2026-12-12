@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/api_client.dart';
@@ -63,16 +64,29 @@ class _TanyaScreenState extends State<_TanyaScreen> {
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       }
     }
-    final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
+    final screenSize = MediaQuery.sizeOf(context);
+    final sidePadding = sidePaddingFor(screenSize.width);
+    // A phone on its side has no height to spare: the header would leave the
+    // answers a strip, and the selected Tanya tab already names the screen.
+    final isShort = screenSize.height < _shortScreenHeight;
     return Scaffold(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const BrandHeader(
-            title: 'Tanya',
-            subtitle: 'Tanya soal usahamu',
-            height: _tanyaHeaderHeight,
-          ),
+          if (isShort)
+            AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle.light,
+              child: ColoredBox(
+                color: MalasColors.bgBrand,
+                child: SizedBox(height: MediaQuery.paddingOf(context).top),
+              ),
+            )
+          else
+            const BrandHeader(
+              title: 'Tanya',
+              subtitle: 'Tanya soal usahamu',
+              height: _tanyaHeaderHeight,
+            ),
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -286,9 +300,7 @@ class _QuestionComposer extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: MalasColors.bgSurface,
-        border: Border(
-          top: BorderSide(color: MalasColors.borderCardSoft),
-        ),
+        border: Border(top: BorderSide(color: MalasColors.borderCardSoft)),
       ),
       child: SafeArea(
         top: false,
@@ -443,10 +455,7 @@ class _AnswerContent extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    figure.label,
-                    style: MalasText.bodySecondary,
-                  ),
+                  child: Text(figure.label, style: MalasText.bodySecondary),
                 ),
                 const SizedBox(width: MalasSpace.s12),
                 MoneyText(
@@ -550,7 +559,9 @@ class _TypingDotsState extends State<_TypingDots>
 
   Widget _dot({required int index, required bool isStatic}) {
     final phase = (_controller.value * 3 - index) % 3;
-    final active = isStatic ? 0.6 : (phase < 1.0 ? 1.0 - (phase - 0.5).abs() : 0.35);
+    final active = isStatic
+        ? 0.6
+        : (phase < 1.0 ? 1.0 - (phase - 0.5).abs() : 0.35);
     return Opacity(
       opacity: active.clamp(0.35, 1.0),
       child: Container(
@@ -573,6 +584,9 @@ const _exampleQuestions = [
 ];
 
 const _tanyaHeaderHeight = 150.0;
+
+/// Below this a phone is on its side.
+const _shortScreenHeight = 480.0;
 const _emptyOuterCircle = 96.0;
 const _emptyInnerCircle = 72.0;
 const _emptyChatIconSize = 36.0;
