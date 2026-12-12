@@ -223,6 +223,17 @@ test("replaysARetryWithTheSameKeyInsteadOfSavingTwice", async () => {
   assert.equal(await prisma.transaction.count({ where: { storeId: owner.storeId, total: 42000 } }), 1);
 });
 
+test("replaysARetryThatNamesTheDayTheFirstSendLeftOut", async () => {
+  const key = randomUUID();
+  const entry = { businessDate: null, direction: "IN", total: 42500, lines: [{ itemId: null, itemName: null, categoryId: null, quantity: null, unit: null, unitPrice: null, lineTotal: 42500 }], payments: [] };
+  const first = await save(owner, entry, key);
+  const reopened = await save(owner, { ...entry, businessDate: today }, key);
+  assert.deepEqual([reopened.status, reopened.body], [201, first.body]);
+  assert.equal(await prisma.transaction.count({ where: { storeId: owner.storeId, total: 42500 } }), 1);
+  const otherDay = await save(owner, { ...entry, businessDate: "2026-10-11" }, key);
+  assert.deepEqual([otherDay.status, otherDay.body.error?.code], [409, "IDEMPOTENCY_CONFLICT"]);
+});
+
 test("refusesTheSameKeyWithADifferentBody", async () => {
   const key = randomUUID();
   const entry = { businessDate: "2026-10-12", direction: "IN", total: 43000, lines: [{ itemId: null, itemName: null, categoryId: null, quantity: null, unit: null, unitPrice: null, lineTotal: 43000 }], payments: [] };
@@ -715,6 +726,19 @@ test("savesAMotorAndRefusesATotalTheDatabaseCannotHold", async () => {
   const misheard = { itemId: null, categoryId: null, itemName: "Semen", quantity: "900000", unit: "sak", unitPrice: 70_000, lineTotal: 70_000 };
   const refused = await save(owner, { businessDate: today, direction: "IN", total: 70_000, lines: [misheard], payments: [] });
   assert.equal(refused.status, 400);
+});
+
+test("countsTodaysMoneyTodayWhenTheAppStayedOpenOvernight", async () => {
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const sale = { direction: "IN", total: 27_000, lines: [{ itemId: null, categoryId: null, itemName: "Risol", quantity: "3", unit: "pcs", unitPrice: 9_000, lineTotal: 27_000 }], payments: [{ date: yesterday, amount: 27_000, label: "cash" }] };
+  const paymentDates = async (businessDate: string | null): Promise<string[]> => {
+    const { body } = await save(owner, { ...sale, businessDate });
+    const payments = await prisma.payment.findMany({ where: { transactionId: body.transaction.id } });
+    return payments.map((payment) => payment.date.toISOString().slice(0, 10));
+  };
+  assert.deepEqual(await paymentDates(null), [today]);
+  // An entry the owner gave a date keeps its own payment dates, as for a DP.
+  assert.deepEqual(await paymentDates(today), [yesterday]);
 });
 
 // ---- Helpers ----------------------------------------------------------------

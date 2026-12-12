@@ -49,6 +49,7 @@ class _BerandaScreen extends StatefulWidget {
 
 class _BerandaScreenState extends State<_BerandaScreen> {
   late final AppShellViewModel _appShell;
+  late final AppLifecycleListener _lifecycle;
 
   /// The tab stays alive in the shell's IndexedStack, so a Retur, Bayar or
   /// Hapus made in Catatan only shows once Beranda loads again on opening.
@@ -57,11 +58,17 @@ class _BerandaScreenState extends State<_BerandaScreen> {
     super.initState();
     _appShell = context.read<AppShellViewModel>()
       ..addListener(_reloadWhenOpened);
+    // Left open overnight, the app would still call yesterday Hari ini, and
+    // Bicara, Foto and Ketik take their date from here.
+    _lifecycle = AppLifecycleListener(
+      onShow: () => context.read<BerandaViewModel>().load(),
+    );
   }
 
   @override
   void dispose() {
     _appShell.removeListener(_reloadWhenOpened);
+    _lifecycle.dispose();
     super.dispose();
   }
 

@@ -103,6 +103,7 @@ test("aggregatesMasukByWeekdayItemAndDailyBucketsForMingguAndBulan", () => {
   const result = aggregateByWeekday({
     period: "minggu",
     range,
+    masukByDate: new Map([["2026-11-09", 200_000], ["2026-11-11", 10_000], ["2026-11-14", 200_000]]),
     lines,
     recordedDates: ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-14"],
   });
@@ -111,7 +112,8 @@ test("aggregatesMasukByWeekdayItemAndDailyBucketsForMingguAndBulan", () => {
   assert.deepEqual(result.weekdays[0], { weekday: 1, masuk: 200_000, daysRecorded: 1, averageMasuk: 200_000 });
   // Tuesday had an entry (e.g. OUT expense) with 0 IN sales.
   assert.deepEqual(result.weekdays[1], { weekday: 2, masuk: 0, daysRecorded: 1, averageMasuk: 0 });
-  assert.deepEqual(result.weekdays[2], { weekday: 3, masuk: 30_000, daysRecorded: 1, averageMasuk: 30_000 });
+  // 30.000 of Es teh was sold on Wednesday, and 10.000 of it was paid.
+  assert.deepEqual(result.weekdays[2], { weekday: 3, masuk: 10_000, daysRecorded: 1, averageMasuk: 10_000 });
   assert.deepEqual(result.weekdays[5], { weekday: 6, masuk: 200_000, daysRecorded: 1, averageMasuk: 200_000 });
   assert.deepEqual(result.weekdays[6], { weekday: 7, masuk: 0, daysRecorded: 0, averageMasuk: 0 });
 
@@ -124,7 +126,7 @@ test("aggregatesMasukByWeekdayItemAndDailyBucketsForMingguAndBulan", () => {
   assert.deepEqual(result.totals.rows, [
     { from: "2026-11-09", masuk: 200_000 },
     { from: "2026-11-10", masuk: 0 },
-    { from: "2026-11-11", masuk: 30_000 },
+    { from: "2026-11-11", masuk: 10_000 },
     { from: "2026-11-12", masuk: 0 },
     { from: "2026-11-13", masuk: 0 },
     { from: "2026-11-14", masuk: 200_000 },
@@ -137,6 +139,7 @@ test("usesMonthlyBucketsForTahunAndAveragesAcrossMultipleOccurrencesOfAWeekday",
   const result = aggregateByWeekday({
     period: "tahun",
     range: { from: "2026-01-01", to: "2026-03-15" },
+    masukByDate: new Map([["2026-01-05", 100_000], ["2026-03-02", 200_000]]),
     lines: [
       { businessDate: "2026-01-05", lineTotal: 100_000, countedInProfit: true, item: { id: "i1", name: "Kopi" } },
       { businessDate: "2026-03-02", lineTotal: 200_000, countedInProfit: true, item: { id: "i1", name: "Kopi" } },
