@@ -360,6 +360,50 @@ void main() {
     );
   });
 
+  test('keepsTheFirstSaleWhenTheNextOneStartsWithTheSameWord', () async {
+    for (final firstSale in [
+      'jual es teh 3 gelas harga Rp5.000',
+      'jual kopi 3',
+      'jual es teh lima ribu',
+    ]) {
+      final viewModel = buildViewModel();
+      await viewModel.startListening();
+
+      speech.hear(firstSale, isFinal: false);
+      speech.hear('jual', isFinal: false);
+      speech.hear('jual mie', isFinal: false);
+      speech.hear('jual mie goreng 2 bungkus', isFinal: false);
+      await viewModel.stopListening();
+
+      expect(viewModel.transcript, '$firstSale jual mie goreng 2 bungkus');
+    }
+  });
+
+  test('neverRepeatsASaleTheRecogniserRewrites', () async {
+    for (final (firstReading, secondReading, lastReading) in [
+      // Cut short, then whole again.
+      ('jual es teh 3 gelas', 'jual', 'jual es teh 3 gelas harga Rp5.000'),
+      // Spoken numbers become digits, which takes fewer words.
+      (
+        'jual aqua seratus dua puluh lima ribu',
+        'jual aqua Rp125.000',
+        'jual aqua Rp125.000',
+      ),
+      ('jual kopi 3', 'jual kopi', 'jual kopi 13'),
+      ('jual 2 kopi', 'jual dua kopi', 'jual 2 kopi susu'),
+    ]) {
+      final viewModel = buildViewModel();
+      await viewModel.startListening();
+
+      speech.hear(firstReading, isFinal: false);
+      speech.hear(secondReading, isFinal: false);
+      speech.hear(lastReading, isFinal: true);
+      await viewModel.stopListening();
+
+      expect(viewModel.transcript, lastReading);
+    }
+  });
+
   test('doesNotDuplicateWhenMicIsTappedAgainBeforeLateFinalArrives', () async {
     final viewModel = buildViewModel();
 

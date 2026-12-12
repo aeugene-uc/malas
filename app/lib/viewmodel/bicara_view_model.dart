@@ -240,6 +240,9 @@ class BicaraViewModel extends ChangeNotifier {
     final prev = _currentPart.trim();
     if (prev.isNotEmpty && _isNewUtterance(prev, words)) {
       _finishCurrentPart();
+      // If the recogniser only cut the words short and they grow back, they
+      // complete this part instead of being added a second time.
+      _partKeptWithoutDone = prev;
     }
     _currentPart = words;
     if (result.finalResult) _finishCurrentPart();
@@ -340,16 +343,24 @@ bool _isNewUtterance(String prev, String next) {
   final compPrev = _comparable(prev);
   final compNext = _comparable(next);
   if (compPrev.isEmpty || compNext.isEmpty) return false;
-  if (compNext.startsWith(compPrev) || compPrev.startsWith(compNext)) {
-    return false;
-  }
+  if (compNext.startsWith(compPrev)) return false;
   final prevWords = compPrev.split(RegExp(r'\s+'));
   final nextWords = compNext.split(RegExp(r'\s+'));
-  if (prevWords.first == nextWords.first) return false;
+  final hasDigit = RegExp(r'\d');
+  final isNumberGone =
+      hasDigit.hasMatch(compPrev) && !hasDigit.hasMatch(compNext);
+  if (compPrev.startsWith(compNext) || prevWords.first == nextWords.first) {
+    // "jual es teh 3 gelas" then "jual": the next sale starts with the same
+    // word. A rewrite keeps the number and loses a word at most.
+    final droppedWords = prevWords.length - nextWords.length;
+    final isBackToTheStart =
+        !hasDigit.hasMatch(compNext) && nextWords.length <= 2;
+    return (isNumberGone && droppedWords >= 2) ||
+        (isBackToTheStart && droppedWords >= 3);
+  }
   // A price heard and then words without a number is a new sentence arriving
   // word by word ("Rp20.000" then "terus"), never a rewrite of the price.
-  final hasDigit = RegExp(r'\d');
-  if (hasDigit.hasMatch(compPrev) && !hasDigit.hasMatch(compNext)) return true;
+  if (isNumberGone) return true;
   // A lone word is often a price said after a pause ("Rp20.000"). The
   // recogniser may still rewrite it ("dua" to "20 ribu"), so it only counts as
   // finished once a longer sentence starts.
