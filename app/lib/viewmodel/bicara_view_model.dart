@@ -338,6 +338,10 @@ bool _isNewUtterance(String prev, String next) {
   final prevWords = compPrev.split(RegExp(r'\s+'));
   final nextWords = compNext.split(RegExp(r'\s+'));
   if (prevWords.first == nextWords.first) return false;
+  // A price heard and then words without a number is a new sentence arriving
+  // word by word ("Rp20.000" then "terus"), never a rewrite of the price.
+  final hasDigit = RegExp(r'\d');
+  if (hasDigit.hasMatch(compPrev) && !hasDigit.hasMatch(compNext)) return true;
   // A lone word is often a price said after a pause ("Rp20.000"). The
   // recogniser may still rewrite it ("dua" to "20 ribu"), so it only counts as
   // finished once a longer sentence starts.
