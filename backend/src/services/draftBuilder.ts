@@ -12,6 +12,8 @@ import {
   isSpokenPerUnitAmount,
   isSpokenTotalAmount,
   resolveAmbiguousSpokenAmount,
+  type BareCorrectionPrice,
+  type SpokenReading,
 } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
@@ -68,7 +70,7 @@ export function isPackSizeKnown(conversion: { unitName: string; baseUnit: string
   return !holdsSmallerUnits(unit) || conversion.baseUnit?.toLowerCase() !== unit;
 }
 
-function holdsSmallerUnits(unit: string): boolean {
+export function holdsSmallerUnits(unit: string): boolean {
   return BUNDLE_UNIT_SET.has(unit.toLowerCase()) || unit.toLowerCase() === "lusin";
 }
 
@@ -224,8 +226,16 @@ type BuildOptions = {
   openDraftPrice?: OpenDraftPrice;
 };
 
-export type OpenDraftLine = { itemName: string | null; direction: "IN" | "OUT"; unitPrice: number | null; lineTotal: number | null };
-export type OpenDraftPrice = { amount: number; reading: SpokenReading; currentLines: OpenDraftLine[] };
+export type OpenDraftLine = {
+  itemName: string | null;
+  direction: "IN" | "OUT";
+  unitPrice: number | null;
+  lineTotal: number | null;
+  // The pack size the owner already picked for this line.
+  pack: Pack | null;
+};
+export type OpenDraftPrice = BareCorrectionPrice & { currentLines: OpenDraftLine[] };
+export type Pack = { size: number; baseUnit: string };
 
 const LOW_CONFIDENCE = 0.6;
 const NOTHING_SAVED: SavedRecords = { itemsByKey: new Map(), personIdsByName: new Map() };
@@ -378,6 +388,7 @@ type PlannedOpenDraftPrice = {
   // Heard lines whose open line has no price, when there are two or more.
   targetHeardIndices: number[];
   amount: number | null;
+  pricedUnit: string | null;
 };
 
 // Rule 5: a bare "harganya X" into open drafts goes to the one line with no
@@ -386,7 +397,7 @@ type PlannedOpenDraftPrice = {
 function planOpenDraftPrice(heardLines: HeardLine[], openDraftPrice: OpenDraftPrice | undefined): PlannedOpenDraftPrice {
   const byHeardIndex = new Map<number, PriceOverride>();
   if (openDraftPrice === undefined) {
-    return { byHeardIndex, targetHeardIndices: [], amount: null };
+    return { byHeardIndex, targetHeardIndices: [], amount: null, pricedUnit: null };
   }
   const unpricedCount = openDraftPrice.currentLines.filter((line) => line.lineTotal === null).length;
   const usedCurrentIndices = new Set<number>();
@@ -404,13 +415,19 @@ function planOpenDraftPrice(heardLines: HeardLine[], openDraftPrice: OpenDraftPr
     if (current.lineTotal !== null || unpricedCount === 0) {
       byHeardIndex.set(heardIndex, { kind: "keep", unitPrice: current.unitPrice, lineTotal: current.lineTotal });
     } else if (unpricedCount === 1) {
-      byHeardIndex.set(heardIndex, { kind: "spoken", amount: openDraftPrice.amount, reading: openDraftPrice.reading });
+      byHeardIndex.set(heardIndex, {
+        kind: "spoken",
+        amount: openDraftPrice.amount,
+        reading: openDraftPrice.reading,
+        pricedUnit: openDraftPrice.pricedUnit,
+        pack: current.pack,
+      });
     } else {
       byHeardIndex.set(heardIndex, { kind: "keep", unitPrice: null, lineTotal: null });
       targetHeardIndices.push(heardIndex);
     }
   });
-  return { byHeardIndex, targetHeardIndices, amount: openDraftPrice.amount };
+  return { byHeardIndex, targetHeardIndices, amount: openDraftPrice.amount, pricedUnit: openDraftPrice.pricedUnit };
 }
 
 function buildPriceTargetClarification(
@@ -426,6 +443,8 @@ function buildPriceTargetClarification(
     const target = lineTargetByHeardIndex.get(heardIndex);
     const line = target === undefined ? undefined : drafts[target.draftIndex]?.lines[target.lineIndex];
     if (target === undefined || line === undefined) continue;
+    // A price per botol does not fit a line in dus as it is, so each line asks for its own price.
+    if (planned.pricedUnit !== null && line.unit !== (readUnit(planned.pricedUnit) ?? planned.pricedUnit)) return null;
     const qtyText = line.quantity === null ? null : line.unit === null ? line.quantity : `${line.quantity} ${line.unit}`;
     const name = line.itemName ?? "Tanpa nama";
     options.push({
@@ -649,9 +668,7 @@ type LineContext = {
 // What an open-draft price correction does to one line (#1021 rule 5).
 export type PriceOverride =
   | { kind: "keep"; unitPrice: number | null; lineTotal: number | null }
-  | { kind: "spoken"; amount: number; reading: SpokenReading };
-
-export type SpokenReading = "unit" | "total" | "ambiguous";
+  | { kind: "spoken"; amount: number; reading: SpokenReading; pricedUnit: string | null; pack: Pack | null };
 
 // "other" is the total, or each piece of a lusin.
 type AmbiguousReading = "unit" | "other" | "ask";
@@ -680,13 +697,20 @@ function buildLine(
   // "4 lusin") matches a saved unit conversion OR the item's own saved base
   // unit (like Telur saved in "lusin"), keep that unit instead of converting it
   // through hardcoded aliases like lusin -> 12 pcs (#106).
-  const pricedUnit = readPricedUnit(heard, { itemName, isPrinted, transcript: context.transcript, lineCount: context.lineCount });
+  const spokenOverride = context.priceOverride?.kind === "spoken" ? context.priceOverride : null;
+  const pricedUnit =
+    spokenOverride !== null
+      ? spokenOverride.pricedUnit
+      : readPricedUnit(heard, { itemName, isPrinted, transcript: context.transcript, lineCount: context.lineCount });
   const { savedUnit, strippedQuantityText } = extractSavedConversionUnit({
     itemName,
     savedItemUnit: savedItem?.unit ?? null,
     quantityText: heard.quantityText?.replace(/^selusin\b/i, "1 lusin") ?? null,
     heardUnit: heard.unit,
-    isLusinPriced: isPriceHeard(heard) && (pricedUnit === null || pricedUnit === "lusin"),
+    isLusinKept:
+      isPriceHeard(heard) || context.priceOverride !== undefined
+        ? pricedUnit === null || pricedUnit === "lusin"
+        : itemName === null || !hasSavedPiecePrice({ itemName, direction: heard.direction, saved }),
     saved,
   });
   const quantityWithUnit =
@@ -773,7 +797,13 @@ function buildLine(
   if (isPricedPerPiece) {
     // "2 dus harga 3 ribu per botol" prices what a dus holds. With no known pack
     // size the price of a dus is unknown too, so the owner is asked for it.
-    const packSize = findPackSize({ bundleUnit: resolvedUnit, pieceUnit: pricedUnit, proposed: proposedUnitConversion, saved: directConversion });
+    const packSize = findPackSize({
+      bundleUnit: resolvedUnit,
+      pieceUnit: pricedUnit,
+      picked: spokenOverride?.pack ?? null,
+      proposed: proposedUnitConversion,
+      saved: directConversion,
+    });
     const piecePrice = heardUnitPrice ?? amount;
     heardUnitPrice = packSize === null || piecePrice === null ? null : Math.round(piecePrice * packSize);
     amount = null;
@@ -795,7 +825,7 @@ function buildLine(
     ambiguousAmount === null ? null : reading.ambiguousUnit === undefined ? ambiguousAmount : toSavedUnitPrice(ambiguousAmount, reading.ambiguousUnit);
   const pieceCount =
     reading.isEachOfLusin === true
-      ? findPackSize({ bundleUnit: "lusin", pieceUnit: "pcs", proposed: proposedUnitConversion, saved: directConversion })
+      ? findPackSize({ bundleUnit: "lusin", pieceUnit: "pcs", picked: null, proposed: proposedUnitConversion, saved: directConversion })
       : null;
   const unitPriceIfPerPiece = ambiguousAmount === null || pieceCount === null ? null : Math.round(ambiguousAmount * pieceCount);
   const ambiguousReading =
@@ -865,6 +895,16 @@ function buildLine(
   return { line, unclearFields, ambiguousPrice };
 }
 
+// "2 lusin" with no price becomes 24 pcs only when that is what has a price.
+function hasSavedPiecePrice(options: { itemName: string; direction: "IN" | "OUT"; saved: SavedRecords }): boolean {
+  const { itemName, direction, saved } = options;
+  const item = saved.itemsByKey.get(savedItemKey(direction, itemName));
+  const pieceRow = saved.unitConversionsByKey?.get(unitConversionKey(itemName, "pcs"));
+  const rowPrice = direction === "IN" ? pieceRow?.sellPrice : pieceRow?.buyPrice;
+  const itemPrice = (item?.unit ?? "pcs").toLowerCase() === "pcs" ? item?.savedPrice : null;
+  return (rowPrice ?? itemPrice ?? null) !== null;
+}
+
 function isPriceHeard(heard: HeardLine): boolean {
   return heard.unitPriceText !== null || heard.amountText !== null;
 }
@@ -885,19 +925,21 @@ function readPricedUnit(
 function findPackSize(options: {
   bundleUnit: string;
   pieceUnit: string;
+  picked: Pack | null;
   proposed: ProposedUnitConversion | null;
   saved: SavedUnitConversion | undefined;
 }): number | null {
-  const { bundleUnit, proposed, saved } = options;
+  const { bundleUnit, picked, proposed, saved } = options;
   const pieceUnit = readUnit(options.pieceUnit);
-  const pack =
-    proposed !== null && proposed.unit === bundleUnit.toLowerCase()
+  const pack: Pack | null =
+    picked ??
+    (proposed !== null && proposed.unit === bundleUnit.toLowerCase()
       ? { size: proposed.equals, baseUnit: proposed.baseUnit }
       : saved !== undefined && isPackSizeKnown({ unitName: bundleUnit, baseUnit: saved.baseUnit })
         ? { size: saved.multiplier, baseUnit: saved.baseUnit ?? "pcs" }
         : bundleUnit.toLowerCase() === "lusin"
           ? { size: 12, baseUnit: "pcs" }
-          : null;
+          : null);
   const isSamePiece = pack !== null && (pieceUnit === "pcs" || pack.baseUnit === "pcs" || pack.baseUnit === pieceUnit);
   return pack !== null && isSamePiece ? pack.size : null;
 }
@@ -916,6 +958,15 @@ type SpokenPriceReading = {
   isEachOfLusin?: boolean;
 };
 
+// "24 biji 20 ribu per lusin" is 1.667 each, but the line is exactly 40.000.
+function readPriceInSavedUnit(options: { price: number; spokenUnit: UnitSize; quantity: string | null }): SpokenPriceReading {
+  const { price, spokenUnit, quantity } = options;
+  const heardUnitPrice = toSavedUnitPrice(price, spokenUnit);
+  const isExact = (price * 1000) % spokenUnit.factor === 0;
+  const amount = isExact || quantity === null ? null : Math.round((price * toThousandths(quantity)) / spokenUnit.factor);
+  return { heardUnitPrice, amount, ambiguousAmount: null };
+}
+
 // Rules 2 and 3 of #1021: explicit satuan or total words decide at once; a
 // quantity above 1 with "harganya X" or a bare X is ambiguous and asks.
 function readSpokenPrice(options: {
@@ -932,11 +983,20 @@ function readSpokenPrice(options: {
 }): SpokenPriceReading {
   const { heard, quantity, heardUnitPrice, amount, itemName, unit, subUnit, isPrinted, context } = options;
   const override = context.priceOverride;
+  const pricedUnit = options.pricedUnit === null ? null : readUnitSize(options.pricedUnit);
   if (override?.kind === "spoken") {
-    if (override.reading === "unit") return { heardUnitPrice: override.amount, amount: null, ambiguousAmount: null };
+    if (pricedUnit !== null && pricedUnit.unit === unit) {
+      return readPriceInSavedUnit({ price: override.amount, spokenUnit: pricedUnit, quantity });
+    }
     if (override.reading === "total") return { heardUnitPrice: null, amount: override.amount, ambiguousAmount: null };
+    if (override.reading === "each" && unit === "lusin") {
+      return { heardUnitPrice: null, amount: null, ambiguousAmount: override.amount, isEachOfLusin: true };
+    }
+    const isPerUnit = override.reading === "unit" || override.reading === "each";
+    const isHargaBelowOne = override.reading === "unit" && options.pricedUnit === null && quantity !== null && toThousandths(quantity) < 1000;
+    if (isPerUnit && !isHargaBelowOne) return { heardUnitPrice: override.amount, amount: null, ambiguousAmount: null };
     const isAboveOne = quantity !== null && toThousandths(quantity) > 1000;
-    return isAboveOne
+    return isAboveOne || isHargaBelowOne
       ? { heardUnitPrice: null, amount: null, ambiguousAmount: override.amount }
       : { heardUnitPrice: null, amount: override.amount, ambiguousAmount: null };
   }
@@ -944,9 +1004,8 @@ function readSpokenPrice(options: {
   if (isPrinted || candidate === null || quantity === null) {
     return { heardUnitPrice, amount, ambiguousAmount: null };
   }
-  const pricedUnit = options.pricedUnit === null ? null : readUnitSize(options.pricedUnit);
   if (pricedUnit !== null && pricedUnit.unit === unit) {
-    return { heardUnitPrice: toSavedUnitPrice(candidate, pricedUnit), amount: null, ambiguousAmount: null };
+    return readPriceInSavedUnit({ price: candidate, spokenUnit: pricedUnit, quantity });
   }
   const isAboveOne = toThousandths(quantity) > 1000;
   const transcript = context.transcript;
@@ -1133,17 +1192,17 @@ function extractSavedConversionUnit(options: {
   quantityText: string | null;
   heardUnit: string | null;
   // A price said with "2 lusin" is for a lusin, so the line must stay in lusin.
-  isLusinPriced: boolean;
+  isLusinKept: boolean;
   saved: SavedRecords;
 }): { savedUnit: string | null; strippedQuantityText: string | null } {
-  const { itemName, savedItemUnit, quantityText, heardUnit, isLusinPriced, saved } = options;
+  const { itemName, savedItemUnit, quantityText, heardUnit, isLusinKept, saved } = options;
   const savedBaseUnitLower = savedItemUnit?.trim().toLowerCase() ?? null;
   const hasSavedUnit = (unit: string): boolean =>
-    (isLusinPriced && unit === "lusin") ||
+    (isLusinKept && unit === "lusin") ||
     (savedBaseUnitLower !== null && savedBaseUnitLower === unit) ||
     (itemName !== null && saved.unitConversionsByKey?.has(unitConversionKey(itemName, unit)) === true);
 
-  if (!isLusinPriced && savedBaseUnitLower === null && (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0)) {
+  if (!isLusinKept && savedBaseUnitLower === null && (itemName === null || saved.unitConversionsByKey === undefined || saved.unitConversionsByKey.size === 0)) {
     return { savedUnit: null, strippedQuantityText: quantityText };
   }
 
