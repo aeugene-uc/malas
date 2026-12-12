@@ -122,11 +122,11 @@ test("givesTanyaTheSameTotalsAsAnalisis", async () => {
   assert.deepEqual([totals.masuk, totals.keluar, totals.daysRecorded], [summary.masuk, summary.keluar, summary.daysRecorded]);
 });
 
-test("knowsTheShopsOwnItemsAndCategoriesByPartOfTheirName", async () => {
+test("knowsTheShopsOwnItemsAndCategoriesByTheirWholeName", async () => {
   const queries = new StoreQueries(owner.storeId, [SUNDAY]);
-  assert.deepEqual(await Promise.all(["lapis", "penjualan", "belanja"].map((name) => queries.hasItemOrCategory(name))), [true, true, false]);
+  assert.deepEqual(await Promise.all(["kue lapis", "penjualan", "lapis", "jual", "belanja"].map((name) => queries.hasItemOrCategory(name))), [true, true, false, false, false]);
   // Kue lapis is the first owner's item only.
-  assert.equal(await new StoreQueries(otherOwner.storeId, []).hasItemOrCategory("lapis"), false);
+  assert.equal(await new StoreQueries(otherOwner.storeId, []).hasItemOrCategory("kue lapis"), false);
 });
 
 test("listsWhatIsStillOpenTodayPerPerson", async () => {

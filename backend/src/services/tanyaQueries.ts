@@ -108,10 +108,11 @@ export class StoreQueries implements TanyaQueries {
     return { rows: rankRows(rows, options.limit), daysRecorded: await this.daysRecorded(options.range) };
   }
 
+  // The whole name: an item called Tas Belanja is not what "belanja" means.
   async hasItemOrCategory(name: string): Promise<boolean> {
     const [itemCount, categoryCount] = await Promise.all([
-      prisma.item.count({ where: { storeId: this.storeId, normalisedName: { contains: normaliseName(name) } } }),
-      prisma.category.count({ where: { storeId: this.storeId, name: { contains: name } } }),
+      prisma.item.count({ where: { storeId: this.storeId, normalisedName: normaliseName(name) } }),
+      prisma.category.count({ where: { storeId: this.storeId, name } }),
     ]);
     return itemCount + categoryCount > 0;
   }
