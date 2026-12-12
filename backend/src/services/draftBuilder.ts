@@ -332,9 +332,14 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   addPayments(drafts, draftedLines, draftIndexByKey, todayBusinessDate, warnings);
   // Rule 6: code asks for every voice price and every unknown pack size, so the
   // model's own choices, which may be invented or ask the same again, are dropped.
+  // An answer about payment makes the whole draft paid or unpaid, so it would
+  // replace a DP the owner already said.
+  const answerableClarifications = (options.heardClarifications ?? []).filter(
+    (clarification) => clarification.field !== "payment" || heardLines[clarification.lineIndex]?.paidText == null,
+  );
   const heardClarifications = isPrinted
-    ? (options.heardClarifications ?? [])
-    : (options.heardClarifications ?? [])
+    ? answerableClarifications
+    : answerableClarifications
         .filter((clarification) => clarification.field !== "lineTotal" && clarification.field !== "unitConversion")
         .filter((clarification) => clarification.field !== "itemName" || !whichItemQuestions.has(clarification.lineIndex))
         .flatMap((clarification) => keepKnownItemNames(clarification, { transcript: options.transcript ?? "", saved }));

@@ -102,6 +102,31 @@ test("recordsFullPaymentOnTheBusinessDateWhenNothingWasSaidAboutPaying", () => {
   assert.deepEqual(draft?.payments, [{ date: today, amount: 20_000, label: "qris" }]);
 });
 
+test("asksNothingAboutAPaymentTheOwnerAlreadySaid", () => {
+  const askedFields = (paidText: string | null, source: "VOICE" | "PHOTO") =>
+    buildDrafts({
+      heardLines: [heard({ person: "Bu Ani", name: "kue lapis", amountText: "200 ribu", paidText })],
+      heardClarifications: [
+        {
+          lineIndex: 0,
+          field: "payment",
+          question: "DP 50 ribu ini untuk pesanan yang mana?",
+          options: [
+            { label: "Semua pesanan", value: "all" },
+            { label: "Kue lapis saja", value: "kue lapis" },
+          ],
+        },
+      ],
+      source,
+      inputId: "input-1",
+      todayBusinessDate: today,
+      transcript: "Bu Ani pesan kue lapis 200 ribu DP 50 ribu",
+    }).clarifications.map((clarification) => clarification.field);
+  assert.deepEqual(askedFields("50 ribu", "VOICE"), []);
+  assert.deepEqual(askedFields("50 ribu", "PHOTO"), []);
+  assert.deepEqual(askedFields(null, "VOICE"), ["payment"]);
+});
+
 test("recordsAPartPaymentForADpAndLeavesTheRestOpen", () => {
   const draft = build([heard({ person: "Bu Ani", name: "kue pesanan", amountText: "2 juta", paidText: "500 ribu" })]).drafts[0];
   assert.deepEqual([draft?.total, draft?.payments.map((payment) => payment.amount)], [2_000_000, [500_000]]);
