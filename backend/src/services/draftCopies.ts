@@ -41,7 +41,7 @@ export type SourceEntry = {
   direction: "IN" | "OUT";
   total: number;
   person: { id: string; name: string } | null;
-  paid: number;
+  payments: { amount: number; label: string | null }[];
   lines: { itemId: string | null; itemName: string | null; categoryId: string | null; categoryName: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
 };
 
@@ -54,16 +54,18 @@ export async function buildDraftFor(options: { storeId: string; transactionId: s
 }
 
 // Ulangi copies an entry to today (ice, gas), at the price it had. A copy of
-// an entry paid in full is paid in full today; a bon stays a bon.
+// an entry paid in full is paid in full today, the way it was paid before; a
+// bon stays a bon.
 export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
-  const isPaidInFull = entry.total > 0 && entry.paid >= entry.total;
+  const isPaidInFull = entry.total > 0 && entry.payments.reduce((sum, payment) => sum + payment.amount, 0) >= entry.total;
+  const label = entry.payments.findLast((payment) => payment.label !== "retur")?.label ?? "cash";
   return {
     ...startDraft(entry, today),
     total: entry.total,
     linkedTransactionId: null,
     lines: entry.lines.map((line) => toCopyLine(entry.direction, line, { quantity: line.quantity, lineTotal: line.lineTotal })),
-    payments: isPaidInFull ? [{ date: today, amount: entry.total, label: "cash" }] : [],
-    paymentLabel: isPaidInFull ? "cash" : null,
+    payments: isPaidInFull ? [{ date: today, amount: entry.total, label }] : [],
+    paymentLabel: isPaidInFull ? label : null,
   };
 }
 
@@ -97,7 +99,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       direction: true,
       total: true,
       person: { select: { id: true, name: true } },
-      payments: { select: { amount: true } },
+      payments: { select: { amount: true, label: true }, orderBy: { date: "asc" } },
       lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, category: { select: { name: true } }, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
     },
   });
@@ -109,7 +111,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
     direction: transaction.direction,
     total: transaction.total,
     person: transaction.person,
-    paid: transaction.payments.reduce((sum, payment) => sum + payment.amount, 0),
+    payments: transaction.payments,
     lines: transaction.lines.map((line) => ({
       itemId: line.itemId,
       itemName: line.item?.name ?? null,
