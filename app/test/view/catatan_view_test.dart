@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,12 +12,14 @@ import 'package:malas/data/mock_transaction_store.dart';
 import 'package:malas/data/transaction_repository.dart';
 import 'package:malas/main.dart';
 import 'package:malas/model/draft.dart';
+import 'package:malas/view/catatan/catatan_view.dart';
 import 'package:malas/view/catatan/piutang_utang_view.dart';
 import 'package:malas/view/draft/draft_view.dart';
 import 'package:malas/view/theme/brand_header.dart';
 import 'package:malas/view/theme/lip.dart';
 import 'package:malas/view/theme/parts.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
+import 'package:malas/viewmodel/session_view_model.dart';
 import 'package:provider/provider.dart';
 
 import '../support/recording_adapter.dart';
@@ -23,7 +27,10 @@ import '../support/recording_adapter.dart';
 import 'package:malas/viewmodel/app_shell_view_model.dart';
 
 void main() {
-  Future<void> openCatatan(WidgetTester tester) async {
+  Future<void> openCatatan(
+    WidgetTester tester, {
+    DateTime Function() now = DateTime.now,
+  }) async {
     FlutterSecureStorage.setMockInitialValues({AuthRepository.tokenKey: 't'});
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.6;
@@ -32,6 +39,7 @@ void main() {
       MalasApp(
         apiClient: buildApiClient(baseUrl: ''),
         scheduleReminder: (_) async {},
+        now: now,
       ),
     );
     await tester.pumpAndSettle();
@@ -111,6 +119,20 @@ void main() {
     expect(find.text('Sab, 14 Nov'), findsOneWidget);
     expect(find.text('Diubah 2x'), findsOneWidget);
     expect(find.text('Sisa Rp 30.000'), findsOneWidget);
+  });
+
+  testWidgets('atOneInTheMorningTheDayBeforeIsStillHariIni', (tester) async {
+    await openCatatan(tester, now: () => DateTime(2026, 11, 16, 1));
+
+    expect(find.text('Hari ini, Min 15 Nov'), findsOneWidget);
+    expect(find.text('Kemarin, Sab 14 Nov'), findsOneWidget);
+  });
+
+  testWidgets('afterTheDayChangeHourTheDayBeforeIsKemarin', (tester) async {
+    await openCatatan(tester, now: () => DateTime(2026, 11, 16, 4));
+
+    expect(find.text('Kemarin, Min 15 Nov'), findsOneWidget);
+    expect(find.text('Sab, 14 Nov'), findsOneWidget);
   });
 
   testWidgets('clearingTheSearchShowsEveryEntryAgain', (tester) async {
@@ -344,6 +366,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(LipPressable, 'Sewa'), findsOneWidget);
+  });
+
+  testWidgets('catatanOverTheTabsStaysUsableWhenTheSessionEnds', (
+    tester,
+  ) async {
+    await openCatatan(tester);
+    final context = tester.element(find.byType(CatatanView));
+    final session = context.read<SessionViewModel>();
+    unawaited(
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const CatatanView())),
+    );
+    await tester.pumpAndSettle();
+
+    await session.handleUnauthorized();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Masuk').last);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Catatan'), findsOneWidget);
   });
 
   testWidgets('theBerandaPiutangCardOpensPiutangUtang', (tester) async {

@@ -57,12 +57,16 @@ class MalasApp extends StatelessWidget {
     super.key,
     required this.apiClient,
     this.scheduleReminder = scheduleReminderOnPhone,
+    this.now = DateTime.now,
   });
 
   final ApiClient apiClient;
 
   /// Widget tests pass a stand-in, since they have no notification plugin.
   final Future<void> Function(Store? store) scheduleReminder;
+
+  /// The phone's clock. Widget tests set it to an hour of their own.
+  final DateTime Function() now;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +90,7 @@ class MalasApp extends StatelessWidget {
           create: (_) => UnsentDraftsStore(const FlutterSecureStorage()),
         ),
         ChangeNotifierProvider(
-          create: (context) => _startSession(context, scheduleReminder),
+          create: (context) => _startSession(context, scheduleReminder, now),
         ),
         ChangeNotifierProvider(create: (_) => AppShellViewModel()),
       ],
@@ -107,10 +111,11 @@ class MalasApp extends StatelessWidget {
 SessionViewModel _startSession(
   BuildContext context,
   Future<void> Function(Store? store) scheduleReminder,
+  DateTime Function() now,
 ) {
   final session = SessionViewModel(
     authRepository: context.read<AuthRepository>(),
-    now: DateTime.now,
+    now: now,
     scheduleReminder: scheduleReminder,
   );
   context.read<ApiClient>().onUnauthorized = session.handleUnauthorized;

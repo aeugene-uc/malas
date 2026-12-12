@@ -21,7 +21,8 @@ class SessionViewModel extends ChangeNotifier {
   /// Sets the phone's evening reminder from a store, or clears it for null.
   final Future<void> Function(Store? store) _scheduleReminder;
 
-  /// The phone clock, used only to tell whether the trial has ended.
+  /// The phone clock, for whether the trial has ended and which day to call
+  /// Hari ini. An entry's own date always comes from the server.
   final DateTime Function() _now;
 
   SessionStage _stage = SessionStage.loading;
@@ -32,6 +33,13 @@ class SessionViewModel extends ChangeNotifier {
 
   SessionStage get stage => _stage;
   Account? get account => _account;
+
+  /// The store's today, for labels. A page opened over the tabs is still
+  /// there after a 401, so it also answers without an account.
+  String get businessToday => businessDateAt(
+    _now(),
+    dayChangeHour: _account?.store.dayChangeHour ?? Store.defaultDayChangeHour,
+  );
   String? get errorMessage => _errorMessage;
   bool get isTrialSheetDue => _isTrialSheetDue;
 

@@ -50,7 +50,20 @@ class User {
   bool get hasConsented => consentAt != null;
 }
 
+/// The store's day at [now], by the same rule as the server's
+/// resolveBusinessDate: until [dayChangeHour] it is still the day before.
+String businessDateAt(DateTime now, {required int dayChangeHour}) {
+  final day = DateTime.utc(
+    now.year,
+    now.month,
+    now.hour < dayChangeHour ? now.day - 1 : now.day,
+  );
+  return day.toIso8601String().substring(0, 10);
+}
+
 class Store {
+  static const int defaultDayChangeHour = 4;
+
   static const List<String> defaultPaymentMethods = [
     'Tunai',
     'Transfer',
@@ -65,7 +78,7 @@ class Store {
     required this.trialEndsAt,
     this.closedDays = const {},
     this.paymentMethods = defaultPaymentMethods,
-    this.dayChangeHour = 4,
+    this.dayChangeHour = defaultDayChangeHour,
     this.reminderTime,
     this.timezone = 'Asia/Jakarta',
     this.isAlertsOn = true,
@@ -95,7 +108,7 @@ class Store {
       paymentMethods: parsedMethods.isEmpty
           ? defaultPaymentMethods
           : parsedMethods,
-      dayChangeHour: json['dayChangeHour'] as int? ?? 4,
+      dayChangeHour: json['dayChangeHour'] as int? ?? defaultDayChangeHour,
       reminderTime: json['reminderTime'] as String?,
       timezone: json['timezone'] as String? ?? 'Asia/Jakarta',
       isAlertsOn: json['alertsOn'] as bool? ?? true,
