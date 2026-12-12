@@ -412,6 +412,104 @@ test("persistsBuyPriceWithoutOverwritingSoldItemPriceAndSavesPairedSellPrice", a
   assert.equal(sachetConv.savedPrice, 15_000);
 });
 
+test("sellingABoughtOnlyItemSavesUnderInPenjualanAndCreatesSoldItem", async () => {
+  // Existing BOUGHT item Air Mineral with OUT category Barang dagangan.
+  const boughtAir = await prisma.item.create({
+    data: {
+      storeId: owner.storeId,
+      name: "Air Mineral",
+      normalisedName: "air mineral",
+      kind: "BOUGHT",
+      unit: "botol",
+      savedPrice: 2_000,
+      categoryId: categoryId(owner, "OUT:Barang dagangan"),
+    },
+  });
+
+  // Selling Air Mineral with categoryId: null (voice/photo/Ketik path) must save
+  // under IN:Penjualan and create a SOLD item without touching the BOUGHT item.
+  const saleReply = await save(owner, {
+    businessDate: today,
+    direction: "IN",
+    total: 4_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Air Mineral",
+        categoryId: null,
+        quantity: "1",
+        unit: "botol",
+        unitPrice: 4_000,
+        lineTotal: 4_000,
+      },
+    ],
+    payments: [{ date: today, amount: 4_000, label: "cash" }],
+  });
+  assert.equal(saleReply.status, 201);
+
+  const savedTx = await prisma.transaction.findUniqueOrThrow({
+    where: { id: saleReply.body.transaction.id },
+    include: { lines: true },
+  });
+  assert.equal(savedTx.lines[0]?.categoryId, categoryId(owner, "IN:Penjualan"));
+  const soldAir = await prisma.item.findUnique({
+    where: { storeId_normalisedName_kind: { storeId: owner.storeId, normalisedName: "air mineral", kind: "SOLD" } },
+  });
+  assert.ok(soldAir !== null);
+  assert.equal(soldAir.savedPrice, 4_000);
+  assert.equal(savedTx.lines[0]?.itemId, soldAir.id);
+
+  const refreshedBought = await prisma.item.findUniqueOrThrow({ where: { id: boughtAir.id } });
+  assert.equal(refreshedBought.savedPrice, 2_000);
+});
+
+test("buyingASoldOnlyItemTwiceAtHigherPriceTriggersPriceRiseAlert", async () => {
+  await prisma.item.create({
+    data: {
+      storeId: owner.storeId,
+      name: "Minyak Goreng",
+      normalisedName: "minyak goreng",
+      kind: "SOLD",
+      unit: "liter",
+      savedPrice: 18_000,
+      categoryId: categoryId(owner, "IN:Penjualan"),
+    },
+  });
+
+  const buy1 = await save(owner, {
+    businessDate: "2026-12-01",
+    direction: "OUT",
+    total: 14_000,
+    lines: [{ itemId: null, itemName: "Minyak Goreng", categoryId: null, quantity: "1", unit: "liter", unitPrice: 14_000, lineTotal: 14_000 }],
+    payments: [{ date: "2026-12-01", amount: 14_000, label: "cash" }],
+  });
+  assert.equal(buy1.status, 201);
+
+  const buy2 = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 17_500,
+    lines: [{ itemId: null, itemName: "Minyak Goreng", categoryId: null, quantity: "1", unit: "liter", unitPrice: 17_500, lineTotal: 17_500 }],
+    payments: [{ date: today, amount: 17_500, label: "cash" }],
+  });
+  assert.equal(buy2.status, 201);
+
+  const boughtItem = await prisma.item.findUnique({
+    where: { storeId_normalisedName_kind: { storeId: owner.storeId, normalisedName: "minyak goreng", kind: "BOUGHT" } },
+  });
+  assert.ok(boughtItem !== null);
+
+  const homeResponse = await fetch(`${baseUrl}/home`, {
+    headers: { Authorization: `Bearer ${owner.token}` },
+  });
+  assert.equal(homeResponse.status, 200);
+  const homeBody = (await homeResponse.json()) as { cards: { alerts: { rule: string; message: string }[] } };
+  assert.equal(
+    homeBody.cards.alerts.some((a) => a.rule === "PRICE_RISE" && a.message.includes("Minyak Goreng")),
+    true,
+  );
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function save(saveOwner: Owner, entry: Record<string, unknown>, key: string = randomUUID()): Promise<SaveReply> {
