@@ -171,6 +171,16 @@ void main() {
     expect(find.text('Harga jual Rp 15.000'), findsOneWidget);
   });
 
+  testWidgets('aHargaJualForAnotherUnitNamesThatUnit', (tester) async {
+    final draft = _retur();
+    draft.lines.single
+      ..sellPrice = 4000
+      ..sellUnit = 'botol';
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [draft]);
+
+    expect(find.text('Harga jual Rp 4.000 per botol'), findsOneWidget);
+  });
+
   testWidgets('aSellPriceOnAMasukLineGetsNoTag', (tester) async {
     final draft = _retur();
     draft.lines.single.priceKind = PriceKind.sell;
