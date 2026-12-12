@@ -7,9 +7,14 @@ import 'package:speech_to_text/speech_to_text.dart';
 class FakeSpeech extends Fake implements SpeechToText {
   bool isMicrophoneAvailable = true;
   int listenCount = 0;
-  SpeechStatusListener? _onStatus;
-  SpeechErrorListener? _onError;
+  bool _isInitialized = false;
   SpeechResultListener? _onResult;
+
+  @override
+  SpeechStatusListener? statusListener;
+
+  @override
+  SpeechErrorListener? errorListener;
 
   @override
   Future<bool> initialize({
@@ -19,8 +24,12 @@ class FakeSpeech extends Fake implements SpeechToText {
     Duration finalTimeout = SpeechToText.defaultFinalTimeout,
     List<SpeechConfigOption>? options,
   }) async {
-    _onStatus = onStatus;
-    _onError = onError;
+    // Like the plugin, one recogniser serves the whole app and keeps the
+    // listeners of the first initialize that worked.
+    if (_isInitialized) return true;
+    statusListener = onStatus;
+    errorListener = onError;
+    _isInitialized = isMicrophoneAvailable;
     return isMicrophoneAvailable;
   }
 
@@ -54,8 +63,8 @@ class FakeSpeech extends Fake implements SpeechToText {
     );
   }
 
-  void reportStatus(String status) => _onStatus!(status);
+  void reportStatus(String status) => statusListener!(status);
 
   void reportError(String errorMsg) =>
-      _onError!(SpeechRecognitionError(errorMsg, true));
+      errorListener!(SpeechRecognitionError(errorMsg, true));
 }

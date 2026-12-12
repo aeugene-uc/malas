@@ -92,15 +92,17 @@ class BicaraViewModel extends ChangeNotifier {
 
   Future<void> startListening() async {
     _errorMessage = null;
-    final isAvailable = await _speech.initialize(
-      onStatus: _onStatus,
-      onError: _onError,
-    );
+    final isAvailable = await _speech.initialize();
     if (!isAvailable) {
       _errorMessage = 'Mikrofon tidak tersedia';
       notifyListeners();
       return;
     }
+    // One recogniser serves the whole app and ignores the listeners passed to
+    // a second initialize, so Bicara opened again would never hear a pause end.
+    _speech
+      ..statusListener = _onStatus
+      ..errorListener = _onError;
     _isStopRequested = false;
     _isListening = true;
     notifyListeners();
