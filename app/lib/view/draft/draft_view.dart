@@ -810,19 +810,17 @@ class _SimpanBar extends StatelessWidget {
                 ),
               Row(
                 children: [
-                  Expanded(
-                    child: LipButton(
-                      label: 'Bicara',
-                      icon: MalasIcons.microphone,
-                      variant: LipVariant.secondary,
-                      onPressed: viewModel.isRevisable
-                          ? () => _revise(context, viewModel)
-                          : null,
-                    ),
+                  // Its own width, so a large font never cuts "Bicara".
+                  LipButton(
+                    label: 'Bicara',
+                    icon: MalasIcons.microphone,
+                    variant: LipVariant.secondary,
+                    onPressed: viewModel.isRevisable
+                        ? () => _revise(context, viewModel)
+                        : null,
                   ),
                   const SizedBox(width: MalasSpace.s8),
                   Expanded(
-                    flex: 2,
                     child: LipButton(
                       label: viewModel.isSaving
                           ? 'Menyimpan…'

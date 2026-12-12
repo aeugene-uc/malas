@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:malas/data/api_client.dart';
@@ -17,6 +18,8 @@ import 'package:malas/view/draft/draft_view.dart';
 import 'package:malas/view/theme/lip.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
 import 'package:provider/provider.dart';
+
+import '../support/app_fonts.dart';
 
 void main() {
   testWidgets('showsEveryDraftWithItsWarningsAndAnEmptyTotal', (tester) async {
@@ -223,6 +226,19 @@ void main() {
 
     expect(unpaid.total, 30000);
     expect(find.text('Berapa harga per kg?'), findsNothing);
+  });
+
+  testWidgets('bicaraIsNotCutOnASmallPhoneWithALargeFont', (tester) async {
+    await loadAppFonts();
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [_retur()]);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final label = tester.renderObject<RenderParagraph>(find.text('Bicara'));
+    expect(label.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
