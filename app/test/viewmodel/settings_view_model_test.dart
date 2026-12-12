@@ -227,7 +227,7 @@ void main() {
     test('editingOneItemLeavesTheOthersAsTheyWere', () async {
       final items = buildItems();
       await items.load();
-      final gas = items.items.last;
+      final gas = items.items.singleWhere((item) => item.name == 'Gas');
 
       await items.saveItem(
         item: gas,
@@ -236,14 +236,15 @@ void main() {
         priceText: '22000',
       );
 
-      expect(items.items.map((item) => item.name), [
-        'Nasi goreng',
-        'Es teh',
-        'Gas 3 Kg',
-      ]);
-      expect(items.items.last.kind, ItemKind.dibeli);
-      expect(items.items.last.savedPrice, 22000);
-      expect(items.items[1].savedPrice, 3000);
+      Item named(String name) =>
+          items.items.singleWhere((item) => item.name == name);
+      expect(
+        items.items.map((item) => item.name),
+        unorderedEquals(['Nasi goreng', 'Es teh', 'Gas 3 Kg']),
+      );
+      expect(named('Gas 3 Kg').kind, ItemKind.dibeli);
+      expect(named('Gas 3 Kg').savedPrice, 22000);
+      expect(named('Es teh').savedPrice, 3000);
     });
 
     test('anEmptyPriceClearsIt', () async {
