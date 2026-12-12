@@ -981,12 +981,74 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
   // "harga" after several ons can mean one ons or all of them.
   const severalOns = { transcript: "beli cabe 5 ons harga 10 ribu", quantityText: "5 ons", price: "10 ribu" };
   assert.deepEqual(buy(severalOns), ["0.5", "kg", null, null, "Per ons (total Rp 50.000) @100000", "Total Rp 10.000 @null"]);
+  const overAKilo = ["1.5", "kg", null, null, "Per ons (total Rp 120.000) @80000", "Total Rp 8.000 @null"];
+  assert.deepEqual(buy({ transcript: "beli cabe 15 ons 8 ribu", quantityText: "15 ons", price: "8 ribu" }), overAKilo);
+  assert.deepEqual(buy({ transcript: "beli cabe 15 ons harga 8 ribu", quantityText: "15 ons", price: "8 ribu" }), overAKilo);
+  const inGrams = ["1.5", "kg", null, null, "Per kg (total Rp 24.000) @16000", "Total Rp 16.000 @null"];
+  assert.deepEqual(buy({ transcript: "beli cabe 1500 gram harga 16 ribu", quantityText: "1500 gram", price: "16 ribu" }), inGrams);
   const savedAt = (savedPrice: number): SavedRecords => ({
     itemsByKey: new Map([[savedItemKey("OUT", "cabe"), { id: "item-cabe", categoryId: null, unit: "kg", savedPrice }]]),
     personIdsByName: new Map(),
   });
   assert.deepEqual(buy({ ...severalOns, saved: savedAt(90_000) }), ["0.5", "kg", 100_000, 50_000]);
   assert.deepEqual(buy({ ...severalOns, saved: savedAt(22_000) }), ["0.5", "kg", null, 10_000]);
+});
+
+test("readsAPriceForLessThanOneUnitAsTheWholeLineOrAsks", () => {
+  const buyGula = (options: { transcript: string; quantityText: string; savedPrice?: number }) => {
+    const { transcript, quantityText, savedPrice } = options;
+    const saved: SavedRecords = {
+      itemsByKey: new Map(
+        savedPrice === undefined ? [] : [[savedItemKey("OUT", "gula"), { id: "item-gula", categoryId: null, unit: "kg", savedPrice }]],
+      ),
+      personIdsByName: new Map(),
+    };
+    const price = transcript.match(/\d+ ribu/)?.[0] ?? null;
+    const [inUnitPrice, inAmount] = [{ unitPriceText: price }, { amountText: price }].map((priceField) => {
+      const built = voice({ lines: [heard({ direction: "OUT", name: "gula", quantityText, ...priceField })], transcript, saved });
+      const labels = priceCards(built).flatMap((card) => card.options.map((option) => `${option.label} @${option.unitPrice}`));
+      return [built.drafts[0]?.lines[0]?.lineTotal, ...labels];
+    });
+    assert.deepEqual(inUnitPrice, inAmount, transcript);
+    return inUnitPrice;
+  };
+
+  assert.deepEqual(buyGula({ transcript: "beli gula setengah kilo 8 ribu", quantityText: "setengah kilo" }), [8_000]);
+  assert.deepEqual(buyGula({ transcript: "beli gula 0.5 kilo harganya 8 ribu", quantityText: "0.5 kilo" }), [8_000]);
+  assert.deepEqual(buyGula({ transcript: "beli gula setengah kilo 16 ribu per kilo", quantityText: "setengah kilo" }), [8_000]);
+  assert.deepEqual(buyGula({ transcript: "beli gula setengah lusin 12 ribu", quantityText: "setengah lusin" }), [12_000]);
+
+  const halfKilo = { transcript: "beli gula setengah kilo harga 8 ribu", quantityText: "setengah kilo" };
+  assert.deepEqual(buyGula(halfKilo), [null, "Per kg (total Rp 4.000) @8000", "Total Rp 8.000 @null"]);
+  assert.deepEqual(buyGula({ ...halfKilo, savedPrice: 16_000 }), [8_000]);
+  assert.deepEqual(buyGula({ ...halfKilo, savedPrice: 9_000 }), [4_000]);
+  const quarterKilo = { transcript: "beli gula seperempat kilo harga 5 ribu", quantityText: "seperempat kilo" };
+  assert.deepEqual(buyGula(quarterKilo), [null, "Per kg (total Rp 1.250) @5000", "Total Rp 5.000 @null"]);
+  const halfLusin = { transcript: "beli gula setengah lusin harga 12 ribu", quantityText: "setengah lusin" };
+  assert.deepEqual(buyGula(halfLusin), [null, "Per lusin (total Rp 6.000) @12000", "Total Rp 12.000 @null"]);
+});
+
+test("asksWhetherEachMeansALusinOrAPiece", () => {
+  const buyPensil = (options: { price: string; savedPrice?: number }) => {
+    const { price, savedPrice } = options;
+    const built = voice({
+      lines: [heard({ direction: "OUT", name: "pensil", quantityText: "3 lusin", unitPriceText: price })],
+      transcript: `beli pensil 3 lusin ${price} satunya`,
+      saved: {
+        itemsByKey: new Map(
+          savedPrice === undefined ? [] : [[savedItemKey("OUT", "pensil"), { id: "item-pensil", categoryId: null, unit: "lusin", savedPrice }]],
+        ),
+        personIdsByName: new Map(),
+      },
+    });
+    const line = built.drafts[0]?.lines[0];
+    const labels = priceCards(built).flatMap((card) => card.options.map((option) => `${option.label} @${option.unitPrice}`));
+    return [line?.unitPrice, line?.lineTotal, ...labels];
+  };
+
+  assert.deepEqual(buyPensil({ price: "2 ribu" }), [null, null, "Per lusin (total Rp 6.000) @2000", "Per pcs (total Rp 72.000) @24000"]);
+  assert.deepEqual(buyPensil({ price: "2 ribu", savedPrice: 25_000 }), [24_000, 72_000]);
+  assert.deepEqual(buyPensil({ price: "24 ribu", savedPrice: 25_000 }), [24_000, 72_000]);
 });
 
 test("turnsAPricePerBotolIntoThePriceOfADusOrAsks", () => {

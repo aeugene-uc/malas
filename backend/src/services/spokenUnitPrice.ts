@@ -103,11 +103,40 @@ export function isSpokenTotalAmount(options: AmbiguousAmountOptions): boolean {
   );
 }
 
-// Returns the spoken figure X when a quantity above 1 is followed by "harganya X" or a
-// bare X with no satuan or total word, even if the model pre-multiplied qty * X.
+const HARGA_BEFORE_RE = /(?:^|[\s,;:])harga(?:\s+(?:jual|beli|modal|ecer|eceran))?\s*(?:rp\.?\s*)?$/;
+
+// True for "harga X" with no other word that says what X prices. Below one unit
+// ("setengah kilo harga 8 ribu") that can mean a kilo or the half kilo.
+export function isHargaOnlyAmount(options: SpokenUnitPriceOptions): boolean {
+  return (
+    findMatchingSpokenAmount(options, {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) =>
+        HARGA_BEFORE_RE.test(before) && !SUFFIX_UNIT_MARKER_RE.test(after) && !TOTAL_AFTER_RE.test(after) ? spanStart : null,
+    }) !== null
+  );
+}
+
+// "satunya", "masing-masing" or "@": the price of each one, without saying each what.
+const EACH_BEFORE_RE = /(?:^|[\s,;:])(?:masing[- ]masing|satunya|harga\s+satuan|@)\s*(?:rp\.?\s*)?$/;
+const EACH_AFTER_RE = /^(?:satunya|satuan|masing[- ]masing)\b/;
+
+export function isSpokenEachAmount(options: SpokenUnitPriceOptions): boolean {
+  return (
+    findMatchingSpokenAmount(options, {
+      minQtyExclusive: 0,
+      matchesAmount: (parsed, _qty, target) => parsed === target,
+      findMarkerStart: (before, after, spanStart) => (EACH_BEFORE_RE.test(before) || EACH_AFTER_RE.test(after) ? spanStart : null),
+    }) !== null
+  );
+}
+
+// Returns the spoken figure X when a quantity is followed by "harganya X" or a bare X
+// with no satuan or total word, even if the model pre-multiplied qty * X.
 export function resolveAmbiguousSpokenAmount(options: AmbiguousAmountOptions): number | null {
   return findMatchingSpokenAmount(options, {
-    minQtyExclusive: 1,
+    minQtyExclusive: 0,
     matchesAmount: (parsed, qty, target) => parsed === target || Math.round(qty * parsed) === target,
     findMarkerStart: (before, after, spanStart) => {
       if (SUFFIX_UNIT_MARKER_RE.test(after) || isTotalMarked({ before, after, isRevision: options.isRevision })) {
