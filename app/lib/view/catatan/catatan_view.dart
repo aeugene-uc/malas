@@ -73,6 +73,12 @@ class _CatatanScreenState extends State<_CatatanScreen> {
     }
   }
 
+  /// A Bayar made there changes the Sisa shown here.
+  Future<void> _openPiutangUtang(CatatanViewModel viewModel) async {
+    await Navigator.of(context).push(PiutangUtangView.route());
+    if (mounted) await viewModel.load();
+  }
+
   void _clearAllFilters(CatatanViewModel viewModel) {
     final filter = viewModel.filter;
     if (filter.direction case final direction?) {
@@ -182,8 +188,7 @@ class _CatatanScreenState extends State<_CatatanScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _PiutangUtangCard(
-                      onTap: () =>
-                          Navigator.of(context).push(PiutangUtangView.route()),
+                      onTap: () => _openPiutangUtang(viewModel),
                     ),
                     if (viewModel.errorMessage case final message?
                         when viewModel.transactions.isNotEmpty) ...[
