@@ -193,6 +193,49 @@ test("returAgainstAPaidSaleGivesCashBack", async () => {
   assert.equal(cashToday._sum.amount, -50000);
 });
 
+test("startsTheNextReturAtWhatIsLeftAndRefusesMore", async () => {
+  const owner = await createOwner();
+  const kaos = line({ itemName: "Kaos", quantity: "3", unit: "pcs", unitPrice: 15000, lineTotal: 45000 });
+  const topi = line({ itemName: "Topi", quantity: "1", unit: "pcs", unitPrice: 20000, lineTotal: 20000 });
+  const sale = await saveEntry(owner, { businessDate: "2026-10-13", direction: "IN", total: 65000, lines: [kaos, topi], payments: [paid("2026-10-13", 65000)] });
+  const openRetur = async () => {
+    const reply = await send(owner, "POST", `/transactions/${sale}/retur`);
+    const draft = (reply.body.drafts as Draft[] | undefined)?.[0];
+    return { reply, draft, lines: draft?.lines.map((each) => [each.itemName, each.quantity, each.lineTotal]) };
+  };
+  const giveBack = (draft: Draft | undefined, quantity: number, price: number) => ({ ...draft, total: -quantity * price, lines: [{ ...draft?.lines[0], quantity: `-${quantity}`, lineTotal: -quantity * price }] });
+
+  const first = await openRetur();
+  assert.deepEqual(first.lines, [["Kaos", "-3", -45000], ["Topi", "-1", -20000]]);
+  // One kaos back for less than it was sold for.
+  const retur = await saveEntry(owner, giveBack(first.draft, 1, 10000));
+  const second = await openRetur();
+  assert.deepEqual([second.lines, second.draft?.total], [[["Kaos", "-2", -30000], ["Topi", "-1", -20000]], -50000]);
+
+  const tooMuch = await post(owner, giveBack(second.draft, 4, 15000));
+  assert.deepEqual([tooMuch.status, (tooMuch.body.error as { message: string }).message], [400, "Retur melebihi catatan asal"]);
+  assert.equal((await send(owner, "PATCH", `/transactions/${retur}`, giveBack(first.draft, 5, 15000))).status, 400);
+  assert.equal((await send(owner, "PATCH", `/transactions/${retur}`, giveBack(first.draft, 3, 15000))).status, 200);
+  // Saved again unchanged: a retur does not count against itself.
+  assert.equal((await send(owner, "PATCH", `/transactions/${retur}`, giveBack(first.draft, 3, 15000))).status, 200);
+  assert.deepEqual((await openRetur()).lines, [["Topi", "-1", -20000]]);
+
+  await saveEntry(owner, (await openRetur()).draft as unknown as Record<string, unknown>);
+  const nothingLeft = await openRetur();
+  assert.deepEqual([nothingLeft.reply.status, (nothingLeft.reply.body.error as { message: string }).message], [400, "Semua sudah diretur"]);
+});
+
+test("refusesToEditASaleBelowWhatWasReturned", async () => {
+  const owner = await createOwner();
+  const sell = (quantity: number) => ({ businessDate: "2026-10-13", direction: "IN", total: quantity * 5000, lines: [line({ itemName: "Roti", quantity: String(quantity), unitPrice: 5000, lineTotal: quantity * 5000 })], payments: [paid("2026-10-13", quantity * 5000)] });
+  const sale = await saveEntry(owner, sell(3));
+  const draft = ((await send(owner, "POST", `/transactions/${sale}/retur`)).body.drafts as Draft[])[0];
+  await saveEntry(owner, { ...draft, total: -10000, lines: [{ ...draft?.lines[0], quantity: "-2", lineTotal: -10000 }] });
+  const refused = await send(owner, "PATCH", `/transactions/${sale}`, sell(1));
+  assert.deepEqual([refused.status, (refused.body.error as { message: string }).message], [400, "Total di bawah yang sudah diretur"]);
+  assert.equal((await send(owner, "PATCH", `/transactions/${sale}`, sell(2))).status, 200);
+});
+
 test("refusesAReturPointingTheOtherWayFromItsOriginal", async () => {
   const owner = await createOwner();
   const original = await saveEntry(owner, { businessDate: "2026-10-14", direction: "IN", total: 5000, lines: [line({ lineTotal: 5000 })], payments: [] });

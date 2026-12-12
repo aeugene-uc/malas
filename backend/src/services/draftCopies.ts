@@ -1,6 +1,7 @@
 import { prisma } from "../db.js";
 import { ApiError } from "../errors.js";
 import { resolveBusinessDate } from "./businessDate.js";
+import { toMilli } from "./saveRules.js";
 
 // Ulangi and Retur (spec §7.5) open the draft screen with a copy of an entry.
 // Nothing is saved until Simpan, so these only read. The reply has the shape of
@@ -36,12 +37,14 @@ export type CopyDraft = {
   paymentLabel: string | null;
 };
 
+type ReturnedLine = { itemId: string | null; categoryId: string | null; quantity: string | null; unit: string | null; lineTotal: number };
 export type SourceEntry = {
   id: string;
   direction: "IN" | "OUT";
   total: number;
   person: { id: string; name: string } | null;
   payments: { amount: number; label: string | null }[];
+  returnedLines: ReturnedLine[];
   lines: { itemId: string | null; itemName: string | null; categoryId: string | null; categoryName: string | null; quantity: string | null; unit: string | null; unitPrice: number | null; lineTotal: number }[];
 };
 
@@ -73,10 +76,41 @@ export function buildRepeatDraft(entry: SourceEntry, today: string): CopyDraft {
 // linked to the original. The owner sets the quantity; the server works out
 // the money on Simpan, so the draft carries no payment.
 export function buildReturDraft(entry: SourceEntry, today: string): CopyDraft {
-  // The whole line back by default, at what was charged: a discounted sale
-  // refunds the discounted amount.
-  const lines = entry.lines.map((line) => toCopyLine(entry.direction, line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
+  // Everything not returned yet by default, at what was charged: a discounted
+  // sale refunds the discounted amount.
+  const lines = subtractReturned(entry).map((line) => toCopyLine(entry.direction, line, { quantity: line.quantity === null ? null : negate(line.quantity), lineTotal: -line.lineTotal }));
+  if (lines.length === 0) {
+    throw new ApiError({ code: "VALIDATION_FAILED", message: "Semua sudah diretur" });
+  }
   return { ...startDraft(entry, today), total: lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0), linkedTransactionId: entry.id, lines, payments: [], paymentLabel: null };
+}
+
+function subtractReturned(entry: SourceEntry): SourceEntry["lines"] {
+  const returnedLeft = entry.returnedLines.map((line) => ({ ...line, quantity: -toMilli(line.quantity ?? "0"), lineTotal: -line.lineTotal }));
+  const linesLeft: SourceEntry["lines"] = [];
+  for (const line of entry.lines) {
+    const soldQuantity = toMilli(line.quantity ?? "0");
+    let quantityLeft = soldQuantity;
+    let totalLeft = line.lineTotal;
+    for (const returned of returnedLeft) {
+      if (returned.itemId !== line.itemId || returned.categoryId !== line.categoryId || returned.unit !== line.unit) continue;
+      const quantity = Math.min(returned.quantity, quantityLeft);
+      const total = Math.min(returned.lineTotal, totalLeft);
+      returned.quantity -= quantity;
+      returned.lineTotal -= total;
+      quantityLeft -= quantity;
+      totalLeft -= total;
+    }
+    if (quantityLeft === soldQuantity && totalLeft === line.lineTotal) {
+      linesLeft.push(line);
+      continue;
+    }
+    if (totalLeft <= 0 || (line.quantity !== null && quantityLeft <= 0)) continue;
+    // A part given back below its price does not raise what the rest is worth.
+    const lineTotal = line.quantity === null ? totalLeft : Math.min(totalLeft, Math.round((line.lineTotal * quantityLeft) / soldQuantity));
+    linesLeft.push({ ...line, quantity: line.quantity === null ? null : String(quantityLeft / 1000), lineTotal });
+  }
+  return linesLeft;
 }
 
 function startDraft(entry: SourceEntry, today: string): Omit<CopyDraft, "total" | "linkedTransactionId" | "lines" | "payments" | "paymentLabel"> {
@@ -100,6 +134,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
       total: true,
       person: { select: { id: true, name: true } },
       payments: { select: { amount: true, label: true }, orderBy: { date: "asc" } },
+      linkedBy: { where: { deletedAt: null, total: { lt: 0 } }, select: { lines: { select: { itemId: true, categoryId: true, quantity: true, unit: true, lineTotal: true } } } },
       lines: { select: { itemId: true, item: { select: { name: true } }, categoryId: true, category: { select: { name: true } }, quantity: true, unit: true, unitPrice: true, lineTotal: true } },
     },
   });
@@ -112,6 +147,7 @@ async function readSourceEntry(storeId: string, transactionId: string): Promise<
     total: transaction.total,
     person: transaction.person,
     payments: transaction.payments,
+    returnedLines: transaction.linkedBy.flatMap((retur) => retur.lines.map((line) => ({ ...line, quantity: line.quantity?.toString() ?? null }))),
     lines: transaction.lines.map((line) => ({
       itemId: line.itemId,
       itemName: line.item?.name ?? null,

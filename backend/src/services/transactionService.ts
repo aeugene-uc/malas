@@ -112,6 +112,9 @@ type PendingLine = {
 async function writeTransaction(tx: Tx, storeId: string, request: SaveRequest): Promise<SaveResponse> {
   const entry = await prepareEntry(tx, { storeId, request, editingId: null });
   const original = await findReturOriginal(tx, { storeId, request });
+  if (original !== null) {
+    await requireReturFits(tx, { original, refund: -entry.total, editingId: null });
+  }
   const returPlan = original === null ? null : saveRules.planRetur({ refund: -entry.total, openOnOriginal: original.total - sumAmounts(original.payments) });
   // §4.2: a retur's money is worked out by code, so the client's payments are
   // not used. The part that cancels an open balance is a matching pair of
@@ -248,6 +251,23 @@ async function findReturOriginal(tx: Tx, options: { storeId: string; request: Sa
     throw new ApiError({ code: "VALIDATION_FAILED", message: "Retur harus searah dengan catatan asal", fields: { direction: "Retur harus searah dengan catatan asal" } });
   }
   return request.total !== null && request.total < 0 ? original : null;
+}
+
+// More given back than was charged would take Masuk below what was sold.
+async function requireReturFits(tx: Tx, options: { original: { id: string; total: number }; refund: number; editingId: string | null }): Promise<void> {
+  const { original, refund, editingId } = options;
+  if (refund > original.total - (await sumReturned(tx, { originalId: original.id, exceptId: editingId }))) {
+    throw new ApiError({ code: "VALIDATION_FAILED", message: "Retur melebihi catatan asal", fields: { total: "Retur melebihi catatan asal" } });
+  }
+}
+
+async function sumReturned(tx: Tx, options: { originalId: string; exceptId: string | null }): Promise<number> {
+  const { originalId, exceptId } = options;
+  const returs = await tx.transaction.aggregate({
+    where: { linkedTransactionId: originalId, deletedAt: null, total: { lt: 0 }, ...(exceptId === null ? {} : { id: { not: exceptId } }) },
+    _sum: { total: true },
+  });
+  return -(returs._sum.total ?? 0);
 }
 
 // §4.2: Pinjaman masuk opens an Utang of the same amount with the lender as the
@@ -707,6 +727,14 @@ export async function edit(options: { storeId: string; transactionId: string; re
     }
     const keptRequest = { ...request, linkedTransactionId: existing.linkedTransactionId, inputId: existing.inputId };
     const entry = await prepareEntry(tx, { storeId, request: keptRequest, editingId: transactionId });
+    const original = existing.total < 0 ? await findReturOriginal(tx, { storeId, request: keptRequest }) : null;
+    if (original !== null) {
+      await requireReturFits(tx, { original, refund: -entry.total, editingId: transactionId });
+    }
+    const returned = await sumReturned(tx, { originalId: transactionId, exceptId: null });
+    if (returned > 0 && entry.total < returned) {
+      throw new ApiError({ code: "VALIDATION_FAILED", message: "Total di bawah yang sudah diretur", fields: { total: "Total di bawah yang sudah diretur" } });
+    }
     await tx.editHistory.create({ data: { transactionId, previous: toEditSnapshot(existing) as unknown as Prisma.InputJsonValue } });
 
     const onlyPayment = existing.payments.length === 1 ? existing.payments[0] : undefined;
