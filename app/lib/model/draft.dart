@@ -60,7 +60,8 @@ enum ClarificationField {
   category('category'),
   itemName('itemName'),
   lineTotal('lineTotal'),
-  unitConversion('unitConversion');
+  unitConversion('unitConversion'),
+  priceTarget('priceTarget');
 
   const ClarificationField(this.wireValue);
 
@@ -75,6 +76,8 @@ class ReadClarification {
     required this.field,
     required this.question,
     required this.options,
+    this.isRupiahInput = false,
+    this.amount,
   });
 
   /// Null for a field this app does not know yet, so a newer server never
@@ -95,6 +98,8 @@ class ReadClarification {
         for (final optionJson in optionsJson)
           ClarificationOption.fromJson(optionJson as Map<String, Object?>),
       ],
+      isRupiahInput: json['inputKind'] == 'rupiah',
+      amount: json['amount'] as int?,
     );
   }
 
@@ -104,6 +109,12 @@ class ReadClarification {
   final String question;
   final List<ClarificationOption> options;
 
+  /// The owner types the price instead of picking an option.
+  final bool isRupiahInput;
+
+  /// The price a [ClarificationField.priceTarget] question is about.
+  final int? amount;
+
   ReadClarification movedTo({required int draftIndex, required int lineIndex}) {
     return ReadClarification(
       draftIndex: draftIndex,
@@ -111,6 +122,8 @@ class ReadClarification {
       field: field,
       question: question,
       options: options,
+      isRupiahInput: isRupiahInput,
+      amount: amount,
     );
   }
 }
@@ -120,6 +133,9 @@ class ClarificationOption {
     required this.label,
     required this.value,
     required this.categoryId,
+    this.unitPrice,
+    this.targetDraftIndex,
+    this.targetLineIndex,
   });
 
   factory ClarificationOption.fromJson(Map<String, Object?> json) {
@@ -127,6 +143,9 @@ class ClarificationOption {
       label: json['label'] as String,
       value: json['value'] as String,
       categoryId: json['categoryId'] as String?,
+      unitPrice: json['unitPrice'] as int?,
+      targetDraftIndex: json['targetDraftIndex'] as int?,
+      targetLineIndex: json['targetLineIndex'] as int?,
     );
   }
 
@@ -138,6 +157,13 @@ class ClarificationOption {
 
   /// Set only on a category option the server matched to a store category.
   final String? categoryId;
+
+  /// Set only on the option that reads the amount as the price of one unit.
+  final int? unitPrice;
+
+  /// The line a [ClarificationField.priceTarget] option stands for.
+  final int? targetDraftIndex;
+  final int? targetLineIndex;
 }
 
 /// A flag on a draft or one of its lines. It never blocks Simpan (§5.4).
@@ -372,12 +398,17 @@ class Draft {
       case ClarificationField.lineTotal:
         final lineTotal = int.tryParse(option.value);
         if (lineTotal == null) return;
-        line.lineTotal = lineTotal;
+        line
+          ..lineTotal = lineTotal
+          ..unitPrice = option.unitPrice;
         recomputeTotal(businessToday: businessToday);
       case ClarificationField.unitConversion:
         final multiplier = double.tryParse(option.value);
         if (multiplier == null || multiplier <= 0) return;
         line.unitMultiplier = multiplier;
+      case ClarificationField.priceTarget:
+        // It is about another line, so DraftViewModel answers it.
+        return;
     }
   }
 
@@ -479,6 +510,17 @@ class DraftLine {
   /// A selling price said on a purchase ("beli kopi 10 ribu, jualnya 15
   /// ribu"), saved to the item's harga jual on Simpan.
   int? sellPrice;
+
+  /// The price the owner typed for "Berapa harga per gelas?". Below one unit
+  /// (0.5 kg) the question asks for the whole line, so it is the total.
+  void setTypedPrice(int price) {
+    final count = double.tryParse(quantity ?? '') ?? 0;
+    final isPerUnit = count >= 1;
+    unitPrice = isPerUnit ? price : null;
+    lineTotal = isPerUnit
+        ? multiplyQuantity(quantity: quantity, unitPrice: price)
+        : price;
+  }
 
   /// An item the store has not sold or bought before; Simpan adds it.
   bool get isNewItem => itemId == null && itemName != null;

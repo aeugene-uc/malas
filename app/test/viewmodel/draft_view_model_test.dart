@@ -57,6 +57,213 @@ void main() {
     expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
   });
 
+  group('priceQuestions', () {
+    const aqua = {'itemName': 'aqua', 'quantity': '1', 'unit': 'dus'};
+    const gula = {'itemName': 'gula', 'quantity': '2', 'unit': 'kg'};
+
+    DraftViewModel openRead({
+      required List<Map<String, Object?>> lines,
+      required List<Map<String, Object?>> clarifications,
+    }) {
+      final readResult = AiReadResult.fromJson({
+        'drafts': [
+          {
+            'direction': 'OUT',
+            'total': 0,
+            'source': 'VOICE',
+            'paymentLabel': 'cash',
+            'lines': lines,
+            'payments': <Object?>[],
+          },
+        ],
+        'clarifications': clarifications,
+      });
+      return DraftViewModel(
+        draftRepository: DraftRepository(ApiClient(Dio())),
+        businessToday: '2026-12-12',
+        drafts: readResult.drafts,
+        clarifications: readResult.clarifications,
+      );
+    }
+
+    Map<String, Object?> satuanOrTotal() => {
+      'draftIndex': 0,
+      'lineIndex': 0,
+      'field': 'lineTotal',
+      'question': 'Rp 30.000 itu harga per kg atau total?',
+      'options': [
+        {
+          'label': 'Per kg (total Rp 60.000)',
+          'value': '60000',
+          'unitPrice': 30000,
+        },
+        {'label': 'Total Rp 30.000', 'value': '30000', 'unitPrice': null},
+      ],
+    };
+
+    Map<String, Object?> priceInput() => {
+      'draftIndex': 0,
+      'lineIndex': 0,
+      'field': 'lineTotal',
+      'inputKind': 'rupiah',
+      'question': 'Berapa harga per kg Gula?',
+      'options': <Object?>[],
+    };
+
+    test('simpanWaitsForSatuanOrTotalAndSatuanKeepsTheUnitPrice', () {
+      final viewModel = openRead(
+        lines: [gula],
+        clarifications: [satuanOrTotal()],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+      expect(viewModel.isCanSave, isFalse);
+
+      viewModel.answer(question, question.options.first);
+
+      final line = viewModel.drafts.single.lines.single;
+      expect((line.unitPrice, line.lineTotal), (30000, 60000));
+      expect(viewModel.drafts.single.payments.single.amount, 60000);
+      expect(viewModel.isCanSave, isTrue);
+    });
+
+    test('totalLeavesNoUnitPriceBehind', () {
+      final viewModel = openRead(
+        lines: [
+          {...gula, 'unitPrice': 30000},
+        ],
+        clarifications: [satuanOrTotal()],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.last);
+
+      final line = viewModel.drafts.single.lines.single;
+      expect((line.unitPrice, line.lineTotal), (null, 30000));
+    });
+
+    test('aTypedPriceIsPerUnitExceptBelowOneUnit', () {
+      for (final (quantity, unitPrice, lineTotal) in [
+        ('2', 15000, 30000),
+        ('1', 15000, 15000),
+        ('0.5', null, 15000),
+        (null, null, 15000),
+      ]) {
+        final viewModel = openRead(
+          lines: [
+            {...gula, 'quantity': quantity},
+          ],
+          clarifications: [priceInput()],
+        );
+        final question = viewModel
+            .clarificationsFor(draftIndex: 0, lineIndex: 0)
+            .single;
+        expect(question.isRupiahInput, isTrue);
+
+        viewModel.answerPrice(question, 15000);
+
+        final line = viewModel.drafts.single.lines.single;
+        expect((line.unitPrice, line.lineTotal), (unitPrice, lineTotal));
+        expect(
+          viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0),
+          isEmpty,
+        );
+      }
+    });
+
+    test('aPriceTypedInTheEditorDropsTheQuestion', () {
+      final viewModel = openRead(
+        lines: [gula],
+        clarifications: [satuanOrTotal()],
+      );
+
+      viewModel.editLine(
+        draftIndex: 0,
+        lineIndex: 0,
+        edit: (line) => line.lineTotal = 28000,
+      );
+
+      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
+    });
+
+    Map<String, Object?> priceTarget() => {
+      'draftIndex': 0,
+      'lineIndex': 0,
+      'field': 'priceTarget',
+      'question': 'Rp 20.000 itu harga barang yang mana?',
+      'amount': 20000,
+      'options': [
+        {
+          'label': 'Aqua (1 dus)',
+          'value': '0:0',
+          'targetDraftIndex': 0,
+          'targetLineIndex': 0,
+        },
+        {
+          'label': 'Gula (2 kg)',
+          'value': '0:1',
+          'targetDraftIndex': 0,
+          'targetLineIndex': 1,
+        },
+      ],
+    };
+
+    test('thePickedLineTakesThePriceAndSeveralUnitsAreAskedAbout', () {
+      final viewModel = openRead(
+        lines: [aqua, gula],
+        clarifications: [priceTarget()],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.last);
+
+      final lines = viewModel.drafts.single.lines;
+      expect(lines.last.lineTotal, isNull);
+      final followUp = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 1)
+          .single;
+      expect(followUp.options.map((option) => option.label), [
+        'Per kg (total Rp 40.000)',
+        'Total Rp 20.000',
+      ]);
+
+      viewModel.answer(followUp, followUp.options.first);
+      expect((lines.last.unitPrice, lines.last.lineTotal), (20000, 40000));
+      expect(lines.first.lineTotal, isNull);
+    });
+
+    test('aPickedSingleUnitLineIsPricedAtOnce', () {
+      final viewModel = openRead(
+        lines: [aqua, gula],
+        clarifications: [priceTarget()],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.first);
+
+      final line = viewModel.drafts.single.lines.first;
+      expect((line.unitPrice, line.lineTotal), (20000, 20000));
+    });
+
+    test('removingALineDropsTheQuestionThatNamesLinesByPosition', () {
+      final viewModel = openRead(
+        lines: [aqua, gula, gula],
+        clarifications: [priceTarget()],
+      );
+
+      viewModel.removeLine(draftIndex: 0, lineIndex: 2);
+
+      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
+    });
+  });
+
   test('answeringBelumBayarLeavesPakBudiUnpaidAndTheQuestionGoes', () {
     final question = viewModel
         .clarificationsFor(draftIndex: 2, lineIndex: 0)

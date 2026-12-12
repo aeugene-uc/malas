@@ -4,6 +4,7 @@ import '../data/api_client.dart';
 import '../data/draft_repository.dart';
 import '../data/unsent_drafts_store.dart';
 import '../model/draft.dart';
+import '../view/format.dart';
 
 /// The date chip at the top of the draft screen (spec §7.3).
 enum DateChoice { hariIni, kemarin, pilihTanggal }
@@ -116,6 +117,10 @@ class DraftViewModel extends ChangeNotifier {
   }
 
   void answer(ReadClarification clarification, ClarificationOption option) {
+    if (clarification.field == ClarificationField.priceTarget) {
+      _answerPriceTarget(clarification, option);
+      return;
+    }
     drafts[clarification.draftIndex].answer(
       field: clarification.field,
       lineIndex: clarification.lineIndex,
@@ -124,6 +129,75 @@ class DraftViewModel extends ChangeNotifier {
     );
     _clarifications.remove(clarification);
     notifyListeners();
+  }
+
+  void answerPrice(ReadClarification clarification, int price) {
+    editLine(
+      draftIndex: clarification.draftIndex,
+      lineIndex: clarification.lineIndex,
+      edit: (line) => line.setTypedPrice(price),
+    );
+  }
+
+  /// "Rp 20.000 itu harga barang yang mana?": the picked line takes the price.
+  /// With more than one unit it can still be per unit or the total, so the
+  /// owner is asked that next.
+  void _answerPriceTarget(
+    ReadClarification clarification,
+    ClarificationOption option,
+  ) {
+    final price = clarification.amount;
+    final draftIndex = option.targetDraftIndex;
+    final lineIndex = option.targetLineIndex;
+    if (price == null || draftIndex == null || lineIndex == null) return;
+    _clarifications.remove(clarification);
+    final line = drafts[draftIndex].lines[lineIndex];
+    final perUnitTotal = multiplyQuantity(
+      quantity: line.quantity,
+      unitPrice: price,
+    );
+    if (perUnitTotal == null || perUnitTotal <= price) {
+      editLine(
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+        edit: (line) => line.setTypedPrice(price),
+      );
+      return;
+    }
+    _dropPriceQuestions(draftIndex: draftIndex, lineIndex: lineIndex);
+    final unit = line.unit ?? 'satuan';
+    final priceText = formatRupiah(price);
+    _clarifications.add(
+      ReadClarification(
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+        field: ClarificationField.lineTotal,
+        question: '$priceText itu harga per $unit atau total?',
+        options: [
+          ClarificationOption(
+            label: 'Per $unit (total ${formatRupiah(perUnitTotal)})',
+            value: '$perUnitTotal',
+            categoryId: null,
+            unitPrice: price,
+          ),
+          ClarificationOption(
+            label: 'Total $priceText',
+            value: '$price',
+            categoryId: null,
+          ),
+        ],
+      ),
+    );
+    notifyListeners();
+  }
+
+  void _dropPriceQuestions({required int draftIndex, required int lineIndex}) {
+    _clarifications.removeWhere(
+      (clarification) =>
+          clarification.field == ClarificationField.lineTotal &&
+          clarification.draftIndex == draftIndex &&
+          clarification.lineIndex == lineIndex,
+    );
   }
 
   /// Set by Ubah: Simpan replaces this entry instead of adding one.
@@ -193,7 +267,13 @@ class DraftViewModel extends ChangeNotifier {
     required void Function(DraftLine line) edit,
   }) {
     final draft = drafts[draftIndex];
-    edit(draft.lines[lineIndex]);
+    final line = draft.lines[lineIndex];
+    edit(line);
+    // A typed price answers the price question; a later tap on it would
+    // overwrite what the owner typed.
+    if (line.lineTotal != null) {
+      _dropPriceQuestions(draftIndex: draftIndex, lineIndex: lineIndex);
+    }
     draft.recomputeTotal(businessToday: _businessToday);
     notifyListeners();
   }
@@ -258,6 +338,8 @@ class DraftViewModel extends ChangeNotifier {
   }) {
     final kept = <ReadClarification>[];
     for (final clarification in _clarifications) {
+      // Its options name lines by position, which has just changed.
+      if (clarification.field == ClarificationField.priceTarget) continue;
       final isSameDraft = clarification.draftIndex == draftIndex;
       if (isSameDraft &&
           (isDraftRemoved || clarification.lineIndex == lineIndex)) {

@@ -176,6 +176,55 @@ void main() {
     expect(find.text('Harga jual'), findsNothing);
   });
 
+  testWidgets('anUnpricedPurchaseAsksForAPriceWithoutALooseTagOrPlusSign', (
+    tester,
+  ) async {
+    final draft = _retur()..direction = Direction.keluar;
+    final unpaid = Draft(
+      businessDate: null,
+      direction: Direction.keluar,
+      total: 0,
+      personId: null,
+      personName: null,
+      dueDate: null,
+      source: 'VOICE',
+      inputId: null,
+      note: null,
+      paymentLabel: 'cash',
+      lines: [
+        draft.lines.single
+          ..quantity = '2'
+          ..unitPrice = null
+          ..lineTotal = null,
+      ],
+      payments: [],
+    );
+    await _openDraftFromHost(
+      tester,
+      _RecordingAdapter(),
+      drafts: [unpaid],
+      clarifications: const [
+        ReadClarification(
+          draftIndex: 0,
+          lineIndex: 0,
+          field: ClarificationField.lineTotal,
+          question: 'Berapa harga per kg?',
+          options: [],
+          isRupiahInput: true,
+        ),
+      ],
+    );
+    expect(find.text('Belum dibayar'), findsNothing);
+    expect(find.bySemanticsLabel('+Rp 0'), findsNothing);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Harga'), '15000');
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(unpaid.total, 30000);
+    expect(find.text('Berapa harga per kg?'), findsNothing);
+  });
+
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
     final adapter = _RecordingAdapter();
     await _openDraftFromHost(tester, adapter);
@@ -505,6 +554,7 @@ Future<void> _openDraftFromHost(
   _RecordingAdapter adapter, {
   VoidCallback? onChanged,
   List<Draft>? drafts,
+  List<ReadClarification> clarifications = const [],
 }) async {
   // Tall enough that all three drafts are built, not scrolled off.
   tester.view.physicalSize = const Size(800, 2000);
@@ -536,7 +586,7 @@ Future<void> _openDraftFromHost(
                 warnings: drafts == null ? readResult.warnings : const [],
                 clarifications: drafts == null
                     ? readResult.clarifications
-                    : const [],
+                    : clarifications,
                 businessToday: '2026-11-11',
                 onChanged: onChanged ?? () {},
               ),

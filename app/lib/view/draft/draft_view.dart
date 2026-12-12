@@ -297,7 +297,8 @@ class _DraftSection extends StatelessWidget {
 /// only a draft that isn't a Retur reads Belum dibayar.
 Widget? _paymentTag(Draft draft) {
   if (draft.linkedTransactionId != null) return const TagChip('Retur');
-  if (draft.payments.isEmpty) {
+  // A paid sale with no price yet has a label but no payment to show.
+  if (draft.payments.isEmpty && draft.paymentLabel == null) {
     return const TagChip('Belum dibayar', tone: TagTone.piutang);
   }
   return null;
@@ -375,6 +376,7 @@ class _DraftLineRow extends StatelessWidget {
             child: _ClarificationCard(
               clarification: clarification,
               onAnswered: (option) => viewModel.answer(clarification, option),
+              onPriced: (price) => viewModel.answerPrice(clarification, price),
             ),
           ),
       ],
@@ -387,10 +389,12 @@ class _ClarificationCard extends StatelessWidget {
   const _ClarificationCard({
     required this.clarification,
     required this.onAnswered,
+    required this.onPriced,
   });
 
   final ReadClarification clarification;
   final ValueChanged<ClarificationOption> onAnswered;
+  final ValueChanged<int> onPriced;
 
   @override
   Widget build(BuildContext context) {
@@ -409,20 +413,72 @@ class _ClarificationCard extends StatelessWidget {
         children: [
           Text(clarification.question, style: MalasText.bodyStrong),
           const SizedBox(height: MalasSpace.s12),
-          Wrap(
-            spacing: MalasSpace.s8,
-            runSpacing: MalasSpace.s8,
-            children: [
-              for (final option in clarification.options)
-                SelectChip(
-                  label: option.label,
-                  isSelected: false,
-                  onPressed: () => onAnswered(option),
-                ),
-            ],
-          ),
+          if (clarification.isRupiahInput)
+            _PriceField(onPriced: onPriced)
+          else
+            Wrap(
+              spacing: MalasSpace.s8,
+              runSpacing: MalasSpace.s8,
+              children: [
+                for (final option in clarification.options)
+                  SelectChip(
+                    label: option.label,
+                    isSelected: false,
+                    onPressed: () => onAnswered(option),
+                  ),
+              ],
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// The price the read did not hear, typed by the owner.
+class _PriceField extends StatefulWidget {
+  const _PriceField({required this.onPriced});
+
+  final ValueChanged<int> onPriced;
+
+  @override
+  State<_PriceField> createState() => _PriceFieldState();
+}
+
+class _PriceFieldState extends State<_PriceField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final price = parseRupiahInput(_controller.text);
+    if (price == null || price <= 0) return;
+    widget.onPriced(price);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [RupiahInputFormatter()],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: 'Harga',
+              prefixText: 'Rp ',
+            ),
+          ),
+        ),
+        const SizedBox(width: MalasSpace.s8),
+        LipButton(label: 'Pakai', isSmall: true, onPressed: _submit),
+      ],
     );
   }
 }
@@ -1151,7 +1207,11 @@ MoneyText _draftMoney(Direction direction, int amount) {
   final effect = direction == Direction.masuk ? amount : -amount;
   return MoneyText(
     effect.abs(),
-    sign: effect < 0 ? MoneySign.keluar : MoneySign.masuk,
+    sign: switch (effect) {
+      0 => MoneySign.neutral,
+      < 0 => MoneySign.keluar,
+      _ => MoneySign.masuk,
+    },
   );
 }
 
