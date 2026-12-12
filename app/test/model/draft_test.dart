@@ -282,6 +282,25 @@ void main() {
       expect(draft.lines.single.categoryId, 'cat-fixed-4');
     });
 
+    test('aPickedPackSizeIsSentWithTheUnitItCountsIn', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.unitConversion,
+        lineIndex: 1,
+        option: ClarificationOption.fromJson(const {
+          'label': '24 botol',
+          'value': '24',
+          'categoryId': null,
+          'baseUnit': 'botol',
+        }),
+        businessToday: '2026-11-11',
+      );
+
+      final line = draft.lines[1].toJson();
+      expect((line['unitMultiplier'], line['unitBaseUnit']), (24, 'botol'));
+    });
+
     test('aPickedItemNameIsTitleCasedAndNoLongerTheSavedItem', () {
       final draft = readMock().drafts.first;
 

@@ -172,6 +172,8 @@ export type DraftClarificationOption = {
   // priceTarget: the line this choice puts the spoken amount on.
   targetDraftIndex?: number;
   targetLineIndex?: number;
+  // unitConversion: what the pack size counts in ("botol" in 24 botol).
+  baseUnit?: string;
 };
 
 // Every key after options is additive, so an older app still opens the draft.
@@ -273,12 +275,12 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   }
   const draftedLines = isPrinted ? heardLines : heardLines.filter((heard) => !isNothingHeard(heard));
   addPayments(drafts, draftedLines, draftIndexByKey, todayBusinessDate, warnings);
-  // Rule 6: code asks for every voice price, so the model's own price choices,
-  // which may be invented, are dropped.
+  // Rule 6: code asks for every voice price and every unknown pack size, so the
+  // model's own choices, which may be invented or ask the same again, are dropped.
   const heardClarifications = isPrinted
     ? (options.heardClarifications ?? [])
     : (options.heardClarifications ?? [])
-        .filter((clarification) => clarification.field !== "lineTotal")
+        .filter((clarification) => clarification.field !== "lineTotal" && clarification.field !== "unitConversion")
         .flatMap((clarification) => keepKnownItemNames(clarification, { transcript: options.transcript ?? "", saved }));
   const priceTargetClarification = buildPriceTargetClarification(priceOverrides, lineTargetByHeardIndex, drafts);
   const targetedLineKeys = new Set([
@@ -290,7 +292,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     ...ambiguousPrices.map((entry) => buildSatuanTotalCard(drafts, entry)),
     ...(isPrinted ? [] : buildMissingPriceQuestions(drafts, targetedLineKeys)),
     ...(priceTargetClarification === null ? [] : [priceTargetClarification]),
-    ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
+    ...buildUnitConversionClarifications(drafts, saved),
   ];
   return { drafts, warnings, clarifications };
 }
@@ -462,14 +464,17 @@ function findLooseUnitOfItem(lines: DraftLine[], itemName: string, packUnit: str
   return null;
 }
 
+// An item sold per botol and bought per dus comes in a dus of botol.
+function findLooseSavedUnit(saved: SavedRecords, itemName: string): string | null {
+  const units = (["IN", "OUT"] as const).map((direction) => saved.itemsByKey.get(savedItemKey(direction, itemName))?.unit?.toLowerCase());
+  return units.find((unit) => unit !== undefined && unit !== "lusin" && !BUNDLE_UNIT_SET.has(unit)) ?? null;
+}
+
 function formatRupiahLabel(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString("id-ID")}`;
 }
 
-function buildUnitConversionClarifications(
-  drafts: Draft[],
-  unitConversionsByKey?: Map<string, SavedUnitConversion>,
-): DraftClarification[] {
+function buildUnitConversionClarifications(drafts: Draft[], saved: SavedRecords): DraftClarification[] {
   const result: DraftClarification[] = [];
   const allLines = drafts.flatMap((draft) => draft.lines);
   for (let draftIndex = 0; draftIndex < drafts.length; draftIndex++) {
@@ -480,19 +485,20 @@ function buildUnitConversionClarifications(
       if (line.proposedUnitConversion !== null) continue;
       const unitLower = line.unit.toLowerCase();
       if (!BUNDLE_UNIT_SET.has(unitLower)) continue;
-      const savedConversion = unitConversionsByKey?.get(unitConversionKey(line.itemName, unitLower));
+      const savedConversion = saved.unitConversionsByKey?.get(unitConversionKey(line.itemName, unitLower));
       if (savedConversion !== undefined && isPackSizeKnown({ unitName: unitLower, baseUnit: savedConversion.baseUnit })) continue;
-      const baseUnit = findLooseUnitOfItem(allLines, line.itemName, unitLower) ?? "pcs";
+      const isSack = unitLower === "karung";
+      const baseUnit =
+        findLooseUnitOfItem(allLines, line.itemName, unitLower) ??
+        findLooseSavedUnit(saved, line.itemName) ??
+        (isSack ? "kg" : "pcs");
+      const packSizes = isSack ? [10, 25, 50] : [6, 12, 24];
       result.push({
         draftIndex,
         lineIndex,
         field: "unitConversion",
         question: `1 ${unitLower} ${line.itemName} isi berapa?`,
-        options: [
-          { label: `6 ${baseUnit}`, value: "6", categoryId: null },
-          { label: `12 ${baseUnit}`, value: "12", categoryId: null },
-          { label: `24 ${baseUnit}`, value: "24", categoryId: null },
-        ],
+        options: packSizes.map((size) => ({ label: `${size} ${baseUnit}`, value: String(size), categoryId: null, baseUnit })),
       });
     }
   }
