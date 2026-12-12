@@ -272,7 +272,11 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
   // Rule 6: code asks for every voice price, so the model's own price choices,
   // which may be invented, are dropped.
-  const heardClarifications = (options.heardClarifications ?? []).filter((c) => isPrinted || c.field !== "lineTotal");
+  const heardClarifications = isPrinted
+    ? (options.heardClarifications ?? [])
+    : (options.heardClarifications ?? [])
+        .filter((clarification) => clarification.field !== "lineTotal")
+        .flatMap((clarification) => keepKnownItemNames(clarification, { transcript: options.transcript ?? "", saved }));
   const priceTargetClarification = buildPriceTargetClarification(priceOverrides, lineTargetByHeardIndex, drafts);
   const targetedLineKeys = new Set([
     ...(priceTargetClarification?.options.map((option) => option.value) ?? []),
@@ -484,6 +488,25 @@ function buildUnitConversionClarifications(
     }
   }
   return result;
+}
+
+// For a line with no name the model offers answers like "Batal" or "Lainnya",
+// and a tap would save an item called that. Only names the owner said or has
+// saved stay; the owner can always type a name in the line itself.
+function keepKnownItemNames(
+  clarification: HeardClarification,
+  context: { transcript: string; saved: SavedRecords },
+): HeardClarification[] {
+  if (clarification.field !== "itemName") return [clarification];
+  const transcript = normaliseName(context.transcript);
+  const { itemsByKey } = context.saved;
+  const options = clarification.options.filter(
+    ({ value }) =>
+      transcript.includes(normaliseName(value)) ||
+      itemsByKey.has(savedItemKey("IN", value)) ||
+      itemsByKey.has(savedItemKey("OUT", value)),
+  );
+  return options.length === 0 ? [] : [{ ...clarification, options }];
 }
 
 function buildClarifications(
