@@ -372,12 +372,12 @@ class Draft {
       }
       return;
     }
-    if (total <= 0) {
-      payments.clear();
-      return;
-    }
+    // A DP said with the order stays while prices are missing, also when it is
+    // more than the lines priced so far.
+    if (total <= 0) return;
+    final hasEveryPrice = lines.every((line) => line.lineTotal != null);
     final paidSum = payments.fold(0, (sum, payment) => sum + payment.amount);
-    if (payments.length == 1 && paidSum > total) {
+    if (hasEveryPrice && payments.length == 1 && paidSum > total) {
       payments.single.amount = total;
       return;
     }

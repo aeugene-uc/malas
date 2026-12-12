@@ -159,6 +159,39 @@ void main() {
     expect(gas.toJson().containsKey('categoryName'), isFalse);
   });
 
+  test('keepsASpokenPaymentUntilEveryPriceIsFilledIn', () {
+    // "kue sama roti, DP 20 ribu": both prices are still asked.
+    Draft orderWithDp(int dp) {
+      final line = readMock().drafts[2].lines.single.toJson()
+        ..['lineTotal'] = null;
+      return Draft.fromJson({
+        ...readMock().drafts[2].toJson(),
+        'total': 0,
+        'lines': [line, line],
+        'payments': [
+          {'date': '2026-11-11', 'amount': dp, 'label': 'cash'},
+        ],
+      });
+    }
+
+    final order = orderWithDp(20000);
+    final paidAmounts = <int>[];
+    for (final (index, lineTotal) in [(0, null), (0, 5000), (1, 40000)]) {
+      order.lines[index].lineTotal = lineTotal;
+      order.recomputeTotal(businessToday: '2026-11-11');
+      paidAmounts.add(order.payments.single.amount);
+    }
+    expect(order.total, 45000);
+    expect(paidAmounts, [20000, 20000, 20000]);
+
+    // "bayar 50 ribu" for Rp 45.000 is change, not more Masuk.
+    final sale = orderWithDp(50000);
+    sale.lines[0].lineTotal = 5000;
+    sale.lines[1].lineTotal = 40000;
+    sale.recomputeTotal(businessToday: '2026-11-11');
+    expect(sale.payments.single.amount, 45000);
+  });
+
   test('anUnpricedCashSaleIsPaidInFullOnceTheOwnerPricesIt', () {
     final sale = Draft.fromJson({
       ...readMock().drafts[2].toJson(),
