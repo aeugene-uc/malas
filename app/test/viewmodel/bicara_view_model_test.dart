@@ -101,6 +101,25 @@ void main() {
     expect(viewModel.isListening, isFalse);
   });
 
+  test('keepsListeningAfterAPauseWhenBicaraIsOpenedAgain', () async {
+    final firstViewModel = buildViewModel();
+    await firstViewModel.startListening();
+    await firstViewModel.stopListening();
+    firstViewModel.dispose();
+    final viewModel = buildViewModel();
+
+    await viewModel.startListening();
+    speech.hear('beli aqua 1 dus harganya', isFinal: true);
+    speech.reportStatus(SpeechToText.doneStatus);
+    await pumpEventQueue();
+    speech.hear('20 ribu', isFinal: true);
+
+    expect(speech.listenCount, 3);
+    expect(viewModel.transcript, 'beli aqua 1 dus harganya 20 ribu');
+    speech.reportError('error_network');
+    expect(viewModel.errorMessage, 'Suara tidak terbaca');
+  });
+
   test('listensAgainWhenAndroidEndsWithoutSendingDone', () {
     fakeAsync((async) {
       final viewModel = buildViewModel();
