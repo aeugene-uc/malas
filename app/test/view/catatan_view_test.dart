@@ -281,6 +281,46 @@ void main() {
     expect(find.widgetWithText(TextField, '1.200.000'), findsOneWidget);
   });
 
+  testWidgets('catatanAndBerandaLoadAgainAfterPiutangUtangCloses', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({AuthRepository.tokenKey: 't'});
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    final adapter = RecordingAdapter(
+      bodiesByRoute: {...mockBodiesByRoute, ...MockTransactionStore().routes},
+    );
+    await tester.pumpWidget(
+      MalasApp(
+        apiClient: ApiClient(
+          Dio(BaseOptions(baseUrl: 'http://mock'))..httpClientAdapter = adapter,
+        ),
+        scheduleReminder: (_) async {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    int countLoads(String path) =>
+        adapter.requests.where((r) => r.path == path).length;
+    Future<void> openThenClose(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.byType(PiutangUtangView), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup'));
+      await tester.pumpAndSettle();
+    }
+
+    final homeLoads = countLoads('/home');
+    await openThenClose('Piutang');
+    expect(countLoads('/home'), homeLoads + 1);
+
+    await tester.tap(find.byKey(const ValueKey(AppTab.catatan)));
+    await tester.pumpAndSettle();
+    final listLoads = countLoads('/transactions');
+    await openThenClose('Piutang/Utang');
+    expect(countLoads('/transactions'), listLoads + 1);
+  });
+
   testWidgets('anAnalisisRowOpensCatatanNarrowedToIt', (tester) async {
     await openCatatan(tester);
     await tester.tap(find.byKey(const ValueKey(AppTab.analisis)));
