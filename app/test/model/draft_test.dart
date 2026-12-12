@@ -312,6 +312,34 @@ void main() {
       expect((line['unitMultiplier'], line['unitBaseUnit']), (24, 'botol'));
     });
 
+    test('aPickedSavedItemBringsItsIdAndPrice', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.itemName,
+        lineIndex: 1,
+        option: ClarificationOption.fromJson(const {
+          'label': 'Nasi Uduk',
+          'value': 'Nasi Uduk',
+          'categoryId': null,
+          'itemId': 'item-uduk',
+          'unitPrice': 12000,
+          'lineTotal': 24000,
+        }),
+        businessToday: '2026-11-11',
+      );
+
+      final line = draft.lines[1];
+      expect(
+        (line.itemName, line.itemId, line.unitPrice, line.lineTotal),
+        ('Nasi Uduk', 'item-uduk', 12000, 24000),
+      );
+      expect(
+        draft.total,
+        draft.lines.fold(0, (sum, each) => sum + (each.lineTotal ?? 0)),
+      );
+    });
+
     test('aPickedItemNameIsTitleCasedAndNoLongerTheSavedItem', () {
       final draft = readMock().drafts.first;
 

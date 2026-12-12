@@ -68,6 +68,7 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
     todayBusinessDate: options.todayBusinessDate,
     transcript: options.transcript,
     isRevision,
+    ...(isRevision ? { openItemNames: options.currentDrafts!.flatMap((draft) => draft.lines.flatMap((line) => line.itemName ?? [])) } : {}),
     ...(openDraftPrice === null ? {} : { openDraftPrice }),
     ...(options.saved === undefined ? {} : { saved: options.saved }),
   });

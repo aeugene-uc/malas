@@ -120,7 +120,9 @@ class ReadClarification {
 
   /// A satuan/total question: the picked option also sets or clears the unit
   /// price. A Foto question about the total leaves the unit price it read.
-  bool get asksUnitOrTotal => options.any((option) => option.unitPrice != null);
+  bool get asksUnitOrTotal =>
+      field == ClarificationField.lineTotal &&
+      options.any((option) => option.unitPrice != null);
 
   ReadClarification movedTo({
     required int draftIndex,
@@ -148,6 +150,8 @@ class ClarificationOption {
     this.targetDraftIndex,
     this.targetLineIndex,
     this.baseUnit,
+    this.itemId,
+    this.lineTotal,
   });
 
   factory ClarificationOption.fromJson(Map<String, Object?> json) {
@@ -159,6 +163,8 @@ class ClarificationOption {
       targetDraftIndex: json['targetDraftIndex'] as int?,
       targetLineIndex: json['targetLineIndex'] as int?,
       baseUnit: json['baseUnit'] as String?,
+      itemId: json['itemId'] as String?,
+      lineTotal: json['lineTotal'] as int?,
     );
   }
 
@@ -180,6 +186,11 @@ class ClarificationOption {
 
   /// What a pack size counts in ("botol" in 24 botol).
   final String? baseUnit;
+
+  /// The saved item an [ClarificationField.itemName] option stands for, and
+  /// the line's total at that item's saved price when no price was said.
+  final String? itemId;
+  final int? lineTotal;
 
   ClarificationOption aimedAt({
     required int draftIndex,
@@ -425,7 +436,13 @@ class Draft {
         // A different name is a different item, as in Ubah baris.
         line
           ..itemName = titleCaseWords(option.value)
-          ..itemId = null;
+          ..itemId = option.itemId;
+        if (option.lineTotal case final lineTotal?) {
+          line
+            ..unitPrice = option.unitPrice
+            ..lineTotal = lineTotal;
+          recomputeTotal(businessToday: businessToday);
+        }
       case ClarificationField.lineTotal:
         final lineTotal = int.tryParse(option.value);
         if (lineTotal == null) return;
