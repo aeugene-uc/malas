@@ -137,17 +137,22 @@ class BicaraViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns null when the read failed. The transcript stays, so the owner
-  /// can try again once there is signal.
+  /// Returns null when the read failed or found nothing. The transcript stays,
+  /// so the owner can try again or add what is missing.
   Future<AiReadResult?> read() async {
     _isReading = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      return await _draftRepository.readTranscript(
+      final readResult = await _draftRepository.readTranscript(
         transcript,
         currentDrafts: _currentDrafts,
       );
+      if (readResult.drafts.isEmpty) {
+        _errorMessage = nothingReadMessage;
+        return null;
+      }
+      return readResult;
     } on ApiException catch (error) {
       _errorMessage = error.message;
       return null;

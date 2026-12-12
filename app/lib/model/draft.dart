@@ -10,6 +10,9 @@ enum PhotoKind {
   final String wireValue;
 }
 
+/// Bicara and Foto show this instead of a draft screen with nothing on it.
+const nothingReadMessage = 'Tidak ada barang atau harga yang terbaca';
+
 /// What `POST /ai/read` returns: one voice note can hold several
 /// transactions, so it comes back as several drafts.
 class AiReadResult {

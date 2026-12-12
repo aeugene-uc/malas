@@ -224,6 +224,8 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
 
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
     const heard = heardLines[heardIndex] as HeardLine;
+    // A photo keeps such a line, so the owner sees that a row was unreadable.
+    if (!isPrinted && isNothingHeard(heard)) continue;
     const key = groupKey(heard);
     let draftIndex = draftIndexByKey.get(key);
     if (draftIndex === undefined) {
@@ -262,7 +264,8 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   if (drafts.length > 0 && (hasUnclearDocument || (document?.date != null && documentDate === null))) {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
-  addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
+  const draftedLines = heardLines.filter((heard) => draftIndexByKey.has(groupKey(heard)));
+  addPayments(drafts, draftedLines, draftIndexByKey, todayBusinessDate, warnings);
   // Rule 6: code asks for every voice price, so the model's own price choices,
   // which may be invented, are dropped.
   const heardClarifications = (options.heardClarifications ?? []).filter((c) => isPrinted || c.field !== "lineTotal");
@@ -279,6 +282,12 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
   ];
   return { drafts, warnings, clarifications };
+}
+
+// "jual dong" comes back as a sale with nothing in it, which is no entry.
+function isNothingHeard(heard: HeardLine): boolean {
+  const spokenParts = [heard.name, heard.quantityText, heard.unitPriceText, heard.amountText, heard.paidText, heard.person];
+  return spokenParts.every((part) => part === null);
 }
 
 // Rule 3: the line stays unpriced until the owner picks, so a wrong guess can

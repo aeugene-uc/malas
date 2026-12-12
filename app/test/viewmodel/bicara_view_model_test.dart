@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:malas/data/draft_repository.dart';
 import 'package:malas/data/api_client.dart';
 import 'package:malas/data/mock_bodies.dart';
+import 'package:malas/model/draft.dart';
 import 'package:malas/viewmodel/bicara_view_model.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -197,6 +198,25 @@ void main() {
     expect(viewModel.errorMessage, contains('/ai/read'));
     expect(viewModel.transcriptParts, ['jual kopi 3']);
     expect(viewModel.isReading, isFalse);
+  });
+
+  test('keepsTheTranscriptAndOpensNoDraftWhenNothingWasRead', () async {
+    final viewModel = buildViewModel(
+      bodiesByRoute: const {
+        'POST /ai/read': {
+          'inputId': 'input-1',
+          'drafts': <Object>[],
+          'warnings': <Object>[],
+        },
+      },
+    );
+
+    await viewModel.startListening();
+    speech.hear('halo', isFinal: true);
+
+    expect(await viewModel.read(), isNull);
+    expect(viewModel.errorMessage, nothingReadMessage);
+    expect(viewModel.transcriptParts, ['halo']);
   });
 
   test('showsAMessageWhenTheMicrophoneIsUnavailable', () async {

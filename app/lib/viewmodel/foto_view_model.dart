@@ -48,8 +48,8 @@ class FotoViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns null when the read failed. The photo stays, so the owner can try
-  /// again once there is signal.
+  /// Returns null when the read failed or found nothing. The photo stays, so
+  /// the owner can try again or take another one.
   Future<AiReadResult?> read() async {
     final imageBytes = _imageBytes;
     if (imageBytes == null) return null;
@@ -57,10 +57,15 @@ class FotoViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      return await _draftRepository.readPhoto(
+      final readResult = await _draftRepository.readPhoto(
         kind: _kind,
         imageBytes: imageBytes,
       );
+      if (readResult.drafts.isEmpty) {
+        _errorMessage = nothingReadMessage;
+        return null;
+      }
+      return readResult;
     } on ApiException catch (error) {
       _errorMessage = error.message;
       return null;

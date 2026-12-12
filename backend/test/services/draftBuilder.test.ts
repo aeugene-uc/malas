@@ -46,6 +46,17 @@ test("turnsTheSpecExampleIntoThreeTransactionsWithOneOpenPiutang", () => {
   assert.deepEqual([bon?.personName, bon?.total, bon?.payments], ["Pak Budi", 30_000, []]);
 });
 
+test("makesNoDraftFromSpeechWithNothingInItButKeepsAnUnreadablePhotoRow", () => {
+  const nothingHeard = heard({ category: "Penjualan" });
+  const sale = heard({ name: "es teh", amountText: "5 ribu" });
+
+  assert.deepEqual(build([nothingHeard]).drafts, []);
+  assert.deepEqual(build([nothingHeard, sale]).drafts.map((draft) => [draft.lines.length, draft.total]), [[1, 5_000]]);
+
+  const photo = buildDrafts({ heardLines: [nothingHeard], source: "PHOTO", inputId: "input-1", todayBusinessDate: today });
+  assert.equal(photo.drafts.length, 1);
+});
+
 test("readsSelaweAfterAnItemAsAQuantityEvenWhenTheModelCallsItAnAmount", () => {
   const { drafts } = build([heard({ name: "es teh", amountText: "selawe" })]);
   const line = drafts[0]?.lines[0];
