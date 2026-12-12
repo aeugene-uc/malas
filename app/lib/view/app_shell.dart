@@ -180,17 +180,33 @@ class _NavTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: MalasSpace.s4),
-              Text(
-                tab.label,
-                maxLines: 1,
-                overflow: TextOverflow.visible,
-                softWrap: false,
-                style: MalasText.labelNav.copyWith(color: color),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: _NavLabel(tab.label, color: color),
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The bar has a fixed height and five equal columns, so a label grows with
+/// the owner's font only as far as it fits.
+class _NavLabel extends StatelessWidget {
+  const _NavLabel(this.label, {this.color});
+
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(label, style: MalasText.labelNav.copyWith(color: color)),
     );
   }
 }
@@ -327,7 +343,7 @@ class _NavMicState extends State<_NavMic> with SingleTickerProviderStateMixin {
                 ),
                 SizedBox(
                   height: _micLabelHeight,
-                  child: Text('Bicara', style: MalasText.labelNav),
+                  child: const _NavLabel('Bicara'),
                 ),
               ],
             ),
