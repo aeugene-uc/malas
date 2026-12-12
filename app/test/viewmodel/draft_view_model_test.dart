@@ -252,15 +252,76 @@ void main() {
       expect((line.unitPrice, line.lineTotal), (20000, 20000));
     });
 
-    test('removingALineDropsTheQuestionThatNamesLinesByPosition', () {
+    test('removingALineKeepsTheSpokenPriceForTheLinesThatAreLeft', () {
       final viewModel = openRead(
-        lines: [aqua, gula, gula],
+        lines: [aqua, gula],
         clarifications: [priceTarget()],
       );
 
-      viewModel.removeLine(draftIndex: 0, lineIndex: 2);
+      viewModel.removeLine(draftIndex: 0, lineIndex: 0);
 
-      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+      expect(question.options.single.label, 'Gula (2 kg)');
+      viewModel.answer(question, question.options.single);
+      expect(
+        viewModel
+            .clarificationsFor(draftIndex: 0, lineIndex: 0)
+            .single
+            .question,
+        'Rp 20.000 itu harga per kg atau total?',
+      );
+    });
+
+    test('aTypedPriceTakesItsLineOutOfTheQuestionAboutWhichItem', () {
+      final viewModel = openRead(
+        lines: [aqua, gula],
+        clarifications: [priceTarget()],
+      );
+
+      viewModel.editLine(
+        draftIndex: 0,
+        lineIndex: 0,
+        edit: (line) => line.lineTotal = 25000,
+      );
+
+      expect(
+        viewModel
+            .clarificationsFor(draftIndex: 0, lineIndex: 1)
+            .single
+            .options
+            .map((option) => option.label),
+        ['Gula (2 kg)'],
+      );
+    });
+
+    test('aFotoAnswerAboutTheTotalKeepsTheUnitPriceItRead', () {
+      final viewModel = openRead(
+        lines: [
+          {...gula, 'unitPrice': 16000},
+        ],
+        clarifications: [
+          {
+            'draftIndex': 0,
+            'lineIndex': 0,
+            'field': 'lineTotal',
+            'question': 'Total gula 32.000 atau 30.000?',
+            'options': [
+              {'label': 'Rp 32.000', 'value': '32000'},
+              {'label': 'Rp 30.000', 'value': '30000'},
+            ],
+          },
+        ],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.first);
+
+      final line = viewModel.drafts.single.lines.single;
+      expect((line.unitPrice, line.lineTotal), (16000, 32000));
     });
   });
 

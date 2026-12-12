@@ -9,6 +9,8 @@ import '../view/format.dart';
 /// The date chip at the top of the draft screen (spec §7.3).
 enum DateChoice { hariIni, kemarin, pilihTanggal }
 
+typedef _LinePosition = ({int draftIndex, int lineIndex});
+
 /// The draft screen: the owner checks every draft from one read, fixes what
 /// is wrong, and saves them all with Simpan (spec §7.3).
 class DraftViewModel extends ChangeNotifier {
@@ -121,7 +123,11 @@ class DraftViewModel extends ChangeNotifier {
       _answerPriceTarget(clarification, option);
       return;
     }
-    drafts[clarification.draftIndex].answer(
+    final draft = drafts[clarification.draftIndex];
+    if (clarification.asksUnitOrTotal) {
+      draft.lines[clarification.lineIndex].unitPrice = option.unitPrice;
+    }
+    draft.answer(
       field: clarification.field,
       lineIndex: clarification.lineIndex,
       option: option,
@@ -192,11 +198,22 @@ class DraftViewModel extends ChangeNotifier {
   }
 
   void _dropPriceQuestions({required int draftIndex, required int lineIndex}) {
-    _clarifications.removeWhere(
-      (clarification) =>
-          clarification.field == ClarificationField.lineTotal &&
-          clarification.draftIndex == draftIndex &&
-          clarification.lineIndex == lineIndex,
+    final pricedLine = (draftIndex: draftIndex, lineIndex: lineIndex);
+    _LinePosition? positionIfUnpriced(_LinePosition line) =>
+        line == pricedLine ? null : line;
+
+    _replaceClarifications(
+      (clarification) => switch (clarification.field) {
+        ClarificationField.lineTotal => _moveWithItsLine(
+          clarification,
+          positionIfUnpriced,
+        ),
+        ClarificationField.priceTarget => _movePriceTarget(
+          clarification,
+          positionIfUnpriced,
+        ),
+        _ => clarification,
+      },
     );
   }
 
@@ -336,36 +353,85 @@ class DraftViewModel extends ChangeNotifier {
     required int lineIndex,
     required bool isDraftRemoved,
   }) {
-    final kept = <ReadClarification>[];
-    for (final clarification in _clarifications) {
-      // Its options name lines by position, which has just changed.
-      if (clarification.field == ClarificationField.priceTarget) continue;
-      final isSameDraft = clarification.draftIndex == draftIndex;
-      if (isSameDraft &&
-          (isDraftRemoved || clarification.lineIndex == lineIndex)) {
-        continue;
+    _LinePosition? positionAfterRemoval(_LinePosition line) {
+      if (line.draftIndex != draftIndex) {
+        final isDraftMoved = isDraftRemoved && line.draftIndex > draftIndex;
+        return isDraftMoved
+            ? (draftIndex: line.draftIndex - 1, lineIndex: line.lineIndex)
+            : line;
       }
-      if (isDraftRemoved && clarification.draftIndex > draftIndex) {
-        kept.add(
-          clarification.movedTo(
-            draftIndex: clarification.draftIndex - 1,
-            lineIndex: clarification.lineIndex,
-          ),
-        );
-      } else if (isSameDraft && clarification.lineIndex > lineIndex) {
-        kept.add(
-          clarification.movedTo(
-            draftIndex: draftIndex,
-            lineIndex: clarification.lineIndex - 1,
-          ),
-        );
-      } else {
-        kept.add(clarification);
-      }
+      if (isDraftRemoved || line.lineIndex == lineIndex) return null;
+      final isLineMoved = line.lineIndex > lineIndex;
+      return isLineMoved
+          ? (draftIndex: draftIndex, lineIndex: line.lineIndex - 1)
+          : line;
     }
+
+    _replaceClarifications(
+      (clarification) => clarification.field == ClarificationField.priceTarget
+          ? _movePriceTarget(clarification, positionAfterRemoval)
+          : _moveWithItsLine(clarification, positionAfterRemoval),
+    );
+  }
+
+  /// A question that comes back null is dropped.
+  void _replaceClarifications(
+    ReadClarification? Function(ReadClarification) replace,
+  ) {
+    final replaced = [
+      for (final clarification in _clarifications) ?replace(clarification),
+    ];
     _clarifications
       ..clear()
-      ..addAll(kept);
+      ..addAll(replaced);
+  }
+
+  /// Null when the line of the question has no position any more.
+  ReadClarification? _moveWithItsLine(
+    ReadClarification clarification,
+    _LinePosition? Function(_LinePosition) positionOf,
+  ) {
+    final position = positionOf((
+      draftIndex: clarification.draftIndex,
+      lineIndex: clarification.lineIndex,
+    ));
+    if (position == null) return null;
+    return clarification.movedTo(
+      draftIndex: position.draftIndex,
+      lineIndex: position.lineIndex,
+    );
+  }
+
+  /// The spoken price still needs a line while one option is left, so only the
+  /// options whose line went are dropped, and the card moves to the first line
+  /// that is left.
+  ReadClarification? _movePriceTarget(
+    ReadClarification clarification,
+    _LinePosition? Function(_LinePosition) positionOf,
+  ) {
+    final options = <ClarificationOption>[];
+    for (final option in clarification.options) {
+      final draftIndex = option.targetDraftIndex;
+      final lineIndex = option.targetLineIndex;
+      if (draftIndex == null || lineIndex == null) continue;
+      final position = positionOf((
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+      ));
+      if (position == null) continue;
+      options.add(
+        option.aimedAt(
+          draftIndex: position.draftIndex,
+          lineIndex: position.lineIndex,
+        ),
+      );
+    }
+    if (options.isEmpty) return null;
+    return clarification.movedTo(
+      draftIndex: options.first.targetDraftIndex!,
+      lineIndex: options.first.targetLineIndex!,
+      options: options,
+    );
   }
 
   List<ReadWarning> warningsFor({required int draftIndex, int? lineIndex}) {

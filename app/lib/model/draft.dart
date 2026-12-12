@@ -115,13 +115,21 @@ class ReadClarification {
   /// The price a [ClarificationField.priceTarget] question is about.
   final int? amount;
 
-  ReadClarification movedTo({required int draftIndex, required int lineIndex}) {
+  /// A satuan/total question: the picked option also sets or clears the unit
+  /// price. A Foto question about the total leaves the unit price it read.
+  bool get asksUnitOrTotal => options.any((option) => option.unitPrice != null);
+
+  ReadClarification movedTo({
+    required int draftIndex,
+    required int lineIndex,
+    List<ClarificationOption>? options,
+  }) {
     return ReadClarification(
       draftIndex: draftIndex,
       lineIndex: lineIndex,
       field: field,
       question: question,
-      options: options,
+      options: options ?? this.options,
       isRupiahInput: isRupiahInput,
       amount: amount,
     );
@@ -164,6 +172,20 @@ class ClarificationOption {
   /// The line a [ClarificationField.priceTarget] option stands for.
   final int? targetDraftIndex;
   final int? targetLineIndex;
+
+  ClarificationOption aimedAt({
+    required int draftIndex,
+    required int lineIndex,
+  }) {
+    return ClarificationOption(
+      label: label,
+      value: value,
+      categoryId: categoryId,
+      unitPrice: unitPrice,
+      targetDraftIndex: draftIndex,
+      targetLineIndex: lineIndex,
+    );
+  }
 }
 
 /// A flag on a draft or one of its lines. It never blocks Simpan (§5.4).
@@ -398,9 +420,7 @@ class Draft {
       case ClarificationField.lineTotal:
         final lineTotal = int.tryParse(option.value);
         if (lineTotal == null) return;
-        line
-          ..lineTotal = lineTotal
-          ..unitPrice = option.unitPrice;
+        line.lineTotal = lineTotal;
         recomputeTotal(businessToday: businessToday);
       case ClarificationField.unitConversion:
         final multiplier = double.tryParse(option.value);
