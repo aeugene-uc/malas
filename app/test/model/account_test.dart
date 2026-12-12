@@ -58,6 +58,17 @@ void main() {
     expect(storeOn(Plan.pro).isTrialOverAt(dayAfter), isFalse);
   });
 
+  test('theStoresDayChangesAtItsOwnHourNotAtMidnight', () {
+    String dayAt(DateTime now, {int dayChangeHour = 4}) =>
+        businessDateAt(now, dayChangeHour: dayChangeHour);
+
+    expect(dayAt(DateTime(2026, 12, 13, 1)), '2026-12-12');
+    expect(dayAt(DateTime(2026, 12, 13, 3, 59)), '2026-12-12');
+    expect(dayAt(DateTime(2026, 12, 13, 4)), '2026-12-13');
+    expect(dayAt(DateTime(2027, 1, 1, 1)), '2026-12-31');
+    expect(dayAt(DateTime(2026, 12, 13), dayChangeHour: 0), '2026-12-13');
+  });
+
   test('rejectsAnUnknownBusinessType', () {
     expect(() => BusinessType.fromWire('WARNET'), throwsFormatException);
   });

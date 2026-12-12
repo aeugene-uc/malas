@@ -7,6 +7,8 @@ import '../../model/transaction.dart';
 import '../../model/transaction_filter.dart';
 import '../../viewmodel/app_shell_view_model.dart';
 import '../../viewmodel/catatan_view_model.dart';
+import '../../viewmodel/draft_view_model.dart' show addDaysToDate;
+import '../../viewmodel/session_view_model.dart';
 import '../format.dart';
 import '../theme/brand_header.dart';
 import '../theme/icons.dart';
@@ -93,9 +95,9 @@ class _CatatanScreenState extends State<_CatatanScreen> {
     final viewModel = context.watch<CatatanViewModel>();
     final filter = viewModel.filter;
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final subtitleDate = viewModel.transactions.isNotEmpty
-        ? viewModel.transactions.first.businessDate
-        : null;
+    final subtitleDate =
+        viewModel.transactions.firstOrNull?.businessDate ??
+        context.read<SessionViewModel>().businessToday;
     final isShowingAll =
         filter.direction == null &&
         !filter.isUnpaidOnly &&
@@ -496,9 +498,8 @@ class _EntrySliver extends StatelessWidget {
       );
     }
     final groups = _groupByDate(viewModel.transactions);
-    final now = DateTime.now();
-    final todayIso = _isoDate(now);
-    final yesterdayIso = _isoDate(DateTime(now.year, now.month, now.day - 1));
+    final todayIso = context.read<SessionViewModel>().businessToday;
+    final yesterdayIso = addDaysToDate(todayIso, -1);
     final isCompactWidth =
         listWidthFor(MediaQuery.sizeOf(context).width) < _compactWidth;
     return SliverPadding(
@@ -750,13 +751,6 @@ List<_DateGroup> _groupByDate(List<Transaction> transactions) {
   return groups;
 }
 
-String _isoDate(DateTime date) {
-  final y = date.year.toString().padLeft(4, '0');
-  final m = date.month.toString().padLeft(2, '0');
-  final d = date.day.toString().padLeft(2, '0');
-  return '$y-$m-$d';
-}
-
 /// DESIGN.md §8: "Hari ini, Rab 25 Nov" for today and "Kemarin, Sel 24 Nov"
 /// for yesterday (shortened on < 360dp), else [formatEntryDate].
 String _formatSectionDate(
@@ -779,10 +773,8 @@ String _formatSectionDate(
 }
 
 /// "November 2026" for the header subtitle.
-String _formatMonthYear(String? businessDate) {
-  final date = businessDate == null
-      ? DateTime.now()
-      : DateTime.parse(businessDate);
+String _formatMonthYear(String businessDate) {
+  final date = DateTime.parse(businessDate);
   return '${_monthFullNames[date.month - 1]} ${date.year}';
 }
 
