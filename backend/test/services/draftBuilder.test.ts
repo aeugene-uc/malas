@@ -519,6 +519,30 @@ test("asksUnitConversionClarificationForUnknownBundleUnitAndSkipsWhenSaved", () 
   assert.deepEqual(withConversion.clarifications, []);
 });
 
+test("asksThePackSizeOnceInTheUnitTheItemIsSoldIn", () => {
+  const readCards = (options: { name: string; unit: string; soldIn: string | null }) =>
+    buildDrafts({
+      heardLines: [heard({ direction: "OUT", name: options.name, quantityText: "2", unit: options.unit, amountText: "80 ribu" })],
+      source: "VOICE",
+      inputId: "input-1",
+      todayBusinessDate: today,
+      saved: {
+        itemsByKey: new Map([[savedItemKey("IN", options.name), { id: "item-1", name: options.name, categoryId: null, unit: options.soldIn, savedPrice: null }]]),
+        personIdsByName: new Map(),
+      },
+      heardClarifications: [
+        { lineIndex: 0, field: "unitConversion", question: "Isi berapa?", options: [{ label: "12 biji", value: "12" }, { label: "Lainnya", value: "other" }] },
+      ],
+    }).clarifications.filter((card) => card.field === "unitConversion");
+
+  const [dusCard, ...otherCards] = readCards({ name: "Teh Pucuk", unit: "dus", soldIn: "botol" });
+  assert.deepEqual(otherCards, []);
+  assert.deepEqual(dusCard?.options.map((option) => [option.label, option.value, option.baseUnit]), [["6 botol", "6", "botol"], ["12 botol", "12", "botol"], ["24 botol", "24", "botol"]]);
+
+  const sackCards = readCards({ name: "Beras", unit: "karung", soldIn: null });
+  assert.deepEqual(sackCards.map((card) => card.options.map((option) => option.label)), [["10 kg", "25 kg", "50 kg"]]);
+});
+
 test("stillAsksWhatABundleHoldsWhenOnlyItsPriceIsSaved", () => {
   const { clarifications } = buildDrafts({
     heardLines: [heard({ direction: "OUT", name: "teh pucuk", quantityText: "1", unit: "dus", amountText: "18 ribu" })],

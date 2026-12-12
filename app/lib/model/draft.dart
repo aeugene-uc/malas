@@ -147,6 +147,7 @@ class ClarificationOption {
     this.unitPrice,
     this.targetDraftIndex,
     this.targetLineIndex,
+    this.baseUnit,
   });
 
   factory ClarificationOption.fromJson(Map<String, Object?> json) {
@@ -157,6 +158,7 @@ class ClarificationOption {
       unitPrice: json['unitPrice'] as int?,
       targetDraftIndex: json['targetDraftIndex'] as int?,
       targetLineIndex: json['targetLineIndex'] as int?,
+      baseUnit: json['baseUnit'] as String?,
     );
   }
 
@@ -176,6 +178,9 @@ class ClarificationOption {
   final int? targetDraftIndex;
   final int? targetLineIndex;
 
+  /// What a pack size counts in ("botol" in 24 botol).
+  final String? baseUnit;
+
   ClarificationOption aimedAt({
     required int draftIndex,
     required int lineIndex,
@@ -187,6 +192,7 @@ class ClarificationOption {
       unitPrice: unitPrice,
       targetDraftIndex: draftIndex,
       targetLineIndex: lineIndex,
+      baseUnit: baseUnit,
     );
   }
 }
@@ -428,7 +434,9 @@ class Draft {
       case ClarificationField.unitConversion:
         final multiplier = double.tryParse(option.value);
         if (multiplier == null || multiplier <= 0) return;
-        line.unitMultiplier = multiplier;
+        line
+          ..unitMultiplier = multiplier
+          ..unitBaseUnit = option.baseUnit;
       case ClarificationField.priceTarget:
         // It is about another line, so DraftViewModel answers it.
         return;
