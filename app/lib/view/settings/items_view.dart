@@ -601,7 +601,8 @@ class _ItemSheetState extends State<_ItemSheet> {
 
   Future<void> _delete() async {
     final activeItem = _activeItem;
-    if (activeItem == null) return;
+    if (activeItem == null || !await _confirmDelete(activeItem)) return;
+    if (!mounted) return;
     setState(() => _isSaving = true);
     final isDeleted = await context.read<ItemsViewModel>().deleteItem(
       activeItem,
@@ -612,6 +613,47 @@ class _ItemSheetState extends State<_ItemSheet> {
     } else {
       setState(() => _isSaving = false);
     }
+  }
+
+  /// An entry only links to its item, so its name goes with the item.
+  Future<bool> _confirmDelete(Item item) async {
+    // §4.2: a sheet, primary for the action and a text button for Batal.
+    final isConfirmed = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MalasSpace.screen,
+            MalasSpace.s20,
+            MalasSpace.screen,
+            MalasSpace.s20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Hapus ${item.name}?', style: MalasText.titleScreen),
+              const SizedBox(height: MalasSpace.s8),
+              Text(
+                'Nama "${item.name}" juga hilang dari catatan lama.',
+                style: MalasText.body,
+              ),
+              const SizedBox(height: MalasSpace.s24),
+              LipButton(
+                label: 'Hapus',
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+              const SizedBox(height: MalasSpace.s8),
+              TextButton(
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                child: const Text('Batal'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return isConfirmed ?? false;
   }
 }
 
