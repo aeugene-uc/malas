@@ -660,7 +660,10 @@ class DraftLineEntry extends StatelessWidget {
             PriceKind.buy => 'Harga beli',
           }),
         if (line.sellPrice case final sellPrice?)
-          TagChip('Harga jual ${formatRupiah(sellPrice)}'),
+          TagChip(
+            'Harga jual ${formatRupiah(sellPrice)}'
+            '${line.sellUnit == null ? '' : ' per ${line.sellUnit}'}',
+          ),
         if (line.categoryName case final categoryName?) TagChip(categoryName),
       ],
       trailing: IconButton(

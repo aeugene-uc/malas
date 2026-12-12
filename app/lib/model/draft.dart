@@ -476,6 +476,7 @@ class DraftLine {
     this.proposedUnitConversion,
     this.priceKind,
     this.sellPrice,
+    this.sellUnit,
   });
 
   /// `categoryHint` is the model's guess and is not read: the server picks
@@ -500,6 +501,7 @@ class DraftLine {
       },
       priceKind: PriceKind.fromJson(json['priceKind']),
       sellPrice: json['sellPrice'] as int?,
+      sellUnit: json['sellUnit'] as String?,
     );
   }
 
@@ -542,6 +544,10 @@ class DraftLine {
   /// ribu"), saved to the item's harga jual on Simpan.
   int? sellPrice;
 
+  /// What [sellPrice] is for when it is not [unit]: bought per dus, sold per
+  /// botol.
+  String? sellUnit;
+
   /// The price the owner typed for "Berapa harga per gelas?". Below one unit
   /// (0.5 kg) the question asks for the whole line, so it is the total.
   void setTypedPrice(int price) {
@@ -568,6 +574,7 @@ class DraftLine {
       'unitMultiplier': ?unitMultiplier,
       'priceKind': ?priceKind?.json,
       'sellPrice': ?sellPrice,
+      'sellUnit': ?sellUnit,
       'unitBaseUnit': ?unitBaseUnit,
     };
   }

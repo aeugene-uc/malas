@@ -103,6 +103,7 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     }
   }
   const sellPrice = readPrice(line.sellPrice ?? null, `${prefix}.sellPrice`, fields) ?? null;
+  const sellUnit = readOptionalText(line.sellUnit, `${prefix}.sellUnit`, fields, 20) ?? null;
   return {
     itemId: readOptionalId(line.itemId, `${prefix}.itemId`, fields) ?? null,
     itemName: readOptionalText(line.itemName, `${prefix}.itemName`, fields, 80) ?? null,
@@ -113,6 +114,7 @@ function readLine(raw: unknown, prefix: string, fields: FieldErrors): SaveLine {
     lineTotal: readOptionalMoney(line.lineTotal, `${prefix}.lineTotal`, fields) ?? null,
     ...(priceKind === null ? {} : { priceKind }),
     ...(sellPrice === null ? {} : { sellPrice }),
+    ...(sellUnit === null ? {} : { sellUnit }),
     ...(unitMultiplier === null ? {} : { unitMultiplier }),
     ...(unitBaseUnit === null ? {} : { unitBaseUnit }),
   };

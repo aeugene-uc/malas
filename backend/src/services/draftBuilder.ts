@@ -147,6 +147,8 @@ export type DraftLine = {
   priceKind: PriceKind;
   // Optional future selling price mentioned during a purchase ("beli kopi 10 bungkus 10 ribu, jualnya 15 ribu"). Omitted when not spoken (#906).
   sellPrice?: number;
+  // Set when the selling price is for a botol while the line is in dus.
+  sellUnit?: string;
   // New unit conversion proposed from speech/photo ("1 dos isi 6 botol") for owner to accept (#106/#108).
   proposedUnitConversion: ProposedUnitConversion | null;
 };
@@ -787,7 +789,8 @@ function buildLine(
   const effectiveHeardUnitPrice =
     heardUnitPrice ?? (heard.direction === "IN" && parsedSellPrice !== null ? parsedSellPrice : null);
   const sellPrice =
-    heard.direction === "IN" || !isSellPriceSpoken({ sellPrice: parsedSellPrice, isPrinted, transcript: context.transcript })
+    heard.direction === "IN" ||
+    !isSellPriceSpoken({ sellPrice: parsedSellPrice, isPrinted, transcript: context.transcript, isRevision: context.isRevision })
       ? null
       : parsedSellPrice;
   const ambiguousAmount = reading.ambiguousAmount;
@@ -841,9 +844,18 @@ function buildLine(
     unitPrice,
     lineTotal: computeLineTotal({ amount, quantity: quantity?.quantity ?? null, unitPrice }),
     priceKind: effectivePriceKind,
-    ...(sellPrice === null ? {} : { sellPrice }),
     proposedUnitConversion,
   };
+  if (sellPrice !== null) {
+    const pieceUnit =
+      proposedUnitConversion?.baseUnit ??
+      (directConversion !== undefined && line.unit !== null && isPackSizeKnown({ unitName: line.unit, baseUnit: directConversion.baseUnit })
+        ? directConversion.baseUnit
+        : null) ??
+      (itemName === null ? null : findLooseSavedUnit(saved, itemName)) ??
+      "pcs";
+    Object.assign(line, readSellPrice({ sellPrice, line, pieceUnit, transcript: isPrinted ? undefined : context.transcript }));
+  }
   // A spoken total that differs from quantity x price is a discount the owner
   // meant ("nasi 2, 25 ribu aja"). On a printed line all three are written
   // down, so a gap means one digit was misread (spec §9). A saved price is not
@@ -1037,12 +1049,50 @@ function readClausePriceKind(options: {
 const SELL_WORD_RE = /\b(?:jual|jualnya|dijual)\b/;
 const BUY_WORD_RE = /\b(?:beli|belinya|dibeli|modal|modalnya|kulakan|belanja)\b/;
 
-function isSellPriceSpoken(options: { sellPrice: number | null; isPrinted: boolean; transcript: string | undefined }): boolean {
-  const { sellPrice, isPrinted, transcript } = options;
+function isSellPriceSpoken(options: {
+  sellPrice: number | null;
+  isPrinted: boolean;
+  transcript: string | undefined;
+  isRevision: boolean;
+}): boolean {
+  const { sellPrice, isPrinted, transcript, isRevision } = options;
   if (sellPrice === null) return false;
   if (isPrinted || transcript === undefined) return true;
   const clause = findPriceClause(transcript, sellPrice);
-  return clause !== null && SELL_WORD_RE.test(clause);
+  // A correction says only what changes, so the open draft's selling price is not in it.
+  return clause === null ? isRevision : SELL_WORD_RE.test(clause);
+}
+
+// Goods bought by the dus are usually sold by the botol, so "jualnya 4 ribu" on a
+// line in dus is the price of a botol when a dus was bought for more than that.
+function readSellPrice(options: {
+  sellPrice: number;
+  line: DraftLine;
+  pieceUnit: string;
+  transcript: string | undefined;
+}): { sellPrice?: number; sellUnit?: string } {
+  const { sellPrice, line, pieceUnit, transcript } = options;
+  const namedUnit = transcript === undefined ? null : findPricedUnit({ transcript, itemName: line.itemName, amount: sellPrice, lineCount: 1 });
+  if (namedUnit !== null) {
+    const size = namedUnit === "lusin" ? null : readUnitSize(namedUnit);
+    const price = size === null ? sellPrice : toSavedUnitPrice(sellPrice, size);
+    const unit = size === null ? namedUnit : size.unit === "pcs" ? pieceUnit : size.unit;
+    return unit === line.unit ? { sellPrice: price } : { sellPrice: price, sellUnit: unit };
+  }
+  if (line.unit === null || !holdsSmallerUnits(line.unit)) {
+    return { sellPrice };
+  }
+  const boughtFor = line.unitPrice ?? computeUnitPrice(line);
+  if (boughtFor === null) {
+    // Not known yet whether 4.000 is for a dus or a botol, so it is not saved.
+    return {};
+  }
+  return sellPrice < boughtFor ? { sellPrice, sellUnit: pieceUnit } : { sellPrice };
+}
+
+function computeUnitPrice(line: DraftLine): number | null {
+  const thousandths = line.quantity === null ? 0 : toThousandths(line.quantity);
+  return line.lineTotal === null || thousandths === 0 ? null : (line.lineTotal * 1000) / thousandths;
 }
 
 type LineTexts = { quantityText: string | null; amountText: string | null };

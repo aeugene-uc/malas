@@ -80,6 +80,17 @@ void main() {
     expect(readLine(null).toJson().containsKey('priceKind'), isFalse);
   });
 
+  test('sendsTheUnitASellPriceIsFor', () {
+    final restock = DraftLine.fromJson(const {
+      'itemName': 'Sprite',
+      'unit': 'dus',
+      'sellPrice': 4000,
+      'sellUnit': 'botol',
+    });
+
+    expect(restock.toJson()['sellUnit'], 'botol');
+  });
+
   test('sendsASellPriceSaidOnAPurchaseAndNoneWhenNoneWasSaid', () {
     final restock = DraftLine.fromJson(const {
       'itemName': 'Kopi',
