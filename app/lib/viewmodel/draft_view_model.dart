@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/api_client.dart';
@@ -86,6 +88,7 @@ class DraftViewModel extends ChangeNotifier {
     _clarifications
       ..clear()
       ..addAll(readResult.clarifications);
+    _revisedKeys.addAll(_idempotencyKeys);
     _idempotencyKeys
       ..clear()
       ..addAll([for (final _ in drafts) generateIdempotencyKey()]);
@@ -229,6 +232,11 @@ class DraftViewModel extends ChangeNotifier {
   /// One key per draft, made when the draft opens, so every retry of its
   /// Simpan reuses it and the server can't record it twice.
   final List<String> _idempotencyKeys;
+
+  /// Keys of drafts a spoken correction replaced. What the phone kept under
+  /// them goes at the next Simpan, not before, so closing the app in between
+  /// still loses nothing.
+  final List<String> _revisedKeys = [];
   final List<SaveResult?> _saveResults;
 
   late DateChoice _dateChoice = _chipFor(
@@ -309,7 +317,8 @@ class DraftViewModel extends ChangeNotifier {
     draft.lines.removeAt(lineIndex);
     if (draft.lines.isEmpty) {
       drafts.removeAt(draftIndex);
-      _idempotencyKeys.removeAt(draftIndex);
+      final droppedKey = _idempotencyKeys.removeAt(draftIndex);
+      unawaited(_unsentDraftsStore?.forget([droppedKey]));
       _saveResults.removeAt(draftIndex);
       _warnings.removeWhere((warning) => warning.draftIndex == draftIndex);
       for (var index = 0; index < _warnings.length; index++) {
@@ -448,8 +457,9 @@ class DraftViewModel extends ChangeNotifier {
     ];
   }
 
-  /// Saves every draft not saved yet, in order. It stops at the first
-  /// failure; calling it again retries only the drafts still unsaved.
+  /// Saves every draft not saved yet, in order. Without signal it stops, but
+  /// an entry the server refuses does not hold back the ones after it.
+  /// Calling it again retries only the drafts still unsaved.
   Future<void> simpan() async {
     if (_isSaving) return;
     _isSaving = true;
@@ -458,24 +468,32 @@ class DraftViewModel extends ChangeNotifier {
     try {
       for (var index = 0; index < drafts.length; index++) {
         if (_saveResults[index] != null) continue;
-        _saveResults[index] = switch (editingTransactionId) {
-          final transactionId? => await _draftRepository.edit(
-            transactionId,
-            drafts[index],
-          ),
-          null => await _draftRepository.save(
-            drafts[index],
-            idempotencyKey: _idempotencyKeys[index],
-          ),
-        };
+        try {
+          _saveResults[index] = await _save(index);
+        } on ApiException catch (error) {
+          _errorMessage ??= error.message;
+          final isOffline = error.statusCode == null;
+          if (isOffline) break;
+        }
       }
-    } on ApiException catch (error) {
-      _errorMessage = error.message;
     } finally {
       _isSaving = false;
       if (!_isDisposed) notifyListeners();
       await _keepUnsavedOnThePhone();
     }
+  }
+
+  Future<SaveResult> _save(int index) {
+    return switch (editingTransactionId) {
+      final transactionId? => _draftRepository.edit(
+        transactionId,
+        drafts[index],
+      ),
+      null => _draftRepository.save(
+        drafts[index],
+        idempotencyKey: _idempotencyKeys[index],
+      ),
+    };
   }
 
   @override
@@ -509,8 +527,9 @@ class DraftViewModel extends ChangeNotifier {
         ..businessDate = draft.businessDate ?? _businessToday;
       unsaved.add(UnsentDraft(draft: pinned, idempotencyKey: idempotencyKey));
     }
-    await store.forget(savedKeys);
     if (unsaved.isNotEmpty) await store.keep(unsaved);
+    await store.forget([...savedKeys, ..._revisedKeys]);
+    _revisedKeys.clear();
   }
 }
 

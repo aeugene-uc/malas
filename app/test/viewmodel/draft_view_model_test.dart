@@ -596,6 +596,63 @@ void main() {
       expect(reopened.errorMessage, isNull);
       expect(await store.load(), isEmpty);
     });
+
+    test('aRefusedDraftDoesNotHoldBackTheOnesAfterIt', () async {
+      const keys = ['key-a', 'key-b', 'key-c'];
+      final reopened = _buildViewModel(
+        adapter..refusedKey = 'key-a',
+        drafts: _readDrafts(),
+        store: store,
+        idempotencyKeys: keys,
+        isUnsent: true,
+      );
+
+      await reopened.simpan();
+
+      expect(adapter.saveKeys, keys);
+      expect(
+        reopened.errorMessage,
+        'Catatan ini sudah disimpan dengan isi lain',
+      );
+      expect((await store.load()).single.idempotencyKey, 'key-a');
+    });
+
+    test('aDraftTheOwnerRemovesDoesNotComeBack', () async {
+      final keptViewModel = _buildViewModel(adapter, store: store);
+      adapter.failSaveNumber = 1;
+      await keptViewModel.simpan();
+      expect(await store.load(), hasLength(3));
+
+      while (keptViewModel.drafts.length > 2) {
+        keptViewModel.removeLine(draftIndex: 0, lineIndex: 0);
+      }
+      await pumpEventQueue();
+
+      final keptKeys = [
+        for (final unsent in await store.load()) unsent.idempotencyKey,
+      ];
+      expect(keptKeys, hasLength(2));
+      expect(keptKeys, isNot(contains(adapter.saveKeys.first)));
+    });
+
+    test('aSpokenCorrectionReplacesTheKeptDraftOnceItIsSaved', () async {
+      final keptViewModel = _buildViewModel(adapter, store: store);
+      adapter.failSaveNumber = 1;
+      await keptViewModel.simpan();
+
+      keptViewModel.revise(
+        AiReadResult.fromJson(
+          mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>,
+        ),
+      );
+      await pumpEventQueue();
+      expect(await store.load(), hasLength(3));
+
+      await keptViewModel.simpan();
+
+      expect(keptViewModel.isAllSaved, isTrue);
+      expect(await store.load(), isEmpty);
+    });
   });
 }
 
@@ -631,6 +688,7 @@ DraftViewModel _buildViewModel(
 class _ScriptedAdapter implements HttpClientAdapter {
   final List<String> saveKeys = [];
   int? failSaveNumber;
+  String? refusedKey;
 
   @override
   Future<ResponseBody> fetch(
@@ -644,6 +702,14 @@ class _ScriptedAdapter implements HttpClientAdapter {
         requestOptions: options,
         reason: 'offline',
       );
+    }
+    if (saveKeys.last == refusedKey) {
+      return _json(409, {
+        'error': {
+          'code': 'IDEMPOTENCY_CONFLICT',
+          'message': 'Catatan ini sudah disimpan dengan isi lain',
+        },
+      });
     }
     return _json(201, mockBodiesByRoute['POST /transactions']!);
   }
