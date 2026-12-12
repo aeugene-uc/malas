@@ -285,29 +285,64 @@ async function resolveLine(
   const { storeId, direction, line, index } = options;
   const chosenCategoryId = requireCategory(options.categories, { categoryId: line.categoryId, direction, field: `lines.${index}.categoryId` });
   const kind = direction === "IN" ? "SOLD" : "BOUGHT";
+  const effectivePriceKind: PriceKind = line.priceKind ?? (direction === "IN" ? "SELL" : "BUY");
   const found = await findItem(tx, { storeId, kind, line, field: `lines.${index}.itemId` });
-  const savedPrice = found?.savedPrice ?? null;
+  const unitConversion =
+    found !== null && line.unit !== null
+      ? await tx.itemUnitConversion.findUnique({
+          where: {
+            storeId_normalisedItemName_unitName: {
+              storeId,
+              normalisedItemName: found.normalisedName,
+              unitName: line.unit.toLowerCase(),
+            },
+          },
+        })
+      : null;
+  const isSameUnit =
+    found === null ||
+    line.unit === null ||
+    found.unit === null ||
+    line.unit.toLowerCase() === found.unit.toLowerCase();
+  const savedPrice =
+    unitConversion !== null
+      ? (effectivePriceKind === "BUY" ? unitConversion.buyPrice : unitConversion.savedPrice)
+      : isSameUnit
+        ? (found?.savedPrice ?? null)
+        : null;
   const money = saveRules.computeLineMoney(line, savedPrice);
-  const categoryId = chosenCategoryId ?? found?.categoryId ?? options.defaultCategoryId;
+  const foundCategoryId =
+    found?.categoryId != null &&
+    options.categories.some((category) => category.id === found.categoryId && category.direction === direction)
+      ? found.categoryId
+      : null;
+  const categoryId = chosenCategoryId ?? foundCategoryId ?? options.defaultCategoryId;
   const isImplausible = line.unitPrice !== null && saveRules.isPriceImplausible(line.unitPrice, savedPrice);
 
-  const effectivePriceKind: PriceKind = line.priceKind ?? (direction === "IN" ? "SELL" : "BUY");
   const isRetur = line.quantity !== null && line.quantity.startsWith("-");
 
   let item: Item | null = found;
   let isNew = false;
   if (item === null && line.itemName !== null) {
-    // §7.3: a new item is created on save and marked Baru.
+    // §7.3: a new item is created on save and marked Baru. If the opposite side
+    // already has an item with this name, inherit its trackStock (and unit when
+    // none was spoken) so stock tracking stays consistent across Jual and Beli.
+    const normalisedName = normaliseName(line.itemName);
+    const oppositeKind = kind === "SOLD" ? "BOUGHT" : "SOLD";
+    const oppositeItem = await tx.item.findUnique({
+      where: { storeId_normalisedName_kind: { storeId, normalisedName, kind: oppositeKind } },
+    });
+    const effectiveUnit = line.unit ?? oppositeItem?.unit ?? null;
     item = await tx.item.create({
       data: {
         storeId,
         name: line.itemName,
-        normalisedName: normaliseName(line.itemName),
+        normalisedName,
         kind,
         categoryId,
         savedPrice: money.unitPrice,
-        unit: line.unit,
-        trackStock: defaultTrackStock(options.businessTypes, line.unit),
+        unit: effectiveUnit,
+        trackStock: oppositeItem?.trackStock ?? defaultTrackStock(options.businessTypes, effectiveUnit),
       },
     });
     isNew = true;
@@ -366,9 +401,14 @@ async function resolveLine(
         },
       },
     });
+    const oppositeKind = item.kind === "SOLD" ? "BOUGHT" : "SOLD";
+    const oppositeItem = await tx.item.findUnique({
+      where: { storeId_normalisedName_kind: { storeId, normalisedName: item.normalisedName, kind: oppositeKind } },
+    });
     const needsOppositePrice =
       (item.kind === "SOLD" && buyToSave !== null) ||
-      (item.kind === "BOUGHT" && sellToSave !== null);
+      (item.kind === "BOUGHT" && sellToSave !== null) ||
+      oppositeItem !== null;
     if (existingConversion !== null) {
       await tx.itemUnitConversion.update({
         where: { id: existingConversion.id },
@@ -378,6 +418,8 @@ async function resolveLine(
         },
       });
     } else if (needsOppositePrice) {
+      const fallbackSell = item.kind === "SOLD" ? item.savedPrice : oppositeItem?.savedPrice ?? null;
+      const fallbackBuy = item.kind === "BOUGHT" ? item.savedPrice : oppositeItem?.savedPrice ?? null;
       await tx.itemUnitConversion.create({
         data: {
           storeId,
@@ -385,8 +427,8 @@ async function resolveLine(
           unitName,
           multiplier: 1,
           baseUnit: unitName,
-          savedPrice: sellToSave ?? (item.kind === "SOLD" ? item.savedPrice : null),
-          buyPrice: buyToSave ?? (item.kind === "BOUGHT" ? item.savedPrice : null),
+          savedPrice: sellToSave ?? fallbackSell,
+          buyPrice: buyToSave ?? fallbackBuy,
         },
       });
     }
@@ -398,8 +440,9 @@ async function resolveLine(
   return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
 }
 
-// Items are shared across Jual and Beli: match by id or normalisedName across
-// the store, preferring the matching kind if duplicates already exist.
+// Match items within the transaction's own kind (SOLD for IN, BOUGHT for OUT)
+// so a sale never attaches to a BOUGHT item or inherits an OUT category, and
+// a purchase always links to a BOUGHT item (keeping price-rise alerts working).
 async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUGHT"; line: SaveLine; field: string }): Promise<Item | null> {
   const { storeId, kind, line } = options;
   if (line.itemId !== null) {
@@ -407,17 +450,16 @@ async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUG
     if (item === null) {
       throw new ApiError({ code: "VALIDATION_FAILED", message: "Barang tidak ditemukan", fields: { [options.field]: "Barang tidak ditemukan" } });
     }
-    return item;
+    if (item.kind === kind) {
+      return item;
+    }
+    return tx.item.findUnique({ where: { storeId_normalisedName_kind: { storeId, normalisedName: item.normalisedName, kind } } });
   }
   if (line.itemName === null) {
     return null;
   }
   const normalisedName = normaliseName(line.itemName);
-  const sameKind = await tx.item.findUnique({ where: { storeId_normalisedName_kind: { storeId, normalisedName, kind } } });
-  if (sameKind !== null) {
-    return sameKind;
-  }
-  return tx.item.findFirst({ where: { storeId, normalisedName } });
+  return tx.item.findUnique({ where: { storeId_normalisedName_kind: { storeId, normalisedName, kind } } });
 }
 
 // §7.3 + #116: an item's saved price becomes the last price used for its own
@@ -432,9 +474,10 @@ async function rememberLastPrice(
   const matchesKind =
     (item.kind === "SOLD" && effectivePriceKind === "SELL") ||
     (item.kind === "BOUGHT" && effectivePriceKind === "BUY");
-  if (matchesKind && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
+  const isSameUnit = line.unit === null || item.unit === null || line.unit.toLowerCase() === item.unit.toLowerCase();
+  if (matchesKind && isSameUnit && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
     changes.savedPrice = line.unitPrice;
-  } else if (item.kind === "SOLD" && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
+  } else if (item.kind === "SOLD" && isSameUnit && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
     changes.savedPrice = line.sellPrice;
   }
   if (item.unit === null && line.unit !== null) changes.unit = line.unit;

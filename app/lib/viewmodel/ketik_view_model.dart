@@ -151,17 +151,24 @@ class KetikViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A saved item comes with its unit, its last price and its category.
+  /// A saved item comes with its unit, its last price and its category when it
+  /// belongs to the current direction. For an item saved on the opposite side
+  /// (e.g. a BOUGHT item picked on Masuk), keep only name and unit so the
+  /// server creates/matches the same-side item and uses the active category.
   void addSavedItem(Item item) {
+    final wantedKind = _direction == Direction.masuk
+        ? ItemKind.dijual
+        : ItemKind.dibeli;
+    final isSameKind = item.kind == wantedKind;
     _addLine(
       DraftLine(
-        itemId: item.id,
+        itemId: isSameKind ? item.id : null,
         itemName: titleCaseWords(item.name),
-        categoryId: item.categoryId,
+        categoryId: isSameKind ? _categoryForDirection(item.categoryId) : null,
         quantity: '1',
         unit: item.unit,
-        unitPrice: item.savedPrice,
-        lineTotal: item.savedPrice,
+        unitPrice: isSameKind ? item.savedPrice : null,
+        lineTotal: isSameKind ? item.savedPrice : null,
       ),
     );
   }
@@ -281,7 +288,7 @@ class KetikViewModel extends ChangeNotifier {
                 DraftLine(
                   itemId: line.itemId,
                   itemName: line.itemName,
-                  categoryId: line.categoryId ?? _categoryId,
+                  categoryId: _categoryForDirection(line.categoryId) ?? _categoryId,
                   quantity: line.quantity,
                   unit: line.unit,
                   unitPrice: line.unitPrice,
@@ -332,6 +339,14 @@ class KetikViewModel extends ChangeNotifier {
     final dropped = _pendingSave;
     _pendingSave = null;
     if (dropped != null) unawaited(dropped.forgetUnsent());
+  }
+
+  String? _categoryForDirection(String? candidateId) {
+    if (candidateId == null) return null;
+    for (final category in categoriesForDirection) {
+      if (category.id == candidateId) return candidateId;
+    }
+    return null;
   }
 
   /// Picked by name, not position: the server sorts categories by name, which
