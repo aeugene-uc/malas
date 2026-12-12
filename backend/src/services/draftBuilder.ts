@@ -4,7 +4,7 @@ import { defaultUnitForBusinessTypes } from "./businessProfiles.js";
 import { resolveCategory, type SavedCategory } from "./categories.js";
 import { normaliseName } from "./normaliseName.js";
 import { UNITS, hasMoneyMarker, hasMoneyWord, isUnitAlias, parseQuantity, parseRupiah, type Unit } from "./numberWords.js";
-import { isSpokenPerUnitAmount, resolveAmbiguousHarganyaAmount } from "./spokenUnitPrice.js";
+import { findPriceClause, isSpokenPerUnitAmount, isSpokenTotalAmount, resolveAmbiguousSpokenAmount } from "./spokenUnitPrice.js";
 
 // Spec §9: code converts the numbers the model heard, matches names to the
 // store's saved items and people, fills saved prices, groups lines into
@@ -160,14 +160,26 @@ export type DraftClarificationOption = {
   label: string;
   value: string;
   categoryId: string | null;
+  // Satuan/total card: the unit price this choice sets (null for Total).
+  unitPrice?: number | null;
+  // priceTarget: the line this choice puts the spoken amount on.
+  targetDraftIndex?: number;
+  targetLineIndex?: number;
 };
 
+// Every key after options is additive, so an older app still opens the draft.
 export type DraftClarification = {
   draftIndex: number;
   lineIndex: number;
-  field: ClarificationField;
+  field: ClarificationField | "priceTarget";
   question: string;
   options: DraftClarificationOption[];
+  // The option already applied to the line.
+  selectedValue?: string;
+  // "rupiah": the app shows a number field instead of options.
+  inputKind?: "rupiah";
+  // priceTarget: the amount the owner said.
+  amount?: number;
 };
 
 export type BuiltDrafts = { drafts: Draft[]; warnings: DraftWarning[]; clarifications: DraftClarification[] };
@@ -187,7 +199,14 @@ type BuildOptions = {
   saved?: SavedRecords;
   // Raw spoken transcript for deterministic per-unit price disambiguation (#122).
   transcript?: string;
+  // True when the transcript corrects open drafts, where "jadi" means "becomes".
+  isRevision?: boolean;
+  // A bare price said into open drafts, and those drafts' lines (#1021 rule 5).
+  openDraftPrice?: OpenDraftPrice;
 };
+
+export type OpenDraftLine = { itemName: string | null; direction: "IN" | "OUT"; unitPrice: number | null; lineTotal: number | null };
+export type OpenDraftPrice = { amount: number; reading: SpokenReading; currentLines: OpenDraftLine[] };
 
 const LOW_CONFIDENCE = 0.6;
 const NOTHING_SAVED: SavedRecords = { itemsByKey: new Map(), personIdsByName: new Map() };
@@ -201,9 +220,9 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
   const lineTargetByHeardIndex = new Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>();
-  const promotedPerUnitHeardIndices = new Set<number>();
-  const forcedAmbiguousHeardIndices = new Set<number>();
+  const ambiguousPrices: { draftIndex: number; lineIndex: number; price: AmbiguousPrice }[] = [];
   const documentDate = readDocumentDate(document?.date ?? null, todayBusinessDate);
+  const priceOverrides = planOpenDraftPrice(heardLines, options.openDraftPrice);
 
   for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
     const heard = heardLines[heardIndex] as HeardLine;
@@ -214,25 +233,28 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
       draftIndexByKey.set(key, draftIndex);
     }
     const draft = drafts[draftIndex] as Draft;
-    const { line, unclearFields, promotedPerUnit, forcedAmbiguousPrice } = buildLine(heard, {
+    const priceOverride = priceOverrides.byHeardIndex.get(heardIndex);
+    const { line, unclearFields, ambiguousPrice } = buildLine(heard, {
       isPrinted,
       saved,
       ...(options.transcript === undefined ? {} : { transcript: options.transcript }),
       lineCount: heardLines.length,
+      isRevision: options.isRevision === true,
+      ...(priceOverride === undefined ? {} : { priceOverride }),
     });
-    if (promotedPerUnit) {
-      promotedPerUnitHeardIndices.add(heardIndex);
-    }
-    if (forcedAmbiguousPrice) {
-      forcedAmbiguousHeardIndices.add(heardIndex);
-    }
     draft.lines.push(line);
     const lineIndex = draft.lines.length - 1;
     lineTargetByHeardIndex.set(heardIndex, { draftIndex, lineIndex, direction: heard.direction });
+    if (ambiguousPrice !== null) {
+      ambiguousPrices.push({ draftIndex, lineIndex, price: ambiguousPrice });
+    }
     const hasFutureDateOffset = documentDate === null && heard.dateOffset > 0;
     if (unclearFields.length > 0 || heard.confidence < LOW_CONFIDENCE || hasFutureDateOffset) {
       warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex, lineIndex });
     }
+  }
+  if (!isPrinted) {
+    alignPackBaseUnits(drafts, options.transcript);
   }
 
   for (const draft of drafts) {
@@ -243,65 +265,176 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     warnings.push({ ...buildWarning("UNCLEAR_READ"), draftIndex: 0, lineIndex: 0 });
   }
   addPayments(drafts, heardLines, draftIndexByKey, todayBusinessDate, warnings);
-  const baseClarifications = buildClarifications(options.heardClarifications ?? [], lineTargetByHeardIndex, saved.categories ?? []);
+  // Rule 6: code asks for every voice price, so the model's own price choices,
+  // which may be invented, are dropped.
+  const heardClarifications = (options.heardClarifications ?? []).filter((c) => isPrinted || c.field !== "lineTotal");
+  const priceTargetClarification = buildPriceTargetClarification(priceOverrides, lineTargetByHeardIndex, drafts);
+  const targetedLineKeys = new Set(priceTargetClarification?.options.map((option) => option.value) ?? []);
   const clarifications = [
-    ...baseClarifications,
-    ...buildAmbiguousPriceClarifications(
-      heardLines,
-      drafts,
-      lineTargetByHeardIndex,
-      baseClarifications,
-      promotedPerUnitHeardIndices,
-      forcedAmbiguousHeardIndices,
-    ),
+    ...buildClarifications(heardClarifications, lineTargetByHeardIndex, saved.categories ?? []),
+    ...ambiguousPrices.map((entry) => buildSatuanTotalCard(drafts, entry)),
+    ...(isPrinted ? [] : buildMissingPriceQuestions(drafts, targetedLineKeys)),
+    ...(priceTargetClarification === null ? [] : [priceTargetClarification]),
     ...buildUnitConversionClarifications(drafts, saved.unitConversionsByKey),
   ];
   return { drafts, warnings, clarifications };
 }
 
-function buildAmbiguousPriceClarifications(
-  heardLines: HeardLine[],
+// Rule 3: the line is already filled with the chosen reading; the card lets the
+// owner switch with one tap and never blocks Simpan.
+function buildSatuanTotalCard(
   drafts: Draft[],
-  lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number; direction: "IN" | "OUT" }>,
-  existing: DraftClarification[],
-  promotedPerUnitHeardIndices: Set<number>,
-  forcedAmbiguousHeardIndices: Set<number>,
-): DraftClarification[] {
+  entry: { draftIndex: number; lineIndex: number; price: AmbiguousPrice },
+): DraftClarification {
+  const line = drafts[entry.draftIndex]?.lines[entry.lineIndex] as DraftLine;
+  const { spokenAmount, isTotalChosen } = entry.price;
+  const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount }) ?? spokenAmount;
+  const unitLabel = line.unit ?? "satuan";
+  return {
+    draftIndex: entry.draftIndex,
+    lineIndex: entry.lineIndex,
+    field: "lineTotal",
+    question: `${formatRupiahLabel(spokenAmount)} itu harga per ${unitLabel}?`,
+    selectedValue: String(isTotalChosen ? spokenAmount : perUnitTotal),
+    options: [
+      { label: `Per ${unitLabel}`, value: String(perUnitTotal), unitPrice: spokenAmount, categoryId: null },
+      { label: "Total", value: String(spokenAmount), unitPrice: null, categoryId: null },
+    ],
+  };
+}
+
+// Rule 6: no price heard means a number field, never suggested amounts. With a
+// quantity above 1 the owner types the price of one unit.
+function buildMissingPriceQuestions(drafts: Draft[], targetedLineKeys: Set<string>): DraftClarification[] {
   const result: DraftClarification[] = [];
-  for (let heardIndex = 0; heardIndex < heardLines.length; heardIndex++) {
-    const heard = heardLines[heardIndex] as HeardLine;
-    const isForcedAmbiguous = forcedAmbiguousHeardIndices.has(heardIndex);
-    if (!isForcedAmbiguous && (heard.priceAmbiguous !== true || promotedPerUnitHeardIndices.has(heardIndex))) continue;
-    const target = lineTargetByHeardIndex.get(heardIndex);
-    if (target === undefined) continue;
-    if (existing.some((c) => c.draftIndex === target.draftIndex && c.lineIndex === target.lineIndex && c.field === "lineTotal")) {
-      continue;
-    }
-    const line = drafts[target.draftIndex]?.lines[target.lineIndex];
-    if (line === undefined || line.quantity === null || line.lineTotal === null || line.lineTotal <= 0) continue;
-    if (toThousandths(line.quantity) <= 1000) continue;
-    // Handle both amountText / forced-ambiguous total and fallback unitPriceText.
-    const spokenAmount = isForcedAmbiguous || heard.unitPriceText === null ? line.lineTotal : line.unitPrice;
-    if (spokenAmount === null || spokenAmount <= 0) continue;
-    const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount });
-    if (perUnitTotal === null || perUnitTotal === spokenAmount) continue;
-    const unitLabel = line.unit ?? "satuan";
+  drafts.forEach((draft, draftIndex) => {
+    draft.lines.forEach((line, lineIndex) => {
+      if (line.lineTotal !== null || targetedLineKeys.has(`${draftIndex}:${lineIndex}`)) return;
+      result.push({
+        draftIndex,
+        lineIndex,
+        field: "lineTotal",
+        inputKind: "rupiah",
+        question: missingPriceQuestion(line),
+        options: [],
+      });
+    });
+  });
+  return result;
+}
+
+function missingPriceQuestion(line: DraftLine): string {
+  const itemText = line.itemName === null ? "" : ` ${line.itemName}`;
+  if (line.quantity !== null && toThousandths(line.quantity) > 1000) {
+    return `Berapa harga per ${line.unit ?? "satuan"}${itemText}?`;
+  }
+  if (line.quantity !== null) {
     const qtyText = line.unit === null ? line.quantity : `${line.quantity} ${line.unit}`;
-    const itemText = line.itemName === null ? "" : ` ${line.itemName}`;
-    const rpAmount = formatRupiahLabel(spokenAmount);
-    const rpPerUnitTotal = formatRupiahLabel(perUnitTotal);
-    result.push({
-      draftIndex: target.draftIndex,
-      lineIndex: target.lineIndex,
-      field: "lineTotal",
-      question: `${rpAmount} itu total ${qtyText}${itemText} atau harga per ${unitLabel}?`,
-      options: [
-        { label: `Total ${rpAmount}`, value: String(spokenAmount), categoryId: null },
-        { label: `${rpAmount}/${unitLabel} (Total ${rpPerUnitTotal})`, value: String(perUnitTotal), categoryId: null },
-      ],
+    return `Berapa harga ${qtyText}${itemText}?`;
+  }
+  return line.itemName === null ? "Berapa harganya?" : `Berapa harga${itemText}?`;
+}
+
+type PlannedOpenDraftPrice = {
+  byHeardIndex: Map<number, PriceOverride>;
+  // Heard lines whose open line has no price, when there are two or more.
+  targetHeardIndices: number[];
+  amount: number | null;
+};
+
+// Rule 5: a bare "harganya X" into open drafts goes to the one line with no
+// price. Priced lines keep their price whatever the model returned. With two
+// or more unpriced lines, nothing changes and the owner picks the line.
+function planOpenDraftPrice(heardLines: HeardLine[], openDraftPrice: OpenDraftPrice | undefined): PlannedOpenDraftPrice {
+  const byHeardIndex = new Map<number, PriceOverride>();
+  if (openDraftPrice === undefined) {
+    return { byHeardIndex, targetHeardIndices: [], amount: null };
+  }
+  const unpricedCount = openDraftPrice.currentLines.filter((line) => line.lineTotal === null).length;
+  const usedCurrentIndices = new Set<number>();
+  const targetHeardIndices: number[] = [];
+  heardLines.forEach((heard, heardIndex) => {
+    const currentIndex = openDraftPrice.currentLines.findIndex(
+      (current, index) =>
+        !usedCurrentIndices.has(index) &&
+        current.direction === heard.direction &&
+        normaliseName(current.itemName ?? "") === normaliseName(heard.name ?? ""),
+    );
+    if (currentIndex === -1) return;
+    usedCurrentIndices.add(currentIndex);
+    const current = openDraftPrice.currentLines[currentIndex] as OpenDraftLine;
+    if (current.lineTotal !== null || unpricedCount === 0) {
+      byHeardIndex.set(heardIndex, { kind: "keep", unitPrice: current.unitPrice, lineTotal: current.lineTotal });
+    } else if (unpricedCount === 1) {
+      byHeardIndex.set(heardIndex, { kind: "spoken", amount: openDraftPrice.amount, reading: openDraftPrice.reading });
+    } else {
+      byHeardIndex.set(heardIndex, { kind: "keep", unitPrice: null, lineTotal: null });
+      targetHeardIndices.push(heardIndex);
+    }
+  });
+  return { byHeardIndex, targetHeardIndices, amount: openDraftPrice.amount };
+}
+
+function buildPriceTargetClarification(
+  planned: PlannedOpenDraftPrice,
+  lineTargetByHeardIndex: Map<number, { draftIndex: number; lineIndex: number }>,
+  drafts: Draft[],
+): DraftClarification | null {
+  if (planned.amount === null || planned.targetHeardIndices.length < 2) {
+    return null;
+  }
+  const options: DraftClarificationOption[] = [];
+  for (const heardIndex of planned.targetHeardIndices) {
+    const target = lineTargetByHeardIndex.get(heardIndex);
+    const line = target === undefined ? undefined : drafts[target.draftIndex]?.lines[target.lineIndex];
+    if (target === undefined || line === undefined) continue;
+    const qtyText = line.quantity === null ? null : line.unit === null ? line.quantity : `${line.quantity} ${line.unit}`;
+    const name = line.itemName ?? "Tanpa nama";
+    options.push({
+      label: qtyText === null ? name : `${name} (${qtyText})`,
+      value: `${target.draftIndex}:${target.lineIndex}`,
+      targetDraftIndex: target.draftIndex,
+      targetLineIndex: target.lineIndex,
+      categoryId: null,
     });
   }
-  return result;
+  const first = options[0];
+  if (first === undefined || options.length < 2) {
+    return null;
+  }
+  return {
+    draftIndex: first.targetDraftIndex as number,
+    lineIndex: first.targetLineIndex as number,
+    field: "priceTarget",
+    question: `${formatRupiahLabel(planned.amount)} itu harga barang yang mana?`,
+    amount: planned.amount,
+    options,
+  };
+}
+
+// "1 dus isi 6" defaults to pcs, but when the same read sells or buys that
+// item in botol, the pack holds botol (#1021).
+function alignPackBaseUnits(drafts: Draft[], transcript: string | undefined): void {
+  if (transcript !== undefined && /\b(?:pcs|pieces|biji|buah)\b/i.test(transcript)) return;
+  const lines = drafts.flatMap((draft) => draft.lines);
+  for (const line of lines) {
+    const proposed = line.proposedUnitConversion;
+    if (proposed === null || proposed.baseUnit !== "pcs" || line.itemName === null) continue;
+    const baseUnit = findLooseUnitOfItem(lines, line.itemName, proposed.unit);
+    if (baseUnit !== null) {
+      line.proposedUnitConversion = { ...proposed, baseUnit };
+    }
+  }
+}
+
+function findLooseUnitOfItem(lines: DraftLine[], itemName: string, packUnit: string): string | null {
+  const name = normaliseName(itemName);
+  for (const other of lines) {
+    const unit = other.unit?.toLowerCase() ?? null;
+    if (other.itemName === null || normaliseName(other.itemName) !== name || unit === null) continue;
+    if (unit !== packUnit && unit !== "pcs" && !BUNDLE_UNIT_SET.has(unit)) return unit;
+  }
+  return null;
 }
 
 function formatRupiahLabel(amount: number): string {
@@ -313,6 +446,7 @@ function buildUnitConversionClarifications(
   unitConversionsByKey?: Map<string, SavedUnitConversion>,
 ): DraftClarification[] {
   const result: DraftClarification[] = [];
+  const allLines = drafts.flatMap((draft) => draft.lines);
   for (let draftIndex = 0; draftIndex < drafts.length; draftIndex++) {
     const draft = drafts[draftIndex] as Draft;
     for (let lineIndex = 0; lineIndex < draft.lines.length; lineIndex++) {
@@ -322,15 +456,16 @@ function buildUnitConversionClarifications(
       const unitLower = line.unit.toLowerCase();
       if (!BUNDLE_UNIT_SET.has(unitLower)) continue;
       if (unitConversionsByKey?.has(unitConversionKey(line.itemName, unitLower))) continue;
+      const baseUnit = findLooseUnitOfItem(allLines, line.itemName, unitLower) ?? "pcs";
       result.push({
         draftIndex,
         lineIndex,
         field: "unitConversion",
         question: `1 ${unitLower} ${line.itemName} isi berapa?`,
         options: [
-          { label: "6 pcs", value: "6", categoryId: null },
-          { label: "12 pcs", value: "12", categoryId: null },
-          { label: "24 pcs", value: "24", categoryId: null },
+          { label: `6 ${baseUnit}`, value: "6", categoryId: null },
+          { label: `12 ${baseUnit}`, value: "12", categoryId: null },
+          { label: `24 ${baseUnit}`, value: "24", categoryId: null },
         ],
       });
     }
@@ -440,10 +575,28 @@ function startDraft(
 
 // A field the model gave but code could not turn into a number is unclear: it
 // stays null and the line is flagged, never guessed (spec §7.3).
+type LineContext = {
+  isPrinted: boolean;
+  saved: SavedRecords;
+  transcript?: string;
+  lineCount: number;
+  isRevision: boolean;
+  priceOverride?: PriceOverride;
+};
+
+// What an open-draft price correction does to one line (#1021 rule 5).
+export type PriceOverride =
+  | { kind: "keep"; unitPrice: number | null; lineTotal: number | null }
+  | { kind: "spoken"; amount: number; reading: SpokenReading };
+
+export type SpokenReading = "unit" | "total" | "ambiguous";
+
+type AmbiguousPrice = { spokenAmount: number; isTotalChosen: boolean };
+
 function buildLine(
   heard: HeardLine,
-  context: { isPrinted: boolean; saved: SavedRecords; transcript?: string; lineCount: number },
-): { line: DraftLine; unclearFields: string[]; promotedPerUnit: boolean; forcedAmbiguousPrice: boolean } {
+  context: LineContext,
+): { line: DraftLine; unclearFields: string[]; ambiguousPrice: AmbiguousPrice | null } {
   const { isPrinted, saved } = context;
   const unclearFields: string[] = [];
   const sameDirSavedItem = heard.name === null ? undefined : saved.itemsByKey.get(savedItemKey(heard.direction, heard.name));
@@ -476,45 +629,19 @@ function buildLine(
   const quantity = convert(quantityText, parseQuantity, "quantity", unclearFields);
   let heardUnitPrice = convert(heard.unitPriceText, parseRupiah, "unitPrice", unclearFields);
   let amount = convert(amountText, parseRupiah, "amount", unclearFields);
-  let promotedPerUnit = false;
-  let forcedAmbiguousPrice = false;
-  const harganyaCandidate = heardUnitPrice ?? amount;
-  const resolvedHarganyaAmount =
-    !isPrinted &&
-    context.transcript !== undefined &&
-    quantity !== null &&
-    toThousandths(quantity.quantity) > 1000 &&
-    harganyaCandidate !== null
-      ? resolveAmbiguousHarganyaAmount({
-          transcript: context.transcript,
-          itemName,
-          quantity: quantity.quantity,
-          amount: harganyaCandidate,
-          lineCount: context.lineCount,
-        })
-      : null;
-  if (resolvedHarganyaAmount !== null) {
-    heardUnitPrice = null;
-    amount = resolvedHarganyaAmount;
-    forcedAmbiguousPrice = true;
-  } else if (
-    !isPrinted &&
-    context.transcript !== undefined &&
-    heardUnitPrice === null &&
-    amount !== null &&
-    quantity !== null &&
-    isSpokenPerUnitAmount({
-      transcript: context.transcript,
-      itemName,
-      quantity: quantity.quantity,
-      amount,
-      lineCount: context.lineCount,
-    })
-  ) {
-    heardUnitPrice = amount;
-    amount = null;
-    promotedPerUnit = true;
-  }
+  const spokenUnit = quantity?.unit ?? readUnit(heard.unit) ?? heard.unit?.toLowerCase() ?? null;
+  const reading = readSpokenPrice({
+    heard,
+    quantity: quantity?.quantity ?? null,
+    heardUnitPrice,
+    amount,
+    itemName,
+    unit: spokenUnit,
+    isPrinted,
+    context,
+  });
+  heardUnitPrice = reading.heardUnitPrice;
+  amount = reading.amount;
   const resolvedCategory = resolveCategory({
     direction: heard.direction,
     savedCategoryId: sameDirSavedItem?.categoryId ?? null,
@@ -540,7 +667,9 @@ function buildLine(
   // conversion (e.g. 1 dus = 24 pcs, Jual 75.000 / Beli 64.000). Respect an
   // explicit priceKind ("SELL" / "BUY") when spoken, otherwise follow direction.
   // Never copy the base pcs price onto a bundle unit line.
-  const effectivePriceKind: PriceKind = heard.priceKind ?? (heard.direction === "IN" ? "SELL" : "BUY");
+  const effectivePriceKind: PriceKind =
+    readClausePriceKind({ heard, price: heardUnitPrice ?? amount ?? reading.ambiguousAmount, isPrinted, transcript: context.transcript }) ??
+    (heard.direction === "IN" ? "SELL" : "BUY");
   const directConversion =
     itemName !== null && resolvedUnit !== null
       ? saved.unitConversionsByKey?.get(unitConversionKey(itemName, resolvedUnit))
@@ -574,8 +703,27 @@ function buildLine(
   const parsedSellPrice = heard.sellPriceText == null ? null : parseRupiah(heard.sellPriceText);
   const effectiveHeardUnitPrice =
     heardUnitPrice ?? (heard.direction === "IN" && parsedSellPrice !== null ? parsedSellPrice : null);
-  const sellPrice = heard.direction === "IN" ? null : parsedSellPrice;
-  const unitPrice = effectiveHeardUnitPrice ?? savedUnitPrice;
+  const sellPrice =
+    heard.direction === "IN" || !isSellPriceSpoken({ sellPrice: parsedSellPrice, isPrinted, transcript: context.transcript })
+      ? null
+      : parsedSellPrice;
+  const ambiguousPrice =
+    reading.ambiguousAmount === null || quantity === null
+      ? null
+      : chooseAmbiguousReading({ spokenAmount: reading.ambiguousAmount, quantity: quantity.quantity, savedUnitPrice });
+  if (ambiguousPrice !== null) {
+    amount = ambiguousPrice.isTotalChosen ? ambiguousPrice.spokenAmount : null;
+  }
+  // Rule 1: with quantity 1 the satuan and the total are the same figure. With
+  // no quantity there is no unit to price, so a saved price is not filled in.
+  const isSingleUnitTotal = !isPrinted && amount !== null && quantity !== null && toThousandths(quantity.quantity) === 1000;
+  const isQuantityless = !isPrinted && amount !== null && quantity === null;
+  const unitPrice =
+    ambiguousPrice !== null
+      ? ambiguousPrice.isTotalChosen
+        ? null
+        : ambiguousPrice.spokenAmount
+      : effectiveHeardUnitPrice ?? (isSingleUnitTotal ? amount : isQuantityless ? null : savedUnitPrice);
   const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
@@ -606,7 +754,115 @@ function buildLine(
   if (isPrinted && isBareSmallAmount) {
     unclearFields.push("amount");
   }
-  return { line, unclearFields, promotedPerUnit, forcedAmbiguousPrice };
+  if (context.priceOverride?.kind === "keep") {
+    line.unitPrice = context.priceOverride.unitPrice;
+    line.lineTotal = context.priceOverride.lineTotal;
+  }
+  return { line, unclearFields, ambiguousPrice };
+}
+
+type SpokenPriceReading = { heardUnitPrice: number | null; amount: number | null; ambiguousAmount: number | null };
+
+// Rules 2 and 3 of #1021: explicit satuan or total words decide at once; a
+// quantity above 1 with "harganya X" or a bare X is ambiguous and asks.
+function readSpokenPrice(options: {
+  heard: HeardLine;
+  quantity: string | null;
+  heardUnitPrice: number | null;
+  amount: number | null;
+  itemName: string | null;
+  unit: string | null;
+  isPrinted: boolean;
+  context: LineContext;
+}): SpokenPriceReading {
+  const { heard, quantity, heardUnitPrice, amount, itemName, unit, isPrinted, context } = options;
+  const override = context.priceOverride;
+  if (override?.kind === "spoken") {
+    if (override.reading === "unit") return { heardUnitPrice: override.amount, amount: null, ambiguousAmount: null };
+    if (override.reading === "total") return { heardUnitPrice: null, amount: override.amount, ambiguousAmount: null };
+    const isAboveOne = quantity !== null && toThousandths(quantity) > 1000;
+    return isAboveOne
+      ? { heardUnitPrice: null, amount: null, ambiguousAmount: override.amount }
+      : { heardUnitPrice: null, amount: override.amount, ambiguousAmount: null };
+  }
+  const candidate = heardUnitPrice ?? amount;
+  if (isPrinted || candidate === null || quantity === null) {
+    return { heardUnitPrice, amount, ambiguousAmount: null };
+  }
+  const isAboveOne = toThousandths(quantity) > 1000;
+  const transcript = context.transcript;
+  if (transcript === undefined) {
+    // Without a transcript only the model's own flag can say the price is unclear.
+    const isModelAmbiguous = isAboveOne && heard.priceAmbiguous === true;
+    return isModelAmbiguous ? { heardUnitPrice: null, amount: null, ambiguousAmount: candidate } : { heardUnitPrice, amount, ambiguousAmount: null };
+  }
+  const spoken = { transcript, itemName, quantity, unit, lineCount: context.lineCount, isRevision: context.isRevision };
+  if (isSpokenTotalAmount({ ...spoken, amount: candidate })) {
+    return { heardUnitPrice: null, amount: candidate, ambiguousAmount: null };
+  }
+  if (isAboveOne) {
+    const ambiguousAmount = resolveAmbiguousSpokenAmount({ ...spoken, amount: candidate });
+    if (ambiguousAmount !== null) {
+      return { heardUnitPrice: null, amount: null, ambiguousAmount };
+    }
+  }
+  if (heardUnitPrice === null && amount !== null && isSpokenPerUnitAmount({ ...spoken, amount })) {
+    return { heardUnitPrice: amount, amount: null, ambiguousAmount: null };
+  }
+  if (isAboveOne && heard.priceAmbiguous === true && heardUnitPrice === null) {
+    return { heardUnitPrice: null, amount: null, ambiguousAmount: candidate };
+  }
+  return { heardUnitPrice, amount, ambiguousAmount: null };
+}
+
+// Rule 3: a new item reads X as the price of one unit. An item with a saved
+// price for this unit takes whichever reading lands closer to that price.
+function chooseAmbiguousReading(options: {
+  spokenAmount: number;
+  quantity: string;
+  savedUnitPrice: number | null;
+}): AmbiguousPrice {
+  const { spokenAmount, quantity, savedUnitPrice } = options;
+  if (savedUnitPrice === null) {
+    return { spokenAmount, isTotalChosen: false };
+  }
+  const unitPriceIfTotal = (spokenAmount * 1000) / toThousandths(quantity);
+  const isTotalChosen = Math.abs(unitPriceIfTotal - savedUnitPrice) < Math.abs(spokenAmount - savedUnitPrice);
+  return { spokenAmount, isTotalChosen };
+}
+
+// Rule 4: buy or sell comes from the clause the price sits in. A selling price
+// on a purchase counts only after "jual" or "jualnya".
+function readClausePriceKind(options: {
+  heard: HeardLine;
+  price: number | null;
+  isPrinted: boolean;
+  transcript: string | undefined;
+}): PriceKind | null {
+  const { heard, price, isPrinted, transcript } = options;
+  if (heard.priceKind === null || isPrinted || transcript === undefined || price === null) {
+    return heard.priceKind;
+  }
+  const clause = findPriceClause(transcript, price);
+  if (clause === null) {
+    return heard.priceKind;
+  }
+  const isSellWord = SELL_WORD_RE.test(clause);
+  const isBuyWord = BUY_WORD_RE.test(clause);
+  if (heard.priceKind === "SELL" && heard.direction === "OUT" && !isSellWord) return null;
+  if (heard.priceKind === "BUY" && heard.direction === "IN" && !isBuyWord) return null;
+  return heard.priceKind;
+}
+
+const SELL_WORD_RE = /\b(?:jual|jualnya|dijual)\b/;
+const BUY_WORD_RE = /\b(?:beli|belinya|dibeli|modal|modalnya|kulakan|belanja)\b/;
+
+function isSellPriceSpoken(options: { sellPrice: number | null; isPrinted: boolean; transcript: string | undefined }): boolean {
+  const { sellPrice, isPrinted, transcript } = options;
+  if (sellPrice === null) return false;
+  if (isPrinted || transcript === undefined) return true;
+  const clause = findPriceClause(transcript, sellPrice);
+  return clause !== null && SELL_WORD_RE.test(clause);
 }
 
 type LineTexts = { quantityText: string | null; amountText: string | null };

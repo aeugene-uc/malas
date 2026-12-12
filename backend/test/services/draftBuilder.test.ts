@@ -720,19 +720,6 @@ test("preservesSavedItemBaseUnitLikeLusinAndHonorsPriceKindAndProposedUnitConver
   assert.equal(duplicate.drafts[0]?.lines[0]?.proposedUnitConversion, null);
 });
 
-test("buildsCodeComputedLineTotalClarificationWhenPriceAmbiguous", () => {
-  const { drafts, clarifications } = build([
-    heard({ direction: "OUT", name: "gula", quantityText: "2 kg", amountText: "30 ribu", priceAmbiguous: true }),
-  ]);
-  assert.equal(drafts[0]?.lines[0]?.lineTotal, 30_000);
-  const priceClarification = clarifications.find((c) => c.field === "lineTotal");
-  assert.ok(priceClarification, "expected code-computed lineTotal clarification");
-  assert.deepEqual(
-    priceClarification.options.map((o) => o.value),
-    ["30000", "60000"],
-  );
-});
-
 test("keepsOpenUnitsAsSpokenAndCanonicalisesKiloToKg", () => {
   const { drafts } = build([
     heard({ direction: "IN", name: "kopi susu", quantityText: "3", unit: "gelas", unitPriceText: "15 ribu" }),
@@ -766,18 +753,6 @@ test("defaultsPriceKindFromDirectionAndParsesPairedSellPrice", () => {
   assert.deepEqual([outLine?.priceKind, outLine?.unitPrice, outLine?.lineTotal, outLine?.sellPrice], ["BUY", 10_000, 100_000, 15_000]);
   assert.deepEqual([inLine?.priceKind, inLine?.unitPrice, inLine?.lineTotal, inLine?.sellPrice], ["SELL", 5_000, 10_000, undefined]);
   assert.equal("sellPrice" in (inLine ?? {}), false);
-});
-
-test("buildsAmbiguousPriceClarificationEvenWhenModelUsesUnitPriceText", () => {
-  const { clarifications } = build([
-    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", amountText: null, priceAmbiguous: true }),
-  ]);
-  const priceClarification = clarifications.find((c) => c.field === "lineTotal");
-  assert.ok(priceClarification, "expected fallback code-computed lineTotal clarification");
-  assert.deepEqual(
-    priceClarification.options.map((o) => o.value),
-    ["30000", "60000"],
-  );
 });
 
 test("promotesSellPriceTextToUnitPriceOnInSalesLines", () => {
@@ -869,136 +844,268 @@ test("deterministicallyReadsHargaAfterQuantityAsPerUnitPriceEvenWhenModelPutsItI
   }
 });
 
-test("keepsSpokenTotalsAndMultiLineNonMarkedAmountsUntouched", () => {
-  // Total qualifiers ("total harga", "harga total", "semuanya", "aja") and bare
-  // ambiguous utterances ("beli gula 2 kilo 30 ribu") must NOT be promoted.
-  const nonPerUnit = [
-    { transcript: "jual kopi susu 5 gelas total harga 60 ribu", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
-    { transcript: "jual kopi susu 5 gelas harga total 60 ribu", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
-    { transcript: "jual kopi susu 5 gelas harga 60 ribu semuanya", name: "kopi susu", qty: "5", unit: "gelas", amount: "60 ribu", wantTotal: 60_000 },
-    { transcript: "nasi 2, 25 ribu aja", name: "nasi", qty: "2", unit: null, amount: "25 ribu", wantTotal: 25_000 },
-    { transcript: "beli gula 2 kilo 30 ribu", name: "gula", qty: "2", unit: "kg", amount: "30 ribu", wantTotal: 30_000 },
-    { transcript: "beli gula 2 kilo, harganya 30 ribu", name: "gula", qty: "2", unit: "kg", amount: "30 ribu", wantTotal: 30_000 },
+// #1021: code decides satuan or total; a question never blocks Simpan.
+function voice(options: { lines: HeardLine[]; transcript: string; saved?: SavedRecords; isRevision?: boolean; openDraftPrice?: Parameters<typeof buildDrafts>[0]["openDraftPrice"] }) {
+  return buildDrafts({
+    heardLines: options.lines,
+    source: "VOICE",
+    inputId: "in-1021",
+    todayBusinessDate: today,
+    transcript: options.transcript,
+    ...(options.saved === undefined ? {} : { saved: options.saved }),
+    ...(options.isRevision === undefined ? {} : { isRevision: options.isRevision }),
+    ...(options.openDraftPrice === undefined ? {} : { openDraftPrice: options.openDraftPrice }),
+  });
+}
+
+function priceCards(built: ReturnType<typeof buildDrafts>) {
+  return built.clarifications.filter((c) => c.field === "lineTotal" && c.inputKind === undefined);
+}
+
+test("fillsGulaHarganyaAsSatuanWithACardWhateverTheModelReturned", () => {
+  const modelVariants = [
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", priceAmbiguous: false }),
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu", priceAmbiguous: false }),
+    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "60 ribu", priceAmbiguous: false }),
   ];
-  for (const sample of nonPerUnit) {
-    const built = buildDrafts({
-      heardLines: [heard({ direction: "IN", name: sample.name, quantityText: sample.qty, unit: sample.unit, amountText: sample.amount })],
-      source: "VOICE",
-      inputId: "in-total",
-      todayBusinessDate: today,
+  for (const variant of modelVariants) {
+    const built = voice({ lines: [variant], transcript: "beli gula 2 kilo, harganya 30 ribu" });
+    const line = built.drafts[0]?.lines[0];
+    assert.deepEqual([line?.unitPrice, line?.lineTotal, built.drafts[0]?.total], [30_000, 60_000, 60_000]);
+    assert.deepEqual(priceCards(built), [
+      {
+        draftIndex: 0,
+        lineIndex: 0,
+        field: "lineTotal",
+        question: "Rp 30.000 itu harga per kg?",
+        selectedValue: "60000",
+        options: [
+          { label: "Per kg", value: "60000", unitPrice: 30_000, categoryId: null },
+          { label: "Total", value: "30000", unitPrice: null, categoryId: null },
+        ],
+      },
+    ]);
+  }
+});
+
+test("asksSatuanOrTotalForABareAmountAfterAQuantity", () => {
+  const bare = voice({
+    lines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu", priceAmbiguous: true })],
+    transcript: "beli gula 2 kilo 30 ribu",
+  });
+  assert.deepEqual([bare.drafts[0]?.lines[0]?.unitPrice, bare.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
+  assert.equal(priceCards(bare).length, 1);
+
+  const noTranscript = build([heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", priceAmbiguous: true })]);
+  assert.deepEqual([noTranscript.drafts[0]?.lines[0]?.unitPrice, noTranscript.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
+  assert.equal(priceCards(noTranscript)[0]?.selectedValue, "60000");
+});
+
+test("picksTheReadingCloserToTheSavedPriceForThatUnit", () => {
+  const savedAt = (savedPrice: number): SavedRecords => ({
+    itemsByKey: new Map([[savedItemKey("OUT", "gula"), { id: "item-gula", categoryId: null, unit: "kg", savedPrice }]]),
+    personIdsByName: new Map(),
+  });
+  const line = heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu" });
+  const nearTotal = voice({ lines: [line], transcript: "beli gula 2 kilo harganya 30 ribu", saved: savedAt(16_000) });
+  assert.deepEqual([nearTotal.drafts[0]?.lines[0]?.unitPrice, nearTotal.drafts[0]?.lines[0]?.lineTotal], [null, 30_000]);
+  assert.equal(priceCards(nearTotal)[0]?.selectedValue, "30000");
+
+  const nearSatuan = voice({ lines: [line], transcript: "beli gula 2 kilo harganya 30 ribu", saved: savedAt(28_000) });
+  assert.deepEqual([nearSatuan.drafts[0]?.lines[0]?.unitPrice, nearSatuan.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
+  assert.equal(priceCards(nearSatuan)[0]?.selectedValue, "60000");
+});
+
+test("letsExplicitTotalAndSatuanWordsDecideWithoutACard", () => {
+  const totals = [
+    { transcript: "jual kopi susu 5 gelas total harga 60 ribu", amount: "60 ribu", want: 60_000 },
+    { transcript: "jual kopi susu 5 gelas harga total 60 ribu", amount: "60 ribu", want: 60_000 },
+    { transcript: "jual kopi susu 5 gelas harga 60 ribu semuanya", amount: "60 ribu", want: 60_000 },
+    { transcript: "jual kopi susu 5 gelas 60 ribu aja", amount: "60 ribu", want: 60_000 },
+    { transcript: "jual kopi susu 5 gelas jadi 75 ribu", amount: "75 ribu", want: 75_000 },
+  ];
+  for (const sample of totals) {
+    const built = voice({
+      lines: [heard({ name: "kopi susu", quantityText: "5", unit: "gelas", unitPriceText: sample.amount, priceAmbiguous: true })],
       transcript: sample.transcript,
     });
-    assert.deepEqual(
-      [built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal],
-      [null, sample.wantTotal],
-      sample.transcript,
-    );
+    assert.deepEqual([built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal], [null, sample.want], sample.transcript);
+    assert.deepEqual(priceCards(built), [], sample.transcript);
   }
+  const perUnit = [
+    "jual kopi susu 5 gelas harga 15 ribu",
+    "jual kopi susu 5 gelas masing-masing 15 ribu",
+    "jual kopi susu 5 gelas 15 ribu per gelas",
+    "jual kopi susu 5 gelas @ 15 ribu",
+    "jual kopi susu 5 gelas 15 ribu satunya",
+  ];
+  for (const transcript of perUnit) {
+    const built = voice({ lines: [heard({ name: "kopi susu", quantityText: "5", unit: "gelas", amountText: "15 ribu" })], transcript });
+    assert.deepEqual([built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal], [15_000, 75_000], transcript);
+    assert.deepEqual(priceCards(built), [], transcript);
+  }
+});
 
-  // Multi-line isolation: only the line preceded by "harga 15 ribu" is promoted,
-  // even when another line has the exact same numeric amount without a marker.
-  const multi = buildDrafts({
+test("readsJadiAsBecomesInACorrectionButAsTotalInANewRead", () => {
+  const es = (amountText: string) => heard({ name: "es teh", quantityText: "2", unit: "gelas", amountText });
+  const perGelas = voice({ lines: [es("6 ribu")], transcript: "harganya jadi 6 ribu per gelas", isRevision: true });
+  assert.deepEqual([perGelas.drafts[0]?.lines[0]?.unitPrice, perGelas.drafts[0]?.lines[0]?.lineTotal], [6_000, 12_000]);
+  assert.deepEqual(priceCards(perGelas), []);
+
+  const becomes = voice({ lines: [es("20 ribu")], transcript: "harganya jadi 20 ribu", isRevision: true });
+  assert.deepEqual([becomes.drafts[0]?.lines[0]?.unitPrice, becomes.drafts[0]?.lines[0]?.lineTotal], [20_000, 40_000]);
+  assert.equal(priceCards(becomes).length, 1);
+
+  const bareJadi = voice({ lines: [es("20 ribu")], transcript: "es tehnya jadi 20 ribu", isRevision: true });
+  assert.equal(priceCards(bareJadi).length, 1);
+});
+
+test("fillsBothPricesForQuantityOneAndOnlyTheTotalWithNoQuantity", () => {
+  const saved: SavedRecords = {
+    itemsByKey: new Map([[savedItemKey("OUT", "gas"), { id: "item-gas", categoryId: null, unit: null, savedPrice: 22_000 }]]),
+    personIdsByName: new Map(),
+  };
+  const one = voice({ lines: [heard({ direction: "OUT", name: "aqua", quantityText: "1", unit: "dus", amountText: "20 ribu" })], transcript: "beli aqua 1 dus 20 ribu" });
+  assert.deepEqual([one.drafts[0]?.lines[0]?.unitPrice, one.drafts[0]?.lines[0]?.lineTotal], [20_000, 20_000]);
+  assert.deepEqual(priceCards(one), []);
+
+  const none = voice({ lines: [heard({ direction: "OUT", name: "gas", amountText: "25 ribu" })], transcript: "beli gas 25 ribu", saved });
+  assert.deepEqual([none.drafts[0]?.lines[0]?.unitPrice, none.drafts[0]?.lines[0]?.lineTotal], [null, 25_000]);
+});
+
+test("readsEugenesAquaSentenceWithBuyPriceFromItsOwnClauseAndBotolPack", () => {
+  const built = voice({
+    lines: [
+      heard({
+        direction: "OUT",
+        name: "aqua",
+        quantityText: "1",
+        unit: "dus",
+        amountText: "Rp20.000",
+        priceKind: "SELL",
+        sellPriceText: "Rp20.000",
+        proposedUnitConversion: { unit: "dus", equals: 6, baseUnit: "pcs" },
+      }),
+      heard({ direction: "IN", name: "aqua", quantityText: "2", unit: "botol", amountText: "Rp3.000" }),
+    ],
+    transcript: "tadi aku beli aqua 1 dus isi 6 harganya Rp20.000 terus aku jual 2 botol harganya Rp3.000",
+  });
+  const outLine = built.drafts.find((d) => d.direction === "OUT")?.lines[0];
+  const inLine = built.drafts.find((d) => d.direction === "IN")?.lines[0];
+  assert.deepEqual([outLine?.priceKind, outLine?.unitPrice, outLine?.lineTotal, "sellPrice" in (outLine ?? {})], ["BUY", 20_000, 20_000, false]);
+  assert.deepEqual(outLine?.proposedUnitConversion, { unit: "dus", equals: 6, baseUnit: "botol" });
+  assert.deepEqual([inLine?.unitPrice, inLine?.lineTotal], [3_000, 6_000]);
+  assert.deepEqual(priceCards(built).map((c) => c.question), ["Rp 3.000 itu harga per botol?"]);
+});
+
+test("asksANumberFieldWhenNoPriceWasHeardAndDropsTheModelsInventedChoices", () => {
+  const built = buildDrafts({
     heardLines: [
-      heard({ direction: "IN", name: "kopi susu", quantityText: "5", unit: "gelas", amountText: "15 ribu" }),
-      heard({ direction: "IN", name: "es teh", quantityText: "3", unit: "gelas", amountText: "15 ribu" }),
+      heard({ direction: "OUT", name: "aqua", quantityText: "1", unit: "dus", proposedUnitConversion: { unit: "dus", equals: 6, baseUnit: "pcs" } }),
+      heard({ direction: "IN", name: "aqua", quantityText: "2", unit: "botol", amountText: "Rp3.000" }),
+      heard({ direction: "IN", name: "es teh", quantityText: "3", unit: "gelas" }),
+    ],
+    heardClarifications: [
+      { lineIndex: 0, field: "lineTotal", question: "Berapa?", options: [{ label: "Rp 30.000", value: "30000" }, { label: "Rp 36.000", value: "36000" }] },
     ],
     source: "VOICE",
-    inputId: "in-multi",
+    inputId: "in-no-price",
     todayBusinessDate: today,
+    transcript: "tadi aku beli aqua 1 dus isi 6 harganya terus aku jual 2 botol harganya Rp3.000, es teh 3 gelas",
+  });
+  const questions = built.clarifications.filter((c) => c.inputKind === "rupiah");
+  assert.deepEqual(
+    questions.map((c) => [c.question, c.options]),
+    [
+      ["Berapa harga 1 dus aqua?", []],
+      ["Berapa harga per gelas es teh?", []],
+    ],
+  );
+  assert.equal(built.clarifications.some((c) => c.options.some((o) => o.value === "30000" || o.value === "36000")), false);
+  assert.equal(built.drafts.find((d) => d.direction === "OUT")?.lines[0]?.proposedUnitConversion?.baseUnit, "botol");
+  const packQuestion = built.clarifications.find((c) => c.field === "unitConversion");
+  assert.equal(packQuestion, undefined);
+});
+
+test("putsABarePriceCorrectionOnTheOneUnpricedLineAndKeepsPricedLines", () => {
+  const built = voice({
+    lines: [
+      heard({ direction: "OUT", name: "aqua", quantityText: "1", unit: "dus" }),
+      heard({ direction: "IN", name: "aqua", quantityText: "2", unit: "botol", amountText: "20 ribu" }),
+    ],
+    transcript: "harganya 20 ribu",
+    isRevision: true,
+    openDraftPrice: {
+      amount: 20_000,
+      reading: "ambiguous",
+      currentLines: [
+        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null },
+        { itemName: "aqua", direction: "IN", unitPrice: 3_000, lineTotal: 6_000 },
+      ],
+    },
+  });
+  const outLine = built.drafts.find((d) => d.direction === "OUT")?.lines[0];
+  const inLine = built.drafts.find((d) => d.direction === "IN")?.lines[0];
+  assert.deepEqual([outLine?.unitPrice, outLine?.lineTotal], [20_000, 20_000]);
+  assert.deepEqual([inLine?.unitPrice, inLine?.lineTotal], [3_000, 6_000]);
+  assert.deepEqual(built.clarifications.filter((c) => c.field !== "unitConversion"), []);
+});
+
+test("asksWhichItemWhenABarePriceCorrectionFitsSeveralUnpricedLines", () => {
+  const built = voice({
+    lines: [
+      heard({ direction: "OUT", name: "aqua", quantityText: "1", unit: "dus", amountText: "20 ribu" }),
+      heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg" }),
+    ],
+    transcript: "harganya 20 ribu",
+    isRevision: true,
+    openDraftPrice: {
+      amount: 20_000,
+      reading: "ambiguous",
+      currentLines: [
+        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null },
+        { itemName: "gula", direction: "OUT", unitPrice: null, lineTotal: null },
+      ],
+    },
+  });
+  assert.deepEqual(built.drafts[0]?.lines.map((l) => l.lineTotal), [null, null]);
+  assert.deepEqual(built.clarifications.filter((c) => c.field !== "unitConversion"), [
+    {
+      draftIndex: 0,
+      lineIndex: 0,
+      field: "priceTarget",
+      question: "Rp 20.000 itu harga barang yang mana?",
+      amount: 20_000,
+      options: [
+        { label: "aqua (1 dus)", value: "0:0", targetDraftIndex: 0, targetLineIndex: 0, categoryId: null },
+        { label: "gula (2 kg)", value: "0:1", targetDraftIndex: 0, targetLineIndex: 1, categoryId: null },
+      ],
+    },
+  ]);
+});
+
+test("keepsV27AtSeventyFiveThousandAndCardsOnlyTheBareLine", () => {
+  const built = voice({
+    lines: [
+      heard({ name: "kopi susu", quantityText: "5", unit: "gelas", amountText: "15 ribu" }),
+      heard({ name: "es teh", quantityText: "3", unit: "gelas", amountText: "15 ribu" }),
+    ],
     transcript: "jual kopi susu 5 gelas harga 15 ribu, es teh 3 gelas 15 ribu",
   });
   assert.deepEqual(
-    multi.drafts[0]?.lines.map((l) => [l.itemName, l.unitPrice, l.lineTotal]),
+    built.drafts[0]?.lines.map((l) => [l.itemName, l.unitPrice, l.lineTotal]),
     [
       ["kopi susu", 15_000, 75_000],
-      ["es teh", null, 15_000],
+      ["es teh", 15_000, 45_000],
     ],
   );
+  assert.deepEqual(priceCards(built).map((c) => c.lineIndex), [1]);
 });
 
-test("doesNotPromoteHarganyaAndSupportsSixTokenSpokenAmounts", () => {
-  const gulaHarganya = buildDrafts({
-    heardLines: [
-      heard({
-        direction: "OUT",
-        name: "gula",
-        quantityText: "2",
-        unit: "kg",
-        amountText: "30 ribu",
-        priceAmbiguous: true,
-      }),
-    ],
-    source: "VOICE",
-    inputId: "in-harganya",
-    todayBusinessDate: today,
-    transcript: "beli gula 2 kilo, harganya 30 ribu",
-  });
-  assert.deepEqual([gulaHarganya.drafts[0]?.lines[0]?.unitPrice, gulaHarganya.drafts[0]?.lines[0]?.lineTotal], [null, 30_000]);
-  assert.equal(gulaHarganya.clarifications.some((c) => c.field === "lineTotal"), true);
-
-  const sixToken = buildDrafts({
-    heardLines: [
-      heard({
-        direction: "IN",
-        name: "kue",
-        quantityText: "2",
-        unit: "loyang",
-        amountText: "seratus dua puluh lima ribu",
-      }),
-    ],
-    source: "VOICE",
-    inputId: "in-six-token",
-    todayBusinessDate: today,
+test("readsSixTokenSpokenAmountsAfterHarga", () => {
+  const built = voice({
+    lines: [heard({ name: "kue", quantityText: "2", unit: "loyang", amountText: "seratus dua puluh lima ribu" })],
     transcript: "jual kue 2 loyang harga seratus dua puluh lima ribu",
   });
-  assert.deepEqual([sixToken.drafts[0]?.lines[0]?.unitPrice, sixToken.drafts[0]?.lines[0]?.lineTotal], [125_000, 250_000]);
-});
-
-test("forcesAmbiguousTotalAndClarificationForHarganyaAfterQuantityEvenWhenModelSetsUnitPrice", () => {
-  // Exact #963 Haiku failure mode: model put "30 ribu" into unitPriceText with
-  // priceAmbiguous: false on "beli gula 2 kilo, harganya 30 ribu".
-  const modelVariants = [
-    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", amountText: null, priceAmbiguous: false }),
-    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: null, amountText: "30 ribu", priceAmbiguous: false }),
-    // Even if a model pre-multiplies 2 x 30 ribu into amountText "60 ribu", code recovers 30.000 and asks.
-    heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: null, amountText: "60 ribu", priceAmbiguous: false }),
-  ];
-  for (const variant of modelVariants) {
-    const built = buildDrafts({
-      heardLines: [variant],
-      source: "VOICE",
-      inputId: "in-harganya-force",
-      todayBusinessDate: today,
-      transcript: "beli gula 2 kilo, harganya 30 ribu",
-    });
-    const line = built.drafts[0]?.lines[0];
-    assert.deepEqual([line?.unitPrice, line?.lineTotal, built.drafts[0]?.total], [null, 30_000, 30_000]);
-    const clarification = built.clarifications.find((c) => c.field === "lineTotal");
-    assert.ok(clarification, "expected deterministic lineTotal clarification for harganya");
-    assert.deepEqual(
-      clarification.options.map((o) => o.value),
-      ["30000", "60000"],
-    );
-  }
-
-  // Explicit per-unit suffix or total qualifier on "harganya" stays unambiguous.
-  const perKilo = buildDrafts({
-    heardLines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu" })],
-    source: "VOICE",
-    inputId: "in-harganya-per-kilo",
-    todayBusinessDate: today,
-    transcript: "beli gula 2 kilo, harganya 30 ribu per kilo",
-  });
-  assert.deepEqual([perKilo.drafts[0]?.lines[0]?.unitPrice, perKilo.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
-  assert.deepEqual(perKilo.clarifications.filter((c) => c.field === "lineTotal"), []);
-
-  const totalAja = buildDrafts({
-    heardLines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu" })],
-    source: "VOICE",
-    inputId: "in-harganya-aja",
-    todayBusinessDate: today,
-    transcript: "beli gula 2 kilo, harganya 30 ribu aja",
-  });
-  assert.deepEqual([totalAja.drafts[0]?.lines[0]?.unitPrice, totalAja.drafts[0]?.lines[0]?.lineTotal], [null, 30_000]);
-  assert.deepEqual(totalAja.clarifications.filter((c) => c.field === "lineTotal"), []);
+  assert.deepEqual([built.drafts[0]?.lines[0]?.unitPrice, built.drafts[0]?.lines[0]?.lineTotal], [125_000, 250_000]);
 });
