@@ -12,6 +12,7 @@ class _RecordingStoreRepository extends StoreRepository {
   _RecordingStoreRepository() : super(buildApiClient(baseUrl: ''));
 
   final List<Map<String, Object?>> savedConversions = [];
+  final List<String> deletedItemIds = [];
   final List<Item> _items = [
     const Item(
       id: 'item-aqua',
@@ -27,6 +28,9 @@ class _RecordingStoreRepository extends StoreRepository {
 
   @override
   Future<List<Item>> fetchItems() async => List.of(_items);
+
+  @override
+  Future<void> deleteItem(String itemId) async => deletedItemIds.add(itemId);
 
   @override
   Future<List<UnitConversion>> fetchUnitConversions() async =>
@@ -196,4 +200,51 @@ void main() {
       );
     },
   );
+
+  testWidgets('asksBeforeDeletingAnItemBecauseOldEntriesLoseItsName', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+
+    final repository = _RecordingStoreRepository();
+    final viewModel = ItemsViewModel(storeRepository: repository);
+    await viewModel.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider.value(
+          value: viewModel,
+          child: const ItemsView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aqua'));
+    await tester.pumpAndSettle();
+
+    Future<void> tapDelete() async {
+      await tester.ensureVisible(find.text('Hapus barang'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hapus barang'));
+      await tester.pumpAndSettle();
+    }
+
+    await tapDelete();
+    expect(find.text('Hapus Aqua?'), findsOneWidget);
+    expect(
+      find.text('Nama "Aqua" juga hilang dari catatan lama.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Batal').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Aqua?'), findsNothing);
+    expect(repository.deletedItemIds, isEmpty);
+
+    await tapDelete();
+    await tester.tap(find.widgetWithText(LipButton, 'Hapus'));
+    await tester.pumpAndSettle();
+    expect(repository.deletedItemIds, ['item-aqua']);
+    expect(find.text('Aqua'), findsNothing);
+  });
 }
