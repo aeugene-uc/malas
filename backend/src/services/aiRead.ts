@@ -82,7 +82,13 @@ function findOpenDraftPrice(transcript: string, currentDrafts: CurrentDraftInput
     return null;
   }
   const currentLines = currentDrafts.flatMap((draft) =>
-    draft.lines.map((line) => ({ itemName: line.itemName, direction: draft.direction, unitPrice: line.unitPrice, lineTotal: line.lineTotal })),
+    draft.lines.map((line) => ({
+      itemName: line.itemName,
+      direction: draft.direction,
+      unitPrice: line.unitPrice,
+      lineTotal: line.lineTotal,
+      pack: line.unitMultiplier === null ? null : { size: line.unitMultiplier, baseUnit: line.unitBaseUnit ?? "pcs" },
+    })),
   );
   return { ...barePrice, currentLines };
 }

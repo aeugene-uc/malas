@@ -79,15 +79,19 @@ export function findPricedUnit(options: Pick<SpokenUnitPriceOptions, "transcript
       minQtyExclusive: 0,
       matchesAmount: (parsed, _qty, target) => parsed === target,
       findMarkerStart: (before, after, spanStart) => {
-        const afterMatch = after.match(PER_UNIT_AFTER_RE);
         const beforeMatch = before.match(PER_UNIT_BEFORE_RE);
-        const unitWord = afterMatch?.[1] ?? afterMatch?.[2] ?? beforeMatch?.[1] ?? beforeMatch?.[2];
-        pricedUnit = unitWord?.replace(/nya$/, "") ?? null;
+        pricedUnit = readPricedUnitWord(after) ?? beforeMatch?.[1]?.replace(/nya$/, "") ?? beforeMatch?.[2] ?? null;
         return pricedUnit === null ? null : spanStart;
       },
     },
   );
   return pricedUnit;
+}
+
+// "per botolnya" and "sebiji" name the botol and the biji.
+function readPricedUnitWord(textAfterPrice: string): string | null {
+  const match = textAfterPrice.match(PER_UNIT_AFTER_RE);
+  return (match?.[1] ?? match?.[2])?.replace(/nya$/, "") ?? null;
 }
 
 // True when the transcript says the amount is the whole line ("25 ribu aja",
@@ -155,12 +159,17 @@ export function resolveAmbiguousSpokenAmount(options: AmbiguousAmountOptions): n
 }
 
 const BARE_CORRECTION_RE =
-  /^(harganya|harga)?\s*(?:jadi\s+)?(.+?)\s*(per\s+[a-z]+|satunya|masing[- ]masing|aja|saja|total|totalnya|semuanya)?\s*[.!]?$/;
+  /^(harganya|harga)?\s*(?:jadi\s+)?(.+?)\s*(per\s+[a-z]+|se(?:kilo|kg|ons|liter|lusin|biji|buah)|satunya|masing[- ]masing|aja|saja|total|totalnya|semuanya)?\s*[.!]?$/;
 const MIN_CORRECTION_PRICE = 500;
 
 // A correction that is only a price ("harganya 20 ribu", "harganya jadi 20 ribu
-// per dus"), naming no item, and how to read it (#1021 rule 5).
-export function readBareCorrectionPrice(transcript: string): { amount: number; reading: "unit" | "total" | "ambiguous" } | null {
+// per dus"), naming no item, and how to read it (#1021 rule 5). pricedUnit is
+// the botol in "3 ribu per botol", which can differ from the line's dus.
+// "each" is "satunya", which does not say each what.
+export type SpokenReading = "unit" | "each" | "total" | "ambiguous";
+export type BareCorrectionPrice = { amount: number; reading: SpokenReading; pricedUnit: string | null };
+
+export function readBareCorrectionPrice(transcript: string): BareCorrectionPrice | null {
   const match = transcript.trim().toLowerCase().match(BARE_CORRECTION_RE);
   const amountText = match?.[2];
   if (match === null || amountText === undefined) {
@@ -173,9 +182,11 @@ export function readBareCorrectionPrice(transcript: string): { amount: number; r
   const qualifier = match[3] ?? null;
   if (qualifier === null) {
     // Rule 2: "harga X" is the price of one unit; "harganya X" is ambiguous.
-    return { amount, reading: match[1] === "harga" ? "unit" : "ambiguous" };
+    return { amount, reading: match[1] === "harga" ? "unit" : "ambiguous", pricedUnit: null };
   }
-  return { amount, reading: SUFFIX_UNIT_MARKER_RE.test(qualifier) ? "unit" : "total" };
+  const pricedUnit = readPricedUnitWord(qualifier);
+  const reading = pricedUnit !== null ? "unit" : EACH_AFTER_RE.test(qualifier) ? "each" : "total";
+  return { amount, reading, pricedUnit };
 }
 
 function isTotalMarked(options: { before: string; after: string; isRevision: boolean }): boolean {

@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { readBareCorrectionPrice, resolveAmbiguousSpokenAmount } from "../../src/services/spokenUnitPrice.js";
 
 test("readsACorrectionThatIsOnlyAPriceAndHowToReadIt", () => {
-  assert.deepEqual(readBareCorrectionPrice("harganya Rp20.000"), { amount: 20_000, reading: "ambiguous" });
-  assert.deepEqual(readBareCorrectionPrice("harganya jadi 20 ribu"), { amount: 20_000, reading: "ambiguous" });
-  assert.deepEqual(readBareCorrectionPrice("harganya 6 ribu per gelas"), { amount: 6_000, reading: "unit" });
-  assert.deepEqual(readBareCorrectionPrice("20 ribu aja"), { amount: 20_000, reading: "total" });
-  assert.deepEqual(readBareCorrectionPrice("harga 20 ribu"), { amount: 20_000, reading: "unit" });
+  assert.deepEqual(readBareCorrectionPrice("harganya Rp20.000"), { amount: 20_000, reading: "ambiguous", pricedUnit: null });
+  assert.deepEqual(readBareCorrectionPrice("harganya jadi 20 ribu"), { amount: 20_000, reading: "ambiguous", pricedUnit: null });
+  assert.deepEqual(readBareCorrectionPrice("harganya 6 ribu per gelas"), { amount: 6_000, reading: "unit", pricedUnit: "gelas" });
+  assert.deepEqual(readBareCorrectionPrice("3 ribu sebiji"), { amount: 3_000, reading: "unit", pricedUnit: "biji" });
+  assert.deepEqual(readBareCorrectionPrice("2 ribu satunya"), { amount: 2_000, reading: "each", pricedUnit: null });
+  assert.deepEqual(readBareCorrectionPrice("20 ribu aja"), { amount: 20_000, reading: "total", pricedUnit: null });
+  assert.deepEqual(readBareCorrectionPrice("harga 20 ribu"), { amount: 20_000, reading: "unit", pricedUnit: null });
 });
 
 test("ignoresACorrectionThatNamesAnItemOrHasNoPrice", () => {

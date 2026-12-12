@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HeardLine } from "../../src/ai/readPrompt.js";
+import { readBareCorrectionPrice } from "../../src/services/spokenUnitPrice.js";
 import { buildDrafts, formatStoreCatalogContext, savedItemKey, unitConversionKey, type PrintedDocument, type SavedRecords } from "../../src/services/draftBuilder.js";
 
 const today = "2026-11-12";
@@ -704,15 +705,24 @@ test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
     ["4", "lusin", 40000, 160000],
   );
 
-  // When the item has NO saved lusin unit, fallback still converts "4 lusin" -> "48 pcs".
-  const fallback = buildDrafts({
-    heardLines: [heard({ direction: "IN", name: "Es Teh", quantityText: "4 lusin", unit: null })],
-    source: "VOICE",
-    inputId: "in-10",
-    todayBusinessDate: "2026-12-07",
-    saved,
-  });
-  assert.deepEqual([fallback.drafts[0]?.lines[0]?.quantity, fallback.drafts[0]?.lines[0]?.unit], ["48", "pcs"]);
+});
+
+test("asksThePricePerLusinUnlessOnlyAPieceHasASavedPrice", () => {
+  const sellFourLusin = (savedPiecePrice: number | null) => {
+    const built = voice({
+      lines: [heard({ direction: "IN", name: "Es Teh", quantityText: "4 lusin" })],
+      transcript: "jual es teh 4 lusin",
+      saved: {
+        itemsByKey: new Map([[savedItemKey("IN", "Es Teh"), { id: "item-teh", categoryId: null, unit: "pcs", savedPrice: savedPiecePrice }]]),
+        personIdsByName: new Map(),
+      },
+    });
+    const line = built.drafts[0]?.lines[0];
+    const questions = built.clarifications.filter((card) => card.field === "lineTotal").map((card) => card.question);
+    return [line?.quantity, line?.unit, line?.lineTotal, ...questions];
+  };
+  assert.deepEqual(sellFourLusin(null), ["4", "lusin", null, "Berapa harga per lusin Es Teh?"]);
+  assert.deepEqual(sellFourLusin(3_000), ["48", "pcs", 144_000]);
 });
 
 test("asksForThePriceInsteadOfUsingTheOneSavedForAnotherUnit", () => {
@@ -1007,6 +1017,7 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
     personIdsByName: new Map(),
   };
   assert.deepEqual(buy({ transcript: "beli cabe 3 lusin 2 ribu sebiji", quantityText: "3 lusin", price: "2 ribu", saved: boughtPerLusin }), ["3", "lusin", 24_000, 72_000]);
+  assert.deepEqual(buy({ transcript: "beli cabe 24 biji 20 ribu per lusin", quantityText: "24 biji", price: "20 ribu" }), ["24", "pcs", 1_667, 40_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 3 ons 18 ribu per ons", quantityText: "3", unit: "ons", price: "18 ribu" }), ["0.3", "kg", 180_000, 54_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 1 kilo harga per ons 9 ribu", quantityText: "1 kilo", price: "9 ribu" }), ["1", "kg", 90_000, 90_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 500 gram 60 ribu per kilo", quantityText: "500 gram", price: "60 ribu" }), ["0.5", "kg", 60_000, 30_000]);
@@ -1301,9 +1312,10 @@ test("putsABarePriceCorrectionOnTheOneUnpricedLineAndKeepsPricedLines", () => {
     openDraftPrice: {
       amount: 20_000,
       reading: "ambiguous",
+      pricedUnit: null,
       currentLines: [
-        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null },
-        { itemName: "aqua", direction: "IN", unitPrice: 3_000, lineTotal: 6_000 },
+        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null, pack: null },
+        { itemName: "aqua", direction: "IN", unitPrice: 3_000, lineTotal: 6_000, pack: null },
       ],
     },
   });
@@ -1312,6 +1324,48 @@ test("putsABarePriceCorrectionOnTheOneUnpricedLineAndKeepsPricedLines", () => {
   assert.deepEqual([outLine?.unitPrice, outLine?.lineTotal], [20_000, 20_000]);
   assert.deepEqual([inLine?.unitPrice, inLine?.lineTotal], [3_000, 6_000]);
   assert.deepEqual(built.clarifications.filter((c) => c.field !== "unitConversion"), []);
+});
+
+test("readsABarePriceCorrectionInTheUnitItNames", () => {
+  const correct = (options: { said: string; quantity: string; unit: string; pack?: { size: number; baseUnit: string } }) => {
+    const { said, quantity, unit, pack } = options;
+    const built = voice({
+      lines: [heard({ direction: "OUT", name: "aqua", quantityText: quantity, unit })],
+      transcript: said,
+      isRevision: true,
+      openDraftPrice: {
+        ...readBareCorrectionPrice(said)!,
+        currentLines: [{ itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null, pack: pack ?? null }],
+      },
+    });
+    const line = built.drafts[0]?.lines[0];
+    const questions = built.clarifications.filter((card) => card.field === "lineTotal").map((card) => card.question);
+    return [line?.quantity, line?.unit, line?.lineTotal, ...questions];
+  };
+
+  const dus = { quantity: "2", unit: "dus" };
+  assert.deepEqual(correct({ ...dus, said: "harganya 3 ribu per botol", pack: { size: 24, baseUnit: "botol" } }), ["2", "dus", 144_000]);
+  assert.deepEqual(correct({ ...dus, said: "harganya 3 ribu per botol" }), ["2", "dus", null, "Berapa harga per dus aqua?"]);
+  assert.deepEqual(correct({ ...dus, said: "harganya 60 ribu per dus" }), ["2", "dus", 120_000]);
+  assert.deepEqual(correct({ quantity: "0.5", unit: "kg", said: "harganya 8 ribu per ons" }), ["0.5", "kg", 40_000]);
+  assert.deepEqual(correct({ quantity: "0.5", unit: "kg", said: "harga 8 ribu" }), ["0.5", "kg", null, "Rp 8.000 itu harga per kg atau total?"]);
+  assert.deepEqual(correct({ quantity: "3", unit: "lusin", said: "2 ribu sebiji" }), ["36", "pcs", 72_000]);
+  assert.deepEqual(correct({ quantity: "3", unit: "lusin", said: "2 ribu satunya" }), ["3", "lusin", null, "Rp 2.000 itu harga per lusin atau per pcs?"]);
+  assert.deepEqual(correct({ quantity: "3", unit: "lusin", said: "harganya 24 ribu per lusin" }), ["3", "lusin", 72_000]);
+});
+
+test("asksEachPriceWhenTheUnitNamedFitsNoneOfTheUnpricedLines", () => {
+  const built = voice({
+    lines: [heard({ direction: "OUT", name: "aqua", quantityText: "1", unit: "dus" }), heard({ direction: "OUT", name: "teh", quantityText: "2", unit: "dus" })],
+    transcript: "harganya 3 ribu per botol",
+    isRevision: true,
+    openDraftPrice: {
+      ...readBareCorrectionPrice("harganya 3 ribu per botol")!,
+      currentLines: ["aqua", "teh"].map((itemName) => ({ itemName, direction: "OUT" as const, unitPrice: null, lineTotal: null, pack: null })),
+    },
+  });
+  const questions = built.clarifications.filter((card) => card.field !== "unitConversion").map((card) => card.question);
+  assert.deepEqual(questions, ["Berapa harga 1 dus aqua?", "Berapa harga per dus teh?"]);
 });
 
 test("asksWhichItemWhenABarePriceCorrectionFitsSeveralUnpricedLines", () => {
@@ -1325,9 +1379,10 @@ test("asksWhichItemWhenABarePriceCorrectionFitsSeveralUnpricedLines", () => {
     openDraftPrice: {
       amount: 20_000,
       reading: "ambiguous",
+      pricedUnit: null,
       currentLines: [
-        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null },
-        { itemName: "gula", direction: "OUT", unitPrice: null, lineTotal: null },
+        { itemName: "aqua", direction: "OUT", unitPrice: null, lineTotal: null, pack: null },
+        { itemName: "gula", direction: "OUT", unitPrice: null, lineTotal: null, pack: null },
       ],
     },
   });

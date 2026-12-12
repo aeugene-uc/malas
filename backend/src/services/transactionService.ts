@@ -371,7 +371,7 @@ async function resolveLine(
   if (packSize !== null && packSize > 0 && item !== null && effectiveUnit !== null) {
     const unitName = effectiveUnit.toLowerCase();
     const trimmedBase = line.unitBaseUnit?.trim().toLowerCase() ?? "";
-    const baseUnit = trimmedBase.length > 0 ? trimmedBase : "pcs";
+    const baseUnit = trimmedBase.length > 0 ? trimmedBase : ((await findLooseUnit(tx, item)) ?? "pcs");
     const unitKey = { storeId, normalisedItemName: item.normalisedName, unitName };
     const savedRow = await tx.itemUnitConversion.findUnique({ where: { storeId_normalisedItemName_unitName: unitKey } });
     const isPackSizeNew = savedRow === null || !draftBuilder.isPackSizeKnown(savedRow);
@@ -443,6 +443,13 @@ async function resolveLine(
   if (isImplausible) warningCodes.push("PRICE_IMPLAUSIBLE");
   if (money.hasNoPrice || (item !== null && money.unitPrice === null && item.savedPrice === null)) warningCodes.push("ITEM_NO_PRICE");
   return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
+}
+
+// What the item is counted in when loose, bought or sold: telur in butir.
+async function findLooseUnit(tx: Tx, item: Item): Promise<string | null> {
+  const items = await tx.item.findMany({ where: { storeId: item.storeId, normalisedName: item.normalisedName } });
+  const units = items.map((each) => each.unit?.toLowerCase()).filter((unit) => unit !== undefined);
+  return units.find((unit) => !draftBuilder.holdsSmallerUnits(unit)) ?? null;
 }
 
 // The price of a dus says nothing about the price of a botol.
