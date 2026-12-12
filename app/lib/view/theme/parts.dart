@@ -141,27 +141,37 @@ enum TagTone {
 }
 
 class TagChip extends StatelessWidget {
-  const TagChip(this.label, {super.key, this.tone = TagTone.netral});
+  const TagChip(
+    this.label, {
+    super.key,
+    this.tone = TagTone.netral,
+    this.isShownInFull = false,
+  });
 
   final String label;
   final TagTone tone;
 
+  /// See [EntryRow.isShownInFull].
+  final bool isShownInFull;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 24,
+      constraints: const BoxConstraints(minHeight: 24),
       padding: const EdgeInsets.symmetric(horizontal: MalasSpace.s8),
       decoration: BoxDecoration(
         color: tone.fill,
         borderRadius: BorderRadius.circular(MalasRadius.xs),
       ),
-      // widthFactor 1: the tag hugs its label instead of filling the row.
+      // Both factors 1: the tag hugs its label instead of filling the row, and
+      // grows with a large font instead of cutting the letters.
       child: Center(
         widthFactor: 1,
+        heightFactor: 1,
         child: Text(
           label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: isShownInFull ? null : 1,
+          overflow: isShownInFull ? null : TextOverflow.ellipsis,
           style: MalasText.labelTag.copyWith(color: tone.text),
         ),
       ),
@@ -182,6 +192,7 @@ class EntryRow extends StatelessWidget {
     this.tags = const [],
     this.trailing,
     this.onTap,
+    this.isShownInFull = false,
   });
 
   final String title;
@@ -193,14 +204,46 @@ class EntryRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// For what the owner checks before Simpan: on a small phone with a large
+  /// font a cut name hides a wrong item. The text wraps, and the money moves
+  /// below it when the two don't fit side by side.
+  final bool isShownInFull;
+
   @override
   Widget build(BuildContext context) {
     final meta = this.meta;
     final trailing = this.trailing;
     // A row that opens a detail keeps to one line, since the detail shows
     // it in full. A row with nowhere to go wraps instead (#110).
-    final maxLines = onTap == null ? null : 1;
-    final overflow = onTap == null ? null : TextOverflow.ellipsis;
+    final isWrapping = onTap == null || isShownInFull;
+    final maxLines = isWrapping ? null : 1;
+    final overflow = isWrapping ? null : TextOverflow.ellipsis;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: maxLines,
+          overflow: overflow,
+          style: MalasText.titleItem,
+        ),
+        if (meta != null)
+          Text(
+            meta,
+            maxLines: maxLines,
+            overflow: overflow,
+            style: MalasText.bodySecondary,
+          ),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: MalasSpace.s4),
+          Wrap(
+            spacing: MalasSpace.s4,
+            runSpacing: MalasSpace.s4,
+            children: tags,
+          ),
+        ],
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -214,36 +257,15 @@ class EntryRow extends StatelessWidget {
             children: [
               CategoryTile(tone: tone, icon: icon),
               const SizedBox(width: MalasSpace.s12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: maxLines,
-                      overflow: overflow,
-                      style: MalasText.titleItem,
-                    ),
-                    if (meta != null)
-                      Text(
-                        meta,
-                        maxLines: maxLines,
-                        overflow: overflow,
-                        style: MalasText.bodySecondary,
-                      ),
-                    if (tags.isNotEmpty) ...[
-                      const SizedBox(height: MalasSpace.s4),
-                      Wrap(
-                        spacing: MalasSpace.s4,
-                        runSpacing: MalasSpace.s4,
-                        children: tags,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: MalasSpace.s12),
-              money,
+              if (isShownInFull)
+                Expanded(
+                  child: _SideBySideOrStacked(text: text, money: money),
+                )
+              else ...[
+                Expanded(child: text),
+                const SizedBox(width: MalasSpace.s12),
+                money,
+              ],
               if (trailing != null) ...[
                 const SizedBox(width: MalasSpace.s4),
                 trailing,
@@ -252,6 +274,29 @@ class EntryRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Text left and money right, or the money below when they don't both fit.
+class _SideBySideOrStacked extends StatelessWidget {
+  const _SideBySideOrStacked({required this.text, required this.money});
+
+  final Widget text;
+  final Widget money;
+
+  @override
+  Widget build(BuildContext context) {
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: MalasSpace.s12,
+      overflowSpacing: MalasSpace.s4,
+      children: [
+        text,
+        // Only millions at the largest font are wider than the row. Smaller
+        // digits are still right, cut ones are not.
+        FittedBox(fit: BoxFit.scaleDown, child: money),
+      ],
     );
   }
 }
@@ -285,14 +330,31 @@ class RowsCard extends StatelessWidget {
 
 /// §3 section header: title left, total right.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader({super.key, required this.title, this.trailing});
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.isShownInFull = false,
+  });
 
   final String title;
   final Widget? trailing;
 
+  /// See [EntryRow.isShownInFull].
+  final bool isShownInFull;
+
   @override
   Widget build(BuildContext context) {
     final trailing = this.trailing;
+    if (isShownInFull && trailing != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: MalasSpace.s12),
+        child: _SideBySideOrStacked(
+          text: Text(title, style: MalasText.titleSection),
+          money: trailing,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: MalasSpace.s12),
       child: Row(

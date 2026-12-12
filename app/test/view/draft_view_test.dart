@@ -16,6 +16,7 @@ import 'package:malas/model/item.dart';
 import 'package:malas/model/transaction.dart';
 import 'package:malas/view/draft/draft_view.dart';
 import 'package:malas/view/theme/lip.dart';
+import 'package:malas/view/theme/parts.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
 import 'package:provider/provider.dart';
 
@@ -249,6 +250,66 @@ void main() {
     final label = tester.renderObject<RenderParagraph>(find.text('Bicara'));
     expect(label.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  // 2.0 is the largest font Android offers, 360 dp a common small phone.
+  for (final fontScale in [1.0, 1.3, 2.0]) {
+    testWidgets('aDraftIsReadableInFullOnASmallPhoneAtFont$fontScale', (
+      tester,
+    ) async {
+      await loadAppFonts();
+      tester.platformDispatcher.textScaleFactorTestValue = fontScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _openDraftFromHost(
+        tester,
+        _RecordingAdapter(),
+        drafts: [_longNamedSale()],
+      );
+      tester.view.physicalSize = const Size(360, 2000);
+      await tester.pumpAndSettle();
+
+      for (final text in [
+        'Masuk · Ibu Siti Nurhaliza Rahmawati',
+        'Belum dibayar',
+        'Nasi Goreng Spesial Telur Dadar',
+        '9 porsi',
+        'Harga jual Rp 1.250.000 per porsi',
+        'Makanan dan minuman',
+      ]) {
+        _expectShownInFull(tester, text);
+      }
+      // An amount that runs off its row throws here.
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('anEverydayLineMovesItsAmountBelowOnlyWhenItMust', (
+    tester,
+  ) async {
+    await loadAppFonts();
+    await _openDraftFromHost(
+      tester,
+      _RecordingAdapter(),
+      drafts: [_kopiSusuSale()],
+    );
+    final row = find.ancestor(
+      of: find.text('Kopi Susu'),
+      matching: find.byType(EntryRow),
+    );
+    Rect name() => tester.getRect(find.text('Kopi Susu'));
+    Rect amount() => tester.getRect(
+      find.descendant(of: row, matching: find.byType(MoneyText)),
+    );
+
+    tester.view.physicalSize = const Size(411, 800);
+    await tester.pumpAndSettle();
+    expect(amount().left, greaterThan(name().right));
+
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpAndSettle();
+    expect(amount().top, greaterThan(name().bottom));
+    _expectShownInFull(tester, 'Kopi Susu');
+    _expectShownInFull(tester, 'Penjualan');
   });
 
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
@@ -661,6 +722,79 @@ class _RecordingAdapter implements HttpClientAdapter {
 }
 
 /// Nasi goreng taken back: 2 porsi at Rp 15.000, linked to trx-1.
+/// The whole text is painted: no ellipsis, no word split over two lines, and
+/// nothing hidden by the box around it.
+void _expectShownInFull(WidgetTester tester, String text) {
+  final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+  expect(paragraph.didExceedMaxLines, isFalse, reason: '"$text" is cut');
+  expect(
+    paragraph.size.width,
+    greaterThanOrEqualTo(paragraph.getMinIntrinsicWidth(double.infinity)),
+    reason: '"$text" breaks inside a word',
+  );
+  expect(
+    paragraph.size.height,
+    greaterThanOrEqualTo(paragraph.getMaxIntrinsicHeight(paragraph.size.width)),
+    reason: '"$text" is taller than its box',
+  );
+}
+
+Draft _kopiSusuSale() {
+  return Draft.fromJson(const {
+    'direction': 'IN',
+    'total': 75000,
+    'personId': null,
+    'personName': null,
+    'dueDate': null,
+    'source': 'VOICE',
+    'inputId': null,
+    'note': null,
+    'linkedTransactionId': null,
+    'lines': [
+      {
+        'itemId': 'item-1',
+        'itemName': 'Kopi susu',
+        'categoryId': 'cat-1',
+        'categoryName': 'Penjualan',
+        'quantity': '5',
+        'unit': 'gelas',
+        'unitPrice': 15000,
+        'lineTotal': 75000,
+      },
+    ],
+    'payments': <Object?>[],
+  });
+}
+
+Draft _longNamedSale() {
+  return Draft.fromJson(const {
+    'direction': 'IN',
+    'total': 11250000,
+    'personId': null,
+    'personName': 'Ibu Siti Nurhaliza Rahmawati',
+    'dueDate': null,
+    'source': 'VOICE',
+    'inputId': null,
+    'note': null,
+    'linkedTransactionId': null,
+    'lines': [
+      {
+        'itemId': 'item-1',
+        'itemName': 'Nasi goreng spesial telur dadar',
+        'categoryId': 'cat-1',
+        'categoryName': 'Makanan dan minuman',
+        'quantity': '9',
+        'unit': 'porsi',
+        'unitPrice': 1250000,
+        'lineTotal': 11250000,
+        'sellPrice': 1250000,
+        'sellUnit': 'porsi',
+      },
+    ],
+    'payments': <Object?>[],
+  });
+}
+
 Draft _retur() {
   return Draft.fromJson(const {
     'direction': 'IN',
