@@ -8,24 +8,41 @@ type SpokenItem = {
   unit: string | null;
   transcript: string;
   savedNames: string[];
+  // The items already in the open draft, when the owner corrects one.
+  openNames: string[];
 };
+
+// fittingNames is filled when the words fit several saved items ("nasi") and
+// are none of them exactly, so the owner is asked which one.
+type ResolvedItem = { name: string | null; fittingNames: string[] };
 
 // The model matches misheard names to the store's items ("akua" is Aqua), but
 // it also turns an item that is not saved into one that looks like it: "nasi
 // uduk" into Nasi Goreng, with Nasi Goreng's price. So code compares the owner's
 // own words with the saved name and keeps the words when they differ.
-export function resolveItemName(item: SpokenItem): string | null {
-  const { name, unit, transcript, savedNames } = item;
+export function resolveItemName(item: SpokenItem): ResolvedItem {
+  const { name, unit, transcript, savedNames, openNames } = item;
   const spokenName = item.spokenName === null ? "" : normaliseName(item.spokenName);
   if (name === null || spokenName === "" || !normaliseName(transcript).includes(spokenName)) {
-    return name;
+    return { name, fittingNames: [] };
+  }
+  const isSpokenItem = (savedName: string): boolean => isSameItem({ spokenName, savedName: normaliseName(savedName), unit });
+  const isNamed = (names: string[]): boolean => names.some((each) => normaliseName(each) === normaliseName(name));
+  // "kopinya jadi 3" is about the Kopi Susu in the draft, also when Kopi is saved.
+  if (isNamed(openNames) && isSpokenItem(name)) {
+    return { name, fittingNames: [] };
   }
   const exactSavedName = savedNames.find((saved) => normaliseName(saved) === spokenName);
   if (exactSavedName !== undefined) {
-    return exactSavedName;
+    return { name: exactSavedName, fittingNames: [] };
   }
-  const isSaved = savedNames.some((saved) => normaliseName(saved) === normaliseName(name));
-  return !isSaved || isSameItem({ spokenName, savedName: normaliseName(name), unit }) ? name : spokenName;
+  const fittingNames = savedNames.filter(
+    (saved, index) => isSpokenItem(saved) && savedNames.findIndex((other) => normaliseName(other) === normaliseName(saved)) === index,
+  );
+  if (fittingNames.length > 1) {
+    return { name: spokenName, fittingNames };
+  }
+  return { name: !isNamed(savedNames) || isSpokenItem(name) ? name : spokenName, fittingNames: [] };
 }
 
 // Every word said must be in the saved name, so "nasi" is still Nasi Goreng.

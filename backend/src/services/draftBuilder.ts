@@ -189,6 +189,9 @@ export type DraftClarificationOption = {
   targetLineIndex?: number;
   // unitConversion: what the pack size counts in ("botol" in 24 botol).
   baseUnit?: string;
+  // itemName: the saved item this choice is, and its total at the saved price.
+  itemId?: string;
+  lineTotal?: number;
 };
 
 // Every key after options is additive, so an older app still opens the draft.
@@ -223,6 +226,8 @@ type BuildOptions = {
   transcript?: string;
   // True when the transcript corrects open drafts, where "jadi" means "becomes".
   isRevision?: boolean;
+  // The items in the drafts that the transcript corrects.
+  openItemNames?: string[];
   // A bare price said into open drafts, and those drafts' lines (#1021 rule 5).
   openDraftPrice?: OpenDraftPrice;
 };
@@ -246,11 +251,22 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const saved = options.saved ?? NOTHING_SAVED;
   const isPrinted = source !== "VOICE";
   const savedNames = [...saved.itemsByKey].map(([key, item]) => item.name ?? key.slice(key.indexOf("|") + 1));
-  const heardLines = options.heardLines.map((heard) => ({
+  const resolvedItems = options.heardLines.map((heard) =>
+    resolveItemName({
+      name: heard.name,
+      spokenName: heard.spokenName ?? null,
+      unit: heard.unit,
+      transcript: options.transcript ?? "",
+      savedNames,
+      openNames: options.openItemNames ?? [],
+    }),
+  );
+  const heardLines = options.heardLines.map((heard, index) => ({
     ...heard,
     person: heard.person ?? document?.seller ?? null,
-    name: resolveItemName({ name: heard.name, spokenName: heard.spokenName ?? null, unit: heard.unit, transcript: options.transcript ?? "", savedNames }),
+    name: resolvedItems[index]!.name,
   }));
+  const whichItemQuestions = new Map<number, DraftClarification>();
   const drafts: Draft[] = [];
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
@@ -271,16 +287,22 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     }
     const draft = drafts[draftIndex] as Draft;
     const priceOverride = priceOverrides.byHeardIndex.get(heardIndex);
-    const { line, unclearFields, ambiguousPrice } = buildLine(heard, {
+    const lineContext: LineContext = {
       isPrinted,
       saved,
       ...(options.transcript === undefined ? {} : { transcript: options.transcript }),
       lineCount: heardLines.length,
       isRevision: options.isRevision === true,
       ...(priceOverride === undefined ? {} : { priceOverride }),
-    });
+    };
+    const { line, unclearFields, ambiguousPrice } = buildLine(heard, lineContext);
     draft.lines.push(line);
     const lineIndex = draft.lines.length - 1;
+    const { fittingNames } = resolvedItems[heardIndex]!;
+    if (fittingNames.length > 0) {
+      const lineByName = new Map(fittingNames.map((name) => [name, buildLine({ ...heard, name }, lineContext).line]));
+      whichItemQuestions.set(heardIndex, buildWhichItemQuestion({ draftIndex, lineIndex, spokenName: line.itemName ?? "", lineByName }));
+    }
     lineTargetByHeardIndex.set(heardIndex, { draftIndex, lineIndex, direction: heard.direction });
     if (ambiguousPrice !== null) {
       ambiguousPrices.push({ draftIndex, lineIndex, price: ambiguousPrice });
@@ -309,6 +331,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     ? (options.heardClarifications ?? [])
     : (options.heardClarifications ?? [])
         .filter((clarification) => clarification.field !== "lineTotal" && clarification.field !== "unitConversion")
+        .filter((clarification) => clarification.field !== "itemName" || !whichItemQuestions.has(clarification.lineIndex))
         .flatMap((clarification) => keepKnownItemNames(clarification, { transcript: options.transcript ?? "", saved }));
   const priceTargetClarification = buildPriceTargetClarification(priceOverrides, lineTargetByHeardIndex, drafts);
   const targetedLineKeys = new Set([
@@ -316,6 +339,7 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
     ...ambiguousPrices.map((entry) => `${entry.draftIndex}:${entry.lineIndex}`),
   ]);
   const clarifications = [
+    ...whichItemQuestions.values(),
     ...buildClarifications(heardClarifications, lineTargetByHeardIndex, saved.categories ?? []),
     ...ambiguousPrices.map((entry) => buildSatuanTotalCard(drafts, entry)),
     ...(isPrinted ? [] : buildMissingPriceQuestions(drafts, targetedLineKeys)),
@@ -329,6 +353,31 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
 function isNothingHeard(heard: HeardLine): boolean {
   const spokenParts = [heard.name, heard.quantityText, heard.unitPriceText, heard.amountText, heard.paidText, heard.person];
   return spokenParts.every((part) => part === null);
+}
+
+// "jual nasi 2" with Nasi Goreng and Nasi Uduk saved. A pick also fills in what
+// that item costs when no price was said.
+function buildWhichItemQuestion(options: {
+  draftIndex: number;
+  lineIndex: number;
+  spokenName: string;
+  lineByName: Map<string, DraftLine>;
+}): DraftClarification {
+  const { draftIndex, lineIndex, spokenName, lineByName } = options;
+  return {
+    draftIndex,
+    lineIndex,
+    field: "itemName",
+    question: `${spokenName.charAt(0).toUpperCase()}${spokenName.slice(1)} yang mana?`,
+    options: [...lineByName].map(([name, line]) => ({
+      label: name,
+      value: name,
+      categoryId: null,
+      ...(line.itemId === null ? {} : { itemId: line.itemId }),
+      ...(line.unitPrice === null ? {} : { unitPrice: line.unitPrice }),
+      ...(line.lineTotal === null ? {} : { lineTotal: line.lineTotal }),
+    })),
+  };
 }
 
 // Rule 3: the line stays unpriced until the owner picks, so a wrong guess can
