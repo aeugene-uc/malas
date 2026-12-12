@@ -127,18 +127,20 @@ class _BerandaScreenState extends State<_BerandaScreen> {
       });
     }
     return Scaffold(
-      body: home == null
-          ? _FirstLoadState(viewModel: viewModel)
-          : RefreshIndicator(
-              onRefresh: viewModel.load,
-              child: _HomeList(
-                home: home,
-                errorMessage: viewModel.errorMessage,
-                guidedEntry: isGuidedEntryDue
-                    ? _GuidedEntryCard(onLewati: session!.finishGuidedEntry)
-                    : null,
+      body: StatusBarBand(
+        child: home == null
+            ? _FirstLoadState(viewModel: viewModel)
+            : RefreshIndicator(
+                onRefresh: viewModel.load,
+                child: _HomeList(
+                  home: home,
+                  errorMessage: viewModel.errorMessage,
+                  guidedEntry: isGuidedEntryDue
+                      ? _GuidedEntryCard(onLewati: session!.finishGuidedEntry)
+                      : null,
+                ),
               ),
-            ),
+      ),
     );
   }
 }
