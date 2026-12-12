@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:malas/model/item.dart';
 import 'package:malas/data/api_client.dart';
 import 'package:malas/data/draft_repository.dart';
 import 'package:malas/data/mock_api_adapter.dart';
@@ -238,6 +239,44 @@ void main() {
     expect([for (final unsent in await store.load()) unsent.draft.total], [
       60000,
     ]);
+  });
+
+  test('addingBoughtItemOnMasukClearsCategoryPriceAndItemId', () async {
+    await viewModel.loadCategories();
+    const boughtAir = Item(
+      id: 'item-air-bought',
+      name: 'Air Mineral',
+      kind: ItemKind.dibeli,
+      unit: 'botol',
+      savedPrice: 2000,
+      categoryId: 'cat-out-barang',
+      trackStock: true,
+    );
+
+    viewModel.addSavedItem(boughtAir);
+
+    final line = viewModel.lines.single;
+    expect(line.itemName, 'Air Mineral');
+    expect(line.unit, 'botol');
+    expect(line.itemId, isNull);
+    expect(line.categoryId, isNull);
+    expect(line.unitPrice, isNull);
+    expect(line.lineTotal, isNull);
+
+    // After entering the sell price, buildDraft() uses Masuk's active category.
+    viewModel.editLine(
+      lineIndex: 0,
+      edit: (edited) {
+        edited
+          ..quantity = '2'
+          ..unitPrice = 4000
+          ..lineTotal = 8000;
+      },
+    );
+    final draft = viewModel.buildDraft();
+    expect(draft.lines.single.categoryId, viewModel.categoryId);
+    expect(draft.lines.single.itemId, isNull);
+    expect(draft.total, 8000);
   });
 
   group('opened without signal (Q1 bug 2)', () {

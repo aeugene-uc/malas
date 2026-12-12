@@ -344,6 +344,7 @@ class _PaymentMethodChipsState extends State<_PaymentMethodChips> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          maxLength: 30,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(labelText: 'Nama metode'),
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
