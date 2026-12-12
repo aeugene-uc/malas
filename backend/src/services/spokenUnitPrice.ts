@@ -80,7 +80,8 @@ export function findPricedUnit(options: Pick<SpokenUnitPriceOptions, "transcript
       matchesAmount: (parsed, _qty, target) => parsed === target,
       findMarkerStart: (before, after, spanStart) => {
         const afterMatch = after.match(PER_UNIT_AFTER_RE);
-        pricedUnit = afterMatch?.[1] ?? afterMatch?.[2] ?? before.match(PER_UNIT_BEFORE_RE)?.[1] ?? null;
+        const unitWord = afterMatch?.[1] ?? afterMatch?.[2] ?? before.match(PER_UNIT_BEFORE_RE)?.[1];
+        pricedUnit = unitWord?.replace(/nya$/, "") ?? null;
         return pricedUnit === null ? null : spanStart;
       },
     },

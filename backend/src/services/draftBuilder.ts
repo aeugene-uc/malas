@@ -57,8 +57,11 @@ const BUNDLE_UNIT_SET = new Set<string>(BUNDLE_UNITS);
 // nothing about what a dus holds.
 export function isPackSizeKnown(conversion: { unitName: string; baseUnit: string | null }): boolean {
   const unit = conversion.unitName.toLowerCase();
-  const isBundle = BUNDLE_UNIT_SET.has(unit) || unit === "lusin";
-  return !isBundle || conversion.baseUnit?.toLowerCase() !== unit;
+  return !holdsSmallerUnits(unit) || conversion.baseUnit?.toLowerCase() !== unit;
+}
+
+function holdsSmallerUnits(unit: string): boolean {
+  return BUNDLE_UNIT_SET.has(unit.toLowerCase()) || unit.toLowerCase() === "lusin";
 }
 
 export function unitConversionKey(itemName: string, unitName: string): string {
@@ -740,6 +743,18 @@ function buildLine(
     const isSameUnit = lineUnit === null || lineUnit === savedItemUnit || isPerPiece;
     savedUnitPrice = isSameUnit ? (priceDirSavedItem?.savedPrice ?? null) : null;
   }
+  const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
+  const isPricedPerPiece =
+    pricedUnit !== null && resolvedUnit !== null && holdsSmallerUnits(resolvedUnit) && !holdsSmallerUnits(pricedUnit);
+  if (isPricedPerPiece) {
+    // "2 dus harga 3 ribu per botol" prices what a dus holds. With no known pack
+    // size the price of a dus is unknown too, so the owner is asked for it.
+    const packSize = findPackSize({ bundleUnit: resolvedUnit, pieceUnit: pricedUnit, proposed: proposedUnitConversion, saved: directConversion });
+    const piecePrice = heardUnitPrice ?? amount;
+    heardUnitPrice = packSize === null || piecePrice === null ? null : Math.round(piecePrice * packSize);
+    amount = null;
+    savedUnitPrice = null;
+  }
   // Spec §7.3: code fills prices from saved items/units when none was said.
   // If a model places an IN sale's "harga jual" into sellPriceText instead of
   // unitPriceText (e.g. Haiku on "jual es teh 4 gelas harga jual 5 ribu"),
@@ -784,7 +799,6 @@ function buildLine(
       : ambiguousReading === "unit"
         ? heardUnitPrice
         : effectiveHeardUnitPrice ?? (isSingleUnitTotal ? amount : isQuantityless ? null : savedUnitPrice);
-  const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
     itemId: savedItem?.id ?? null,
@@ -835,6 +849,25 @@ function readPricedUnit(
     return null;
   }
   return findPricedUnit({ transcript: context.transcript, itemName: context.itemName, amount, lineCount: context.lineCount });
+}
+
+// How many of the priced piece a bundle holds. "pcs" and "biji" fit any pack.
+function findPackSize(options: {
+  bundleUnit: string;
+  pieceUnit: string;
+  proposed: ProposedUnitConversion | null;
+  saved: SavedUnitConversion | undefined;
+}): number | null {
+  const { bundleUnit, proposed, saved } = options;
+  const pieceUnit = readUnit(options.pieceUnit);
+  const pack =
+    proposed !== null && proposed.unit === bundleUnit.toLowerCase()
+      ? { size: proposed.equals, baseUnit: proposed.baseUnit }
+      : saved !== undefined && isPackSizeKnown({ unitName: bundleUnit, baseUnit: saved.baseUnit })
+        ? { size: saved.multiplier, baseUnit: saved.baseUnit ?? "pcs" }
+        : null;
+  const isSamePiece = pack !== null && (pieceUnit === "pcs" || pack.baseUnit === "pcs" || pack.baseUnit === pieceUnit);
+  return pack !== null && isSamePiece ? pack.size : null;
 }
 
 // 18.000 per ons is 180.000 per kg.

@@ -26,6 +26,8 @@ const rupiahBySlang: Record<string, number> = {
 export const RUPIAH_SLANG = Object.keys(rupiahBySlang);
 
 const valueByWord: Record<string, number> = {
+  // The model splits "selusin" into "se" and "lusin".
+  se: 1,
   nol: 0,
   satu: 1,
   dua: 2,
