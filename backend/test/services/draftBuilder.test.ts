@@ -127,6 +127,37 @@ test("asksNothingAboutAPaymentTheOwnerAlreadySaid", () => {
   assert.deepEqual(askedFields(null, "VOICE"), ["payment"]);
 });
 
+test("asksAboutThePaymentOnlyWhenTheOwnerSaidSomethingAboutPaying", () => {
+  const isAsked = (transcript: string) => {
+    const { drafts, clarifications } = buildDrafts({
+      heardLines: [heard({ name: "es teh", quantityText: "4", unit: "gelas", amountText: "20 ribu" })],
+      heardClarifications: [
+        {
+          lineIndex: 0,
+          field: "payment",
+          question: "Pembayarannya pakai apa?",
+          options: [
+            { label: "Tunai", value: "cash" },
+            { label: "Belum dibayar", value: "unpaid" },
+          ],
+        },
+      ],
+      source: "VOICE",
+      inputId: "input-1",
+      todayBusinessDate: today,
+      transcript,
+    });
+    assert.deepEqual(drafts[0]?.payments, [{ date: today, amount: 20_000, label: "cash" }]);
+    return clarifications.some((clarification) => clarification.field === "payment");
+  };
+  const ordinarySales = ["jual es teh 4 gelas total 20 ribu", "Bu Ani beli es teh 4 gelas total 20 ribu", "tadi laku es teh 4 gelas, totalnya 20 ribu"];
+  assert.deepEqual(ordinarySales.map(isAsked), [false, false, false]);
+  const wordsAboutPaying = ["bayar pakai yang biasa", "lunas kayaknya", "Hutang", "ngebon kayaknya", "duitnya gampang", "nyusul ya", "besok aja", "nanti aja", "belum"];
+  for (const words of wordsAboutPaying) {
+    assert.equal(isAsked(`jual es teh 4 gelas total 20 ribu, ${words}`), true, words);
+  }
+});
+
 test("recordsAPartPaymentForADpAndLeavesTheRestOpen", () => {
   const draft = build([heard({ person: "Bu Ani", name: "kue pesanan", amountText: "2 juta", paidText: "500 ribu" })]).drafts[0];
   assert.deepEqual([draft?.total, draft?.payments.map((payment) => payment.amount)], [2_000_000, [500_000]]);

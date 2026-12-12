@@ -246,6 +246,9 @@ export type OpenDraftPrice = BareCorrectionPrice & { currentLines: OpenDraftLine
 export type Pack = { size: number; baseUnit: string };
 
 const LOW_CONFIDENCE = 0.6;
+// Wide on purpose: a needless question costs a tap, a bon saved as paid is wrong.
+const PAYING_WORD_RE =
+  /bayar|lunas|utang|cicil|kredit|\b(?:(?:nge)?bon(?:nya)?|dp(?:nya)?|panjar|tempo|titip|pinjam|nyusul|belakangan|nanti|besok|lusa|belum|dulu|(?:duit|uang)(?:nya)?)\b/i;
 const NEUTRAL_WORDS = new Set(["dan", "sama", "terus", "harga", "harganya", "per", "total", "totalnya", "satunya", "rp"]);
 const NOTHING_SAVED: SavedRecords = { itemsByKey: new Map(), personIdsByName: new Map() };
 
@@ -332,10 +335,12 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   addPayments(drafts, draftedLines, draftIndexByKey, todayBusinessDate, warnings);
   // Rule 6: code asks for every voice price and every unknown pack size, so the
   // model's own choices, which may be invented or ask the same again, are dropped.
-  // An answer about payment makes the whole draft paid or unpaid, so it would
+  // Nothing said about paying means paid in cash, so there is nothing to ask. An
+  // answer about payment makes the whole draft paid or unpaid, so it would also
   // replace a DP the owner already said.
+  const isPaymentUnsaid = options.transcript !== undefined && !PAYING_WORD_RE.test(options.transcript);
   const answerableClarifications = (options.heardClarifications ?? []).filter(
-    (clarification) => clarification.field !== "payment" || heardLines[clarification.lineIndex]?.paidText == null,
+    (clarification) => clarification.field !== "payment" || (!isPaymentUnsaid && heardLines[clarification.lineIndex]?.paidText == null),
   );
   const heardClarifications = isPrinted
     ? answerableClarifications
