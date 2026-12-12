@@ -141,6 +141,16 @@ class _AnalisisScreen extends StatelessWidget {
                         const _AnalisisSkeleton()
                       else ...[
                         _SummarySection(summary: summary),
+                        if (viewModel.alerts.isNotEmpty) ...[
+                          const SizedBox(height: MalasSpace.s24),
+                          const SectionHeader(title: 'Peringatan'),
+                          for (final (index, alert)
+                              in viewModel.alerts.indexed) ...[
+                            if (index > 0)
+                              const SizedBox(height: MalasSpace.s12),
+                            _AlertCard(message: alert.message),
+                          ],
+                        ],
                         if (viewModel.masukRows.isNotEmpty) ...[
                           const SizedBox(height: MalasSpace.s24),
                           _RankedList(
@@ -168,16 +178,6 @@ class _AnalisisScreen extends StatelessWidget {
                         if (summary.stock.isNotEmpty) ...[
                           const SizedBox(height: MalasSpace.s24),
                           _StockSection(rows: summary.stock),
-                        ],
-                        if (viewModel.alerts.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          const SectionHeader(title: 'Peringatan'),
-                          for (final (index, alert)
-                              in viewModel.alerts.indexed) ...[
-                            if (index > 0)
-                              const SizedBox(height: MalasSpace.s12),
-                            _AlertCard(message: alert.message),
-                          ],
                         ],
                       ],
                     ],
