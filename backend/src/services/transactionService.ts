@@ -136,7 +136,9 @@ async function writeTransaction(tx: Tx, storeId: string, request: SaveRequest): 
   if (original !== null && returPlan !== null && returPlan.settledAgainstOriginal > 0) {
     await tx.payment.create({ data: { transactionId: original.id, date: toDbDate(entry.businessDate), amount: returPlan.settledAgainstOriginal, label: RETUR_LABEL } });
   }
-  await openLoanUtang(tx, { storeId, transactionId: created.id, request, entry });
+  if (request.linkedTransactionId === null) {
+    await syncLoanUtang(tx, { storeId, transactionId: created.id, request, entry });
+  }
 
   const { warnings, newLineIds } = await writeLines(tx, { transactionId: created.id, entry });
   if (entry.duplicateId !== null) warnings.push(buildWarning("DUPLICATE_SUSPECTED", { transactionId: entry.duplicateId }));
@@ -249,31 +251,34 @@ async function findReturOriginal(tx: Tx, options: { storeId: string; request: Sa
 }
 
 // §4.2: Pinjaman masuk opens an Utang of the same amount with the lender as the
-// person. Bayar on that Utang is the Bayar pinjaman.
-async function openLoanUtang(tx: Tx, options: { storeId: string; transactionId: string; request: SaveRequest; entry: Entry }): Promise<void> {
-  const { request, entry } = options;
-  if (request.direction !== "IN" || request.linkedTransactionId !== null) {
-    return;
-  }
+// person. Bayar on that Utang is the Bayar pinjaman. An edit of the loan changes
+// its Utang too, and an entry that is no longer a loan has none.
+async function syncLoanUtang(tx: Tx, options: { storeId: string; transactionId: string; request: SaveRequest; entry: Entry }): Promise<void> {
+  const { storeId, transactionId, request, entry } = options;
   const loanCategory = entry.categories.find((category) => category.fixed && category.direction === "IN" && category.name === LOAN_IN_CATEGORY);
   const loanAmount = saveRules.sumLineTotals(entry.linesToSave.filter((line) => line.categoryId === loanCategory?.id));
+  // Above 0, because a purchase's Retur is linked the same way. An Utang the
+  // owner deleted is found too, so an edit of the loan does not open a second one.
+  const utang = await tx.transaction.findFirst({ where: { storeId, linkedTransactionId: transactionId, direction: "OUT", total: { gt: 0 } }, select: { id: true } });
   if (loanAmount <= 0) {
+    // Unlinked, so an edit back to a loan opens a new Utang.
+    if (utang !== null) await tx.transaction.update({ where: { id: utang.id }, data: { deletedAt: new Date(), linkedTransactionId: null } });
     return;
   }
   const repayCategory = entry.categories.find((category) => category.fixed && category.direction === "OUT" && category.name === LOAN_REPAY_CATEGORY);
-  await tx.transaction.create({
-    data: {
-      storeId: options.storeId,
-      businessDate: toDbDate(entry.businessDate),
-      direction: "OUT",
-      total: loanAmount,
-      personId: entry.personId,
-      dueDate: request.dueDate === null ? null : toDbDate(request.dueDate),
-      linkedTransactionId: options.transactionId,
-      source: request.source,
-      lines: { create: [{ categoryId: repayCategory?.id ?? null, lineTotal: loanAmount }] },
-    },
-  });
+  const money = {
+    businessDate: toDbDate(entry.businessDate),
+    total: loanAmount,
+    personId: entry.personId,
+    dueDate: request.dueDate === null ? null : toDbDate(request.dueDate),
+    lines: { create: [{ categoryId: repayCategory?.id ?? null, lineTotal: loanAmount }] },
+  };
+  if (utang === null) {
+    await tx.transaction.create({ data: { storeId, direction: "OUT", linkedTransactionId: transactionId, source: request.source, ...money } });
+  } else {
+    await tx.line.deleteMany({ where: { transactionId: utang.id } });
+    await tx.transaction.update({ where: { id: utang.id }, data: money });
+  }
 }
 
 const LOAN_IN_CATEGORY = "Pinjaman masuk";
@@ -626,7 +631,9 @@ function toDbDate(date: string): Date {
 // ---- Delete and Batal -------------------------------------------------------
 
 // §7.5: delete is soft, and the payments go with it because every query skips
-// a deleted transaction's payments. Batal on the toast is the restore.
+// a deleted transaction's payments. Its returs and a loan's Utang go with it
+// too, or they would count without the entry they belong to. Batal on the toast
+// is the restore.
 export async function deleteTransaction(storeId: string, transactionId: string): Promise<void> {
   await setDeletedAt({ storeId, transactionId, deletedAt: new Date() });
 }
@@ -639,11 +646,16 @@ async function setDeletedAt(options: { storeId: string; transactionId: string; d
   await prisma.$transaction(async (tx) => {
     const target = await tx.transaction.findFirst({
       where: { id: options.transactionId, storeId: options.storeId },
-      select: { id: true, linkedTransactionId: true, total: true },
+      select: { id: true, linkedTransactionId: true, total: true, deletedAt: true },
     });
     if (target === null) {
       throw new ApiError({ code: "NOT_FOUND", message: "Catatan tidak ditemukan" });
     }
+    // A linked entry the owner deleted before has another time, so it stays deleted.
+    await tx.transaction.updateMany({
+      where: { storeId: options.storeId, linkedTransactionId: target.id, deletedAt: target.deletedAt },
+      data: { deletedAt: options.deletedAt },
+    });
     await tx.transaction.update({ where: { id: target.id }, data: { deletedAt: options.deletedAt } });
     if (target.linkedTransactionId !== null && target.total < 0) {
       await syncReturPaymentsOnOriginal(tx, options.storeId, target.linkedTransactionId);
@@ -715,6 +727,9 @@ export async function edit(options: { storeId: string; transactionId: string; re
       },
     });
     const { warnings, newLineIds } = await writeLines(tx, { transactionId, entry });
+    if (existing.linkedTransactionId === null) {
+      await syncLoanUtang(tx, { storeId, transactionId, request, entry });
+    }
     if (existing.linkedTransactionId !== null && (existing.total < 0 || entry.total < 0)) {
       await syncReturPaymentsOnOriginal(tx, storeId, existing.linkedTransactionId);
     }
