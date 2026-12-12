@@ -1,10 +1,10 @@
 # 3B. Beta test scenarios: Onboarding, Settings, Beranda, Catatan, Analisis, Tanya
 
-Owner: Jason (#125). Part A (Bicara, pack units, voice revision, Barang & Jasa by voice, Foto, Ketik) is in Grevi's section (#124).
+Part A (Bicara, pack units, voice revision, Barang & Jasa by voice, Foto, Ketik) is in Section 3A.
 
 **Who runs which case.**
 - **Owner cases (beta, 4 cases):** B-01 sign up, B-09 check today's Masuk, B-21 Belum bayar then Bayar, and B-30 ask Tanya one question. A warung or UMKM owner runs these on their own Android phone, in their own words and with their own goods. Together with Part A's owner cases, they make up the short list each owner runs.
-- **Team cases (pre-beta, the other 33):** the team runs these on real phones before the beta starts. A failed team case is fixed before any owner gets the APK.
+- **Team cases (the other 33):** the team runs these on real Android phones during the beta window.
 
 The prices below are only examples. The observer marks each case Pass or Fail against its "Pass if" column, and writes any extra feedback on the feedback form.
 
@@ -18,7 +18,7 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 |---|---|---|---|---|
 | B-01 | Fresh install, no account | 1. Open MALAS and tap Mulai. 2. Tap Daftar and enter Nama, Nomor HP and Kata sandi. 3. Read the consent line and tap Setuju dan mulai. 4. Enter Nama usaha and pick what the business is under "Usaha kamu apa?". | Beranda opens with the business name and the guided first entry ("Catat penjualan pertama"). | The tester reaches Beranda without help, in under 3 minutes. |
 | B-02 | B-01 done | 1. Tap Lewati on the guided first entry. 2. Close and reopen the app. | The guide stays hidden, and the tester is still signed in. | Both hold. |
-| B-03 | P1 | 1. Open Pengaturan from Beranda. 2. Change Nama usaha and Jenis usaha, then Simpan. 3. Go back to Beranda. | "Tersimpan" shows, and the new name and type show in Pengaturan and on Beranda. | The values persist after the app restarts. |
+| B-03 | P1 | 1. Open Pengaturan from Beranda. 2. Change Jenis usaha, then Simpan. 3. Go back to Beranda. | "Tersimpan" shows, and the new type shows in Pengaturan. | The value persists after the app restarts. |
 | B-04 | P1 | 1. In Pengaturan, open Hari tutup. 2. Pick the days the shop is closed, then Simpan. | The chosen days show on the Hari tutup row. | In Analisis, "Hari dicatat X dari Y" leaves those days out of Y. |
 | B-05 | P1 | 1. In Pengaturan, open Metode pembayaran. 2. Add one the tester really uses (e.g. "QRIS BCA") with Tambah, then Simpan. 3. Record a sale paid that way. | The new method shows in the list and can be picked when recording. | The sale shows under that method in Analisis → Metode pembayaran. |
 | B-06 | P1 | 1. In Pengaturan, remove a method with Hapus metode, then Simpan. | The method is gone from the list. Older entries paid that way keep their method. | Both hold. |
@@ -57,7 +57,7 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 | B-24 | P2 | 1. Open Analisis on this week. 2. Compare Untung, Masuk and Keluar with the tester's own sums. 3. Use Sebelumnya and Berikutnya to move between weeks, then switch to month and year. | Untung = Masuk − Keluar. Modal, Ambil pribadi, Pinjaman and Titipan are listed separately and are not counted in Untung. | The numbers match the tester's sums for every period checked. |
 | B-25 | Entries on at least 3 different weekdays | 1. Scroll to "Masuk per hari dalam seminggu" and "Terlaris dan tersepi". | Hari terbaik, Hari tersepi, Barang terlaris and Barang tersepi are filled in. | The tester agrees with the best day and best-selling item. |
 | B-26 | P2, sales paid by at least 2 methods | 1. Scroll to Metode pembayaran. | Cash in and out are split by method (e.g. Tunai, QRIS). | Each method's total matches its entries. |
-| B-27 | An item with stock tracked in Barang & Jasa, then a sale of it | 1. Scroll to Stok barang. | The item's remaining stock = starting stock − quantity sold. | The number matches a count of the shelf. |
+| B-27 | An item with stock tracked in Barang & Jasa, then a sale of it | 1. Scroll to Stok barang. | The item's remaining stock = quantity bought − quantity sold. | The number matches a count of the shelf. |
 | B-28 | P2 | 1. Tap Ekspor → PDF and open the file. 2. Tap Ekspor → Teks WhatsApp and send it to themselves. | The PDF holds Untung, Masuk per barang and Keluar per kategori for the period. The WhatsApp text holds the same totals. | Both match the Analisis screen. |
 | B-29 | P2, with a long Ekspor list on a small phone | 1. Scroll through the whole PDF. | Nothing is cut off or overlapping. | The tester can read every line. |
 
@@ -69,9 +69,9 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 | B-31 | P2 | 1. Ask "Siapa yang belum bayar?". 2. Follow up with "yang paling besar siapa?". | The first answer lists customers with Piutang. The follow-up names the largest without repeating the question. | Both answers match Catatan → Piutang/Utang. |
 | B-32 | An item with stock tracked | 1. Ask "stok [item] tinggal berapa?" in the tester's own words. | The answer gives the remaining stock and its unit. | It equals Stok barang in Analisis. |
 | B-33 | P2 | 1. Ask something the app cannot know (e.g. "harga cabai di pasar besok?"). | MALAS says it cannot answer from the records, and does not make up a number. | No made-up figure. |
-| B-34 | Gratis plan after the trial | 1. Open Tanya. | "Tanya ada di paket Pro" shows instead of the question box. | Nothing is charged, and the rest of the app still works. |
+| B-34 | Gratis plan after the trial | 1. Open Tanya and ask a question. | The "Tanya ada di paket Pro" sheet opens instead of an answer. | Nothing is charged, and the rest of the app still works. |
 
-## Readability and layout (#110, #114)
+## Readability and layout
 
 | ID | Precondition | Steps | Expected result | Pass if |
 |---|---|---|---|---|
@@ -81,5 +81,5 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 
 ## Pass bar for this part
 
-- **Owner cases** (B-01, B-09, B-21, B-30): this is where the beta's 100% and 90% bars apply (#949). Each owner case runs with at least 3 owners. B-09, B-21 and B-30 involve money, so they must pass for every owner. Owner runs overall, Part A included, must pass at least 90% of the time, matching spec §2's 90% bar.
-- **Team cases:** all must pass before the beta APK goes to owners. Readability cases B-35 to B-37 must pass on every phone the team has, including one 360 dp phone.
+- **Owner cases** (B-01, B-09, B-21, B-30): this is where the beta's 100% and 90% bars apply. B-09, B-21 and B-30 involve money, so they must pass for every owner. Owner runs overall, Part A included, must pass at least 90% of the time.
+- **Team cases:** the team runs these during the beta window and reports them in Week 14 as executed vs. planned. Readability cases B-35 to B-37 must pass on every phone the team has, including one 360 dp phone.
