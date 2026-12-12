@@ -335,6 +335,7 @@ class _DraftSection extends StatelessWidget {
         SectionHeader(
           title: [isMasuk ? 'Masuk' : 'Keluar', ?personName].join(' · '),
           trailing: _draftMoney(draft.direction, draft.total),
+          isShownInFull: true,
         ),
         if (paymentTag != null) ...[
           Align(alignment: Alignment.centerLeft, child: paymentTag),
@@ -718,7 +719,11 @@ class DraftLineEntry extends StatelessWidget {
       icon: icon,
       tags: [
         if (lineTotal == null)
-          const TagChip('Belum ada harga', tone: TagTone.perhatian),
+          const TagChip(
+            'Belum ada harga',
+            tone: TagTone.perhatian,
+            isShownInFull: true,
+          ),
         if (line.isNewItem) const TagChip('Baru', tone: TagTone.piutang),
         // The Masuk/Keluar header already implies harga jual/beli.
         if (line.priceKind case final priceKind?
@@ -731,8 +736,10 @@ class DraftLineEntry extends StatelessWidget {
           TagChip(
             'Harga jual ${formatRupiah(sellPrice)}'
             '${line.sellUnit == null ? '' : ' per ${line.sellUnit}'}',
+            isShownInFull: true,
           ),
-        if (line.categoryName case final categoryName?) TagChip(categoryName),
+        if (line.categoryName case final categoryName?)
+          TagChip(categoryName, isShownInFull: true),
       ],
       trailing: IconButton(
         tooltip: 'Hapus baris',
@@ -745,6 +752,7 @@ class DraftLineEntry extends StatelessWidget {
         icon: const Icon(MalasIcons.minus, size: 20),
       ),
       onTap: () => _openEditor(context),
+      isShownInFull: true,
     );
   }
 
