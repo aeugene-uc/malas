@@ -63,6 +63,33 @@ void main() {
     expect(find.text('Lihat semua'), findsOneWidget);
   });
 
+  testWidgets('showsTheNewDayWhenTheAppIsOpenedAgainTheNextMorning', (
+    tester,
+  ) async {
+    final bodiesByRoute = Map<String, Object>.of(mockBodiesByRoute);
+    await _pumpBeranda(tester, bodiesByRoute);
+    final home = bodiesByRoute['GET /home']! as Map<String, Object?>;
+    bodiesByRoute['GET /home'] = {
+      ...home,
+      'today': {'date': '2026-11-12', 'masuk': 0, 'keluar': 0},
+    };
+    expect(find.text('Kam, 12 Nov'), findsNothing);
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kam, 12 Nov'), findsOneWidget);
+  });
+
   testWidgets('lihatSemuaOpensTheCatatanTab', (tester) async {
     final appShell = AppShellViewModel();
     await _pumpBeranda(tester, mockBodiesByRoute, appShell: appShell);
