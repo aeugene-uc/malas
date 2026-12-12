@@ -38,6 +38,13 @@ test("acceptsNullPricesBecauseAnUnclearLineIsFlaggedNotRefused", () => {
   assert.deepEqual(readFields({ ...KETIK_BODY, total: 0, lines }), []);
 });
 
+test("acceptsAPriceOfMoreThanTenMillionAndRefusesWhatTheDatabaseCannotHold", () => {
+  const sellMotor = (price: number) => ({ ...KETIK_BODY, total: price, lines: [{ ...KETIK_BODY.lines[0], itemName: "Motor", quantity: "1", unitPrice: price, lineTotal: price, sellPrice: price }], payments: [] });
+  assert.deepEqual(readFields(sellMotor(15_000_000)), []);
+  assert.deepEqual(readFields(sellMotor(2_147_483_647)), []);
+  assert.deepEqual(readFields(sellMotor(2_147_483_648)).sort(), ["lines.0.lineTotal", "lines.0.sellPrice", "lines.0.unitPrice", "total"]);
+});
+
 test("acceptsANegativeReturQuantityAndHalfAKilo", () => {
   const lines = [
     { itemId: null, itemName: "Gula", categoryId: null, quantity: "-2", unit: "kg", unitPrice: 15000, lineTotal: null },

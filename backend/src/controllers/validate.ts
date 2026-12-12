@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { ApiError } from "../errors.js";
+import { MAX_MONEY } from "../services/saveRules.js";
 
 // Request bodies are a trust boundary (CLAUDE.md). Each check adds an Indonesian
 // message under its field, and throwIfInvalid answers 400 with all of them, so
@@ -34,12 +35,13 @@ export function readName(value: unknown, field: string, fields: FieldErrors, max
   return name;
 }
 
-// Whole rupiah from 0 up to Rp 10.000.000, the price ceiling of spec §9.
+// Whole rupiah, 0 or more. Spec §9's ceiling of Rp 10.000.000 is for prices read
+// from a photo of a price list: an owner can sell a motor or rent out a ruko.
 export function readPrice(value: unknown, field: string, fields: FieldErrors): number | null | undefined {
   if (value === null) {
     return null;
   }
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 10_000_000) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_MONEY) {
     fields[field] = "Harga tidak valid";
     return undefined;
   }

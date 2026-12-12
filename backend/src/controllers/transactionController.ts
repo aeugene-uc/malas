@@ -2,6 +2,7 @@ import type { Request } from "express";
 import { readAuth } from "../auth.js";
 import { ApiError, handleAsync } from "../errors.js";
 import * as draftCopies from "../services/draftCopies.js";
+import { MAX_MONEY } from "../services/saveRules.js";
 import * as transactionQueries from "../services/transactionQueries.js";
 import type { ListFilter } from "../services/transactionQueries.js";
 import * as transactionService from "../services/transactionService.js";
@@ -16,8 +17,6 @@ const SOURCES: Source[] = ["TYPED", "VOICE", "PHOTO", "NOTEBOOK"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Up to 3 decimals, like Line.quantity. A retur is negative (spec §4.2).
 const QUANTITY = /^-?\d{1,6}(\.\d{1,3})?$/;
-// Rp 1 triliun: far above any micro business, low enough that sums stay exact.
-const MAX_MONEY = 1_000_000_000_000;
 const MAX_LINES = 100;
 const MAX_PAYMENTS = 20;
 const MAX_KEY_LENGTH = 100;
