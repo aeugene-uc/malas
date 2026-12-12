@@ -102,8 +102,102 @@ export async function updateItem(storeId: string, itemId: string, changes: ItemC
   if (changes.categoryId !== undefined) {
     await requireCategory(storeId, changes.categoryId, item.kind);
   }
-  const data = changes.name === undefined ? changes : { ...changes, normalisedName: normaliseName(changes.name) };
-  return toItemJson(await withUniqueName(() => prisma.item.update({ where: { id: itemId }, data }), "Barang ini sudah ada"));
+  const newNormalisedName = changes.name === undefined ? item.normalisedName : normaliseName(changes.name);
+  const data = changes.name === undefined ? changes : { ...changes, normalisedName: newNormalisedName };
+  const updated = await withUniqueName(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const saved = await tx.item.update({ where: { id: itemId }, data });
+        const oldNormalisedName = item.normalisedName;
+        const otherKind: ItemKind = item.kind === "SOLD" ? "BOUGHT" : "SOLD";
+
+        if (oldNormalisedName !== newNormalisedName) {
+          // Keep opposite-kind sibling aligned with the unified Barang & Jasa item when no conflict exists.
+          const sibling = await tx.item.findUnique({
+            where: { storeId_normalisedName_kind: { storeId, normalisedName: oldNormalisedName, kind: otherKind } },
+            select: { id: true },
+          });
+          if (sibling !== null) {
+            const conflict = await tx.item.findUnique({
+              where: { storeId_normalisedName_kind: { storeId, normalisedName: newNormalisedName, kind: otherKind } },
+              select: { id: true },
+            });
+            if (conflict === null) {
+              await tx.item.update({
+                where: { id: sibling.id },
+                data: {
+                  name: saved.name,
+                  normalisedName: newNormalisedName,
+                  ...(changes.trackStock === undefined ? {} : { trackStock: changes.trackStock }),
+                },
+              });
+            }
+          }
+
+          // Re-key ItemUnitConversion rows from oldNormalisedName -> newNormalisedName without colliding.
+          const [oldConversions, targetConversions] = await Promise.all([
+            tx.itemUnitConversion.findMany({ where: { storeId, normalisedItemName: oldNormalisedName } }),
+            tx.itemUnitConversion.findMany({ where: { storeId, normalisedItemName: newNormalisedName }, select: { unitName: true } }),
+          ]);
+          const targetUnits = new Set(targetConversions.map((row) => row.unitName));
+          for (const conversion of oldConversions) {
+            if (!targetUnits.has(conversion.unitName)) {
+              await tx.itemUnitConversion.update({
+                where: { id: conversion.id },
+                data: { normalisedItemName: newNormalisedName },
+              });
+              targetUnits.add(conversion.unitName);
+            }
+          }
+        } else if (changes.trackStock !== undefined) {
+          await tx.item.updateMany({
+            where: { storeId, normalisedName: newNormalisedName, kind: otherKind },
+            data: { trackStock: changes.trackStock },
+          });
+        }
+
+        const oldUnit = item.unit?.trim().toLowerCase() ?? null;
+        const newUnit = saved.unit?.trim().toLowerCase() ?? null;
+        if (changes.unit !== undefined && oldUnit !== null && newUnit !== null && oldUnit !== newUnit) {
+          const itemConversions = await tx.itemUnitConversion.findMany({
+            where: { storeId, normalisedItemName: newNormalisedName },
+          });
+          const existingUnitNames = new Set(itemConversions.map((row) => row.unitName));
+          for (const conversion of itemConversions) {
+            if (Number(conversion.multiplier) === 1 && conversion.unitName === oldUnit && !existingUnitNames.has(newUnit)) {
+              await tx.itemUnitConversion.update({
+                where: { id: conversion.id },
+                data: { unitName: newUnit, baseUnit: newUnit },
+              });
+              existingUnitNames.add(newUnit);
+            } else if (conversion.baseUnit?.toLowerCase() === oldUnit) {
+              await tx.itemUnitConversion.update({
+                where: { id: conversion.id },
+                data: { baseUnit: newUnit },
+              });
+            }
+          }
+        }
+
+        // Keep any multiplier=1 base-unit paired-price row synced when Harga dasar changes.
+        if (changes.savedPrice !== undefined) {
+          const baseUnitKey = newUnit ?? "pcs";
+          const baseConversion = await tx.itemUnitConversion.findUnique({
+            where: { storeId_normalisedItemName_unitName: { storeId, normalisedItemName: newNormalisedName, unitName: baseUnitKey } },
+          });
+          if (baseConversion !== null && Number(baseConversion.multiplier) === 1) {
+            await tx.itemUnitConversion.update({
+              where: { id: baseConversion.id },
+              data: item.kind === "SOLD" ? { savedPrice: changes.savedPrice } : { buyPrice: changes.savedPrice },
+            });
+          }
+        }
+
+        return saved;
+      }),
+    "Barang ini sudah ada",
+  );
+  return toItemJson(updated);
 }
 
 // Entries keep their lines: Line.itemId is set to null (schema onDelete).
