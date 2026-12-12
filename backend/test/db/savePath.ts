@@ -589,6 +589,65 @@ test("bundleUnitPriceDoesNotTriggerImplausibleWarningAgainstBaseUnitWhileTenXBas
   );
 });
 
+test("singleUnitLineTotalSavesItemPriceAndBundleConversionBuyPriceWhenUnitPriceIsNull", async () => {
+  // Reproduces real voice input: "beli 1 pak majalah why 750.000, 1 pak isi 10" +
+  // "jual majalah why 80.000" where AI put the price in lineTotal with unitPrice: null.
+  const buyReply = await save(owner, {
+    businessDate: today,
+    direction: "OUT",
+    total: 750_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Majalah Why",
+        categoryId: null,
+        quantity: "1",
+        unit: "pak",
+        unitPrice: null,
+        lineTotal: 750_000,
+        unitMultiplier: 10,
+        unitBaseUnit: "pcs",
+      },
+    ],
+    payments: [{ date: today, amount: 750_000, label: "cash" }],
+  });
+  assert.equal(buyReply.status, 201);
+
+  const sellReply = await save(owner, {
+    businessDate: today,
+    direction: "IN",
+    total: 80_000,
+    lines: [
+      {
+        itemId: null,
+        itemName: "Majalah Why",
+        categoryId: null,
+        quantity: null,
+        unit: null,
+        unitPrice: null,
+        lineTotal: 80_000,
+      },
+    ],
+    payments: [{ date: today, amount: 80_000, label: "cash" }],
+  });
+  assert.equal(sellReply.status, 201);
+
+  const soldMajalah = await prisma.item.findUniqueOrThrow({
+    where: { storeId_normalisedName_kind: { storeId: owner.storeId, normalisedName: "majalah why", kind: "SOLD" } },
+  });
+  assert.equal(soldMajalah.savedPrice, 80_000);
+
+  const boughtMajalah = await prisma.item.findUniqueOrThrow({
+    where: { storeId_normalisedName_kind: { storeId: owner.storeId, normalisedName: "majalah why", kind: "BOUGHT" } },
+  });
+  assert.equal(boughtMajalah.savedPrice, 750_000);
+
+  const pakConv = await prisma.itemUnitConversion.findUniqueOrThrow({
+    where: { storeId_normalisedItemName_unitName: { storeId: owner.storeId, normalisedItemName: "majalah why", unitName: "pak" } },
+  });
+  assert.equal(pakConv.buyPrice, 750_000);
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function save(saveOwner: Owner, entry: Record<string, unknown>, key: string = randomUUID()): Promise<SaveReply> {

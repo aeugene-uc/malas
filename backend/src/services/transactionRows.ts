@@ -11,7 +11,10 @@ export const TRANSACTION_ROW_SELECT = {
   total: true,
   dueDate: true,
   person: { select: { id: true, name: true } },
-  payments: { select: { amount: true } },
+  payments: {
+    select: { id: true, date: true, amount: true, label: true },
+    orderBy: [{ date: "asc" }, { id: "asc" }],
+  },
   lines: {
     select: {
       id: true,
@@ -26,7 +29,7 @@ export const TRANSACTION_ROW_SELECT = {
   },
   // Loans link transactions too, so only a linked entry with a negative
   // quantity is a retur (spec §4.2).
-  _count: { select: { edits: true, linkedBy: { where: { lines: { some: { quantity: { lt: 0 } } } } } } },
+  _count: { select: { edits: true, linkedBy: { where: { deletedAt: null, lines: { some: { quantity: { lt: 0 } } } } } } },
 } satisfies Prisma.TransactionSelect;
 
 type TransactionForRow = Prisma.TransactionGetPayload<{ select: typeof TRANSACTION_ROW_SELECT }>;
@@ -42,6 +45,12 @@ export type TransactionRow = {
   editCount: number;
   hasRetur: boolean;
   person: { id: string; name: string } | null;
+  payments: {
+    id: string;
+    date: string;
+    amount: number;
+    label: string | null;
+  }[];
   lines: {
     id: string;
     item: { id: string; name: string } | null;
@@ -67,6 +76,12 @@ export function toTransactionRow(transaction: TransactionForRow): TransactionRow
     editCount: transaction._count.edits,
     hasRetur: transaction._count.linkedBy > 0,
     person: transaction.person,
+    payments: transaction.payments.map((payment) => ({
+      id: payment.id,
+      date: payment.date.toISOString().slice(0, 10),
+      amount: payment.amount,
+      label: payment.label,
+    })),
     lines: transaction.lines.map((line) => ({
       id: line.id,
       item: line.item,
