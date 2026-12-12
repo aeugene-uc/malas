@@ -164,14 +164,18 @@ class LipButton extends StatelessWidget {
                 const SizedBox(width: MalasSpace.s8),
               ],
               Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MalasText.labelButton.copyWith(
-                    color: isEnabled
-                        ? variant.foreground
-                        : MalasColors.textDisabled,
+                // With a large font a smaller word still says what the
+                // button does, "F…" doesn't.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: MalasText.labelButton.copyWith(
+                      color: isEnabled
+                          ? variant.foreground
+                          : MalasColors.textDisabled,
+                    ),
                   ),
                 ),
               ),

@@ -300,9 +300,12 @@ class _Controls extends StatelessWidget {
                   onPressed: () => _switchTo(context, CaptureMode.foto),
                 ),
               ),
-              const SizedBox(width: MalasSpace.s16),
-              _MicButton(viewModel: viewModel),
-              const SizedBox(width: MalasSpace.s16),
+              // A fixed width, so a wide "Berhenti" takes the space around
+              // the mic and not the space of Foto and Ketik.
+              SizedBox(
+                width: MalasSize.navMic + 2 * MalasSpace.s16,
+                child: _MicButton(viewModel: viewModel),
+              ),
               Expanded(
                 child: LipButton(
                   label: 'Ketik',
@@ -378,13 +381,16 @@ class _MicButton extends StatelessWidget {
         // A white pill keeps the label readable on the scrim, as in the
         // hold menu.
         ExcludeSemantics(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: MalasSpace.s8),
-            decoration: BoxDecoration(
-              color: MalasColors.bgSurface,
-              borderRadius: BorderRadius.circular(MalasRadius.xs),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: MalasSpace.s8),
+              decoration: BoxDecoration(
+                color: MalasColors.bgSurface,
+                borderRadius: BorderRadius.circular(MalasRadius.xs),
+              ),
+              child: Text(label, style: MalasText.labelTag),
             ),
-            child: Text(label, style: MalasText.labelTag),
           ),
         ),
       ],
