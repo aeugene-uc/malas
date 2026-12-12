@@ -1040,6 +1040,35 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
   assert.deepEqual(buy({ ...severalOns, saved: savedAt(22_000) }), ["0.5", "kg", null, 10_000]);
 });
 
+test("readsASentenceWithoutAVerbAsASaleOfAnItemThatIsOnlySold", () => {
+  const item = (id: string, unit: string, savedPrice: number) => ({ id, categoryId: null, unit, savedPrice });
+  const saved: SavedRecords = {
+    itemsByKey: new Map([
+      [savedItemKey("IN", "Cuci Setrika"), item("item-cuci", "kg", 8_000)],
+      [savedItemKey("OUT", "Gula"), item("item-gula", "kg", 16_000)],
+      [savedItemKey("IN", "Aqua"), item("item-aqua-jual", "botol", 5_000)],
+      [savedItemKey("OUT", "Aqua"), item("item-aqua-beli", "botol", 3_000)],
+    ]),
+    personIdsByName: new Map(),
+  };
+  const read = (options: { transcript: string; name: string; unit: string; isRevision?: boolean }) => {
+    const { transcript, name, unit, isRevision } = options;
+    const line = heard({ direction: "OUT", name, spokenName: name.toLowerCase(), quantityText: "3", unit, category: "Operasional", priceKind: "BUY" });
+    const built = voice({ lines: [line], transcript, saved, ...(isRevision === undefined ? {} : { isRevision }) });
+    return [built.drafts[0]?.direction, built.drafts[0]?.lines[0]?.lineTotal];
+  };
+
+  const cuci = { name: "Cuci Setrika", unit: "kg" };
+  assert.deepEqual(read({ ...cuci, transcript: "Cuci setrika 3 kilo." }), ["IN", 24_000]);
+  assert.deepEqual(read({ ...cuci, transcript: "cuci setrika tiga kilo harga 8 ribu" }), ["IN", 24_000]);
+  assert.equal(read({ ...cuci, transcript: "bayar cuci setrika 3 kilo" })[0], "OUT");
+  assert.equal(read({ ...cuci, transcript: "cuci setrika 3 kilo", isRevision: true })[0], "OUT");
+  // A first sale of bought goods sounds like this too, so the model's reading stays.
+  assert.equal(read({ name: "Gula", unit: "kg", transcript: "gula 3 kilo" })[0], "OUT");
+  assert.equal(read({ name: "Aqua", unit: "botol", transcript: "aqua 3 botol" })[0], "OUT");
+  assert.equal(read({ name: "Bensin", unit: "liter", transcript: "bensin 3 liter" })[0], "OUT");
+});
+
 test("readsAPriceForLessThanOneUnitAsTheWholeLineOrAsks", () => {
   const buyGula = (options: { transcript: string; quantityText: string; savedPrice?: number }) => {
     const { transcript, quantityText, savedPrice } = options;

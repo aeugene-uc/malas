@@ -239,6 +239,7 @@ export type OpenDraftPrice = BareCorrectionPrice & { currentLines: OpenDraftLine
 export type Pack = { size: number; baseUnit: string };
 
 const LOW_CONFIDENCE = 0.6;
+const NEUTRAL_WORDS = new Set(["dan", "sama", "terus", "harga", "harganya", "per", "total", "totalnya", "satunya", "rp"]);
 const NOTHING_SAVED: SavedRecords = { itemsByKey: new Map(), personIdsByName: new Map() };
 
 export function buildDrafts(options: BuildOptions): BuiltDrafts {
@@ -246,11 +247,12 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   const saved = options.saved ?? NOTHING_SAVED;
   const isPrinted = source !== "VOICE";
   const savedNames = [...saved.itemsByKey].map(([key, item]) => item.name ?? key.slice(key.indexOf("|") + 1));
-  const heardLines = options.heardLines.map((heard) => ({
-    ...heard,
-    person: heard.person ?? document?.seller ?? null,
-    name: resolveItemName({ name: heard.name, spokenName: heard.spokenName ?? null, unit: heard.unit, transcript: options.transcript ?? "", savedNames }),
-  }));
+  const hasNoVerb = options.isRevision !== true && options.transcript !== undefined && isOnlyItemsAndNumbers(options.transcript, options.heardLines);
+  const heardLines = options.heardLines.map((heard) => {
+    const name = resolveItemName({ name: heard.name, spokenName: heard.spokenName ?? null, unit: heard.unit, transcript: options.transcript ?? "", savedNames });
+    const line = { ...heard, person: heard.person ?? document?.seller ?? null, name };
+    return hasNoVerb && heard.direction === "OUT" && isOnlySold(name, saved) ? { ...line, direction: "IN" as const, priceKind: null, category: null } : line;
+  });
   const drafts: Draft[] = [];
   const warnings: DraftWarning[] = [];
   const draftIndexByKey = new Map<string, number>();
@@ -329,6 +331,18 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
 function isNothingHeard(heard: HeardLine): boolean {
   const spokenParts = [heard.name, heard.quantityText, heard.unitPriceText, heard.amountText, heard.paidText, heard.person];
   return spokenParts.every((part) => part === null);
+}
+
+// "cuci setrika 3 kilo" says nothing about money in or out, so the model guesses.
+function isOnlyItemsAndNumbers(transcript: string, heardLines: HeardLine[]): boolean {
+  const itemWords = new Set(heardLines.flatMap((heard) => normaliseName(`${heard.spokenName ?? heard.name ?? ""} ${heard.unit ?? ""}`).split(" ")));
+  const words = normaliseName(transcript.replace(/[.,!?](?=\s|$)/g, " ")).split(" ");
+  return words.every((word) => itemWords.has(word) || isUnitAlias(word) || parseQuantity(word) !== null || hasMoneyWord(word) || NEUTRAL_WORDS.has(word));
+}
+
+// An item the store has only bought says nothing: its first sale sounds the same.
+function isOnlySold(itemName: string | null, saved: SavedRecords): boolean {
+  return itemName !== null && saved.itemsByKey.has(savedItemKey("IN", itemName)) && !saved.itemsByKey.has(savedItemKey("OUT", itemName));
 }
 
 // Rule 3: the line stays unpriced until the owner picks, so a wrong guess can
