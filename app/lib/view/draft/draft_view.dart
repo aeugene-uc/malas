@@ -950,6 +950,9 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
   }
 
   void _selectUnitChip(String unitName, {UnitConversion? conversion}) {
+    if (unitName.trim().toLowerCase() == _unitController.text.trim().toLowerCase()) {
+      return;
+    }
     _unitController.text = unitName;
     final unitPrice = switch (widget.direction) {
       Direction.keluar => conversion?.buyPrice,

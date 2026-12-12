@@ -413,7 +413,7 @@ test("persistsBuyPriceWithoutOverwritingSoldItemPriceAndSavesPairedSellPrice", a
 });
 
 test("sellingABoughtOnlyItemSavesUnderInPenjualanAndCreatesSoldItem", async () => {
-  // Existing BOUGHT item Air Mineral with OUT category Barang dagangan.
+  // Existing BOUGHT item Air Mineral with OUT category Barang dagangan and trackStock: false.
   const boughtAir = await prisma.item.create({
     data: {
       storeId: owner.storeId,
@@ -422,23 +422,25 @@ test("sellingABoughtOnlyItemSavesUnderInPenjualanAndCreatesSoldItem", async () =
       kind: "BOUGHT",
       unit: "botol",
       savedPrice: 2_000,
+      trackStock: false,
       categoryId: categoryId(owner, "OUT:Barang dagangan"),
     },
   });
 
-  // Selling Air Mineral with categoryId: null (voice/photo/Ketik path) must save
-  // under IN:Penjualan and create a SOLD item without touching the BOUGHT item.
+  // Selling Air Mineral while passing the BOUGHT itemId and categoryId: null
+  // (old draft / Ulangi path) must save under IN:Penjualan, create a SOLD item
+  // inheriting trackStock and unit, and leave the BOUGHT item untouched.
   const saleReply = await save(owner, {
     businessDate: today,
     direction: "IN",
     total: 4_000,
     lines: [
       {
-        itemId: null,
+        itemId: boughtAir.id,
         itemName: "Air Mineral",
         categoryId: null,
         quantity: "1",
-        unit: "botol",
+        unit: null,
         unitPrice: 4_000,
         lineTotal: 4_000,
       },
@@ -457,6 +459,8 @@ test("sellingABoughtOnlyItemSavesUnderInPenjualanAndCreatesSoldItem", async () =
   });
   assert.ok(soldAir !== null);
   assert.equal(soldAir.savedPrice, 4_000);
+  assert.equal(soldAir.trackStock, false);
+  assert.equal(soldAir.unit, "botol");
   assert.equal(savedTx.lines[0]?.itemId, soldAir.id);
 
   const refreshedBought = await prisma.item.findUniqueOrThrow({ where: { id: boughtAir.id } });

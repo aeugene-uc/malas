@@ -324,17 +324,25 @@ async function resolveLine(
   let item: Item | null = found;
   let isNew = false;
   if (item === null && line.itemName !== null) {
-    // §7.3: a new item is created on save and marked Baru.
+    // §7.3: a new item is created on save and marked Baru. If the opposite side
+    // already has an item with this name, inherit its trackStock (and unit when
+    // none was spoken) so stock tracking stays consistent across Jual and Beli.
+    const normalisedName = normaliseName(line.itemName);
+    const oppositeKind = kind === "SOLD" ? "BOUGHT" : "SOLD";
+    const oppositeItem = await tx.item.findUnique({
+      where: { storeId_normalisedName_kind: { storeId, normalisedName, kind: oppositeKind } },
+    });
+    const effectiveUnit = line.unit ?? oppositeItem?.unit ?? null;
     item = await tx.item.create({
       data: {
         storeId,
         name: line.itemName,
-        normalisedName: normaliseName(line.itemName),
+        normalisedName,
         kind,
         categoryId,
         savedPrice: money.unitPrice,
-        unit: line.unit,
-        trackStock: defaultTrackStock(options.businessTypes, line.unit),
+        unit: effectiveUnit,
+        trackStock: oppositeItem?.trackStock ?? defaultTrackStock(options.businessTypes, effectiveUnit),
       },
     });
     isNew = true;
