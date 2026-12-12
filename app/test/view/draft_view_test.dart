@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:malas/data/api_client.dart';
@@ -17,6 +18,8 @@ import 'package:malas/view/draft/draft_view.dart';
 import 'package:malas/view/theme/lip.dart';
 import 'package:malas/viewmodel/draft_view_model.dart';
 import 'package:provider/provider.dart';
+
+import '../support/app_fonts.dart';
 
 void main() {
   testWidgets('showsEveryDraftWithItsWarningsAndAnEmptyTotal', (tester) async {
@@ -174,6 +177,68 @@ void main() {
     await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [draft]);
 
     expect(find.text('Harga jual'), findsNothing);
+  });
+
+  testWidgets('anUnpricedPurchaseAsksForAPriceWithoutALooseTagOrPlusSign', (
+    tester,
+  ) async {
+    final draft = _retur()..direction = Direction.keluar;
+    final unpaid = Draft(
+      businessDate: null,
+      direction: Direction.keluar,
+      total: 0,
+      personId: null,
+      personName: null,
+      dueDate: null,
+      source: 'VOICE',
+      inputId: null,
+      note: null,
+      paymentLabel: 'cash',
+      lines: [
+        draft.lines.single
+          ..quantity = '2'
+          ..unitPrice = null
+          ..lineTotal = null,
+      ],
+      payments: [],
+    );
+    await _openDraftFromHost(
+      tester,
+      _RecordingAdapter(),
+      drafts: [unpaid],
+      clarifications: const [
+        ReadClarification(
+          draftIndex: 0,
+          lineIndex: 0,
+          field: ClarificationField.lineTotal,
+          question: 'Berapa harga per kg?',
+          options: [],
+          isRupiahInput: true,
+        ),
+      ],
+    );
+    expect(find.text('Belum dibayar'), findsNothing);
+    expect(find.bySemanticsLabel('+Rp 0'), findsNothing);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Harga'), '15000');
+    await tester.tap(find.text('Pakai'));
+    await tester.pumpAndSettle();
+
+    expect(unpaid.total, 30000);
+    expect(find.text('Berapa harga per kg?'), findsNothing);
+  });
+
+  testWidgets('bicaraIsNotCutOnASmallPhoneWithALargeFont', (tester) async {
+    await loadAppFonts();
+    await _openDraftFromHost(tester, _RecordingAdapter(), drafts: [_retur()]);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final label = tester.renderObject<RenderParagraph>(find.text('Bicara'));
+    expect(label.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('simpanStaysOffUntilEveryLineHasAPrice', (tester) async {
@@ -505,6 +570,7 @@ Future<void> _openDraftFromHost(
   _RecordingAdapter adapter, {
   VoidCallback? onChanged,
   List<Draft>? drafts,
+  List<ReadClarification> clarifications = const [],
 }) async {
   // Tall enough that all three drafts are built, not scrolled off.
   tester.view.physicalSize = const Size(800, 2000);
@@ -536,7 +602,7 @@ Future<void> _openDraftFromHost(
                 warnings: drafts == null ? readResult.warnings : const [],
                 clarifications: drafts == null
                     ? readResult.clarifications
-                    : const [],
+                    : clarifications,
                 businessToday: '2026-11-11',
                 onChanged: onChanged ?? () {},
               ),

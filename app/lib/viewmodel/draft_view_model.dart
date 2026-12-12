@@ -4,9 +4,12 @@ import '../data/api_client.dart';
 import '../data/draft_repository.dart';
 import '../data/unsent_drafts_store.dart';
 import '../model/draft.dart';
+import '../view/format.dart';
 
 /// The date chip at the top of the draft screen (spec §7.3).
 enum DateChoice { hariIni, kemarin, pilihTanggal }
+
+typedef _LinePosition = ({int draftIndex, int lineIndex});
 
 /// The draft screen: the owner checks every draft from one read, fixes what
 /// is wrong, and saves them all with Simpan (spec §7.3).
@@ -116,7 +119,15 @@ class DraftViewModel extends ChangeNotifier {
   }
 
   void answer(ReadClarification clarification, ClarificationOption option) {
-    drafts[clarification.draftIndex].answer(
+    if (clarification.field == ClarificationField.priceTarget) {
+      _answerPriceTarget(clarification, option);
+      return;
+    }
+    final draft = drafts[clarification.draftIndex];
+    if (clarification.asksUnitOrTotal) {
+      draft.lines[clarification.lineIndex].unitPrice = option.unitPrice;
+    }
+    draft.answer(
       field: clarification.field,
       lineIndex: clarification.lineIndex,
       option: option,
@@ -124,6 +135,86 @@ class DraftViewModel extends ChangeNotifier {
     );
     _clarifications.remove(clarification);
     notifyListeners();
+  }
+
+  void answerPrice(ReadClarification clarification, int price) {
+    editLine(
+      draftIndex: clarification.draftIndex,
+      lineIndex: clarification.lineIndex,
+      edit: (line) => line.setTypedPrice(price),
+    );
+  }
+
+  /// "Rp 20.000 itu harga barang yang mana?": the picked line takes the price.
+  /// With more than one unit it can still be per unit or the total, so the
+  /// owner is asked that next.
+  void _answerPriceTarget(
+    ReadClarification clarification,
+    ClarificationOption option,
+  ) {
+    final price = clarification.amount;
+    final draftIndex = option.targetDraftIndex;
+    final lineIndex = option.targetLineIndex;
+    if (price == null || draftIndex == null || lineIndex == null) return;
+    _clarifications.remove(clarification);
+    final line = drafts[draftIndex].lines[lineIndex];
+    final perUnitTotal = multiplyQuantity(
+      quantity: line.quantity,
+      unitPrice: price,
+    );
+    if (perUnitTotal == null || perUnitTotal <= price) {
+      editLine(
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+        edit: (line) => line.setTypedPrice(price),
+      );
+      return;
+    }
+    _dropPriceQuestions(draftIndex: draftIndex, lineIndex: lineIndex);
+    final unit = line.unit ?? 'satuan';
+    final priceText = formatRupiah(price);
+    _clarifications.add(
+      ReadClarification(
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+        field: ClarificationField.lineTotal,
+        question: '$priceText itu harga per $unit atau total?',
+        options: [
+          ClarificationOption(
+            label: 'Per $unit (total ${formatRupiah(perUnitTotal)})',
+            value: '$perUnitTotal',
+            categoryId: null,
+            unitPrice: price,
+          ),
+          ClarificationOption(
+            label: 'Total $priceText',
+            value: '$price',
+            categoryId: null,
+          ),
+        ],
+      ),
+    );
+    notifyListeners();
+  }
+
+  void _dropPriceQuestions({required int draftIndex, required int lineIndex}) {
+    final pricedLine = (draftIndex: draftIndex, lineIndex: lineIndex);
+    _LinePosition? positionIfUnpriced(_LinePosition line) =>
+        line == pricedLine ? null : line;
+
+    _replaceClarifications(
+      (clarification) => switch (clarification.field) {
+        ClarificationField.lineTotal => _moveWithItsLine(
+          clarification,
+          positionIfUnpriced,
+        ),
+        ClarificationField.priceTarget => _movePriceTarget(
+          clarification,
+          positionIfUnpriced,
+        ),
+        _ => clarification,
+      },
+    );
   }
 
   /// Set by Ubah: Simpan replaces this entry instead of adding one.
@@ -193,7 +284,13 @@ class DraftViewModel extends ChangeNotifier {
     required void Function(DraftLine line) edit,
   }) {
     final draft = drafts[draftIndex];
-    edit(draft.lines[lineIndex]);
+    final line = draft.lines[lineIndex];
+    edit(line);
+    // A typed price answers the price question; a later tap on it would
+    // overwrite what the owner typed.
+    if (line.lineTotal != null) {
+      _dropPriceQuestions(draftIndex: draftIndex, lineIndex: lineIndex);
+    }
     draft.recomputeTotal(businessToday: _businessToday);
     notifyListeners();
   }
@@ -256,34 +353,85 @@ class DraftViewModel extends ChangeNotifier {
     required int lineIndex,
     required bool isDraftRemoved,
   }) {
-    final kept = <ReadClarification>[];
-    for (final clarification in _clarifications) {
-      final isSameDraft = clarification.draftIndex == draftIndex;
-      if (isSameDraft &&
-          (isDraftRemoved || clarification.lineIndex == lineIndex)) {
-        continue;
+    _LinePosition? positionAfterRemoval(_LinePosition line) {
+      if (line.draftIndex != draftIndex) {
+        final isDraftMoved = isDraftRemoved && line.draftIndex > draftIndex;
+        return isDraftMoved
+            ? (draftIndex: line.draftIndex - 1, lineIndex: line.lineIndex)
+            : line;
       }
-      if (isDraftRemoved && clarification.draftIndex > draftIndex) {
-        kept.add(
-          clarification.movedTo(
-            draftIndex: clarification.draftIndex - 1,
-            lineIndex: clarification.lineIndex,
-          ),
-        );
-      } else if (isSameDraft && clarification.lineIndex > lineIndex) {
-        kept.add(
-          clarification.movedTo(
-            draftIndex: draftIndex,
-            lineIndex: clarification.lineIndex - 1,
-          ),
-        );
-      } else {
-        kept.add(clarification);
-      }
+      if (isDraftRemoved || line.lineIndex == lineIndex) return null;
+      final isLineMoved = line.lineIndex > lineIndex;
+      return isLineMoved
+          ? (draftIndex: draftIndex, lineIndex: line.lineIndex - 1)
+          : line;
     }
+
+    _replaceClarifications(
+      (clarification) => clarification.field == ClarificationField.priceTarget
+          ? _movePriceTarget(clarification, positionAfterRemoval)
+          : _moveWithItsLine(clarification, positionAfterRemoval),
+    );
+  }
+
+  /// A question that comes back null is dropped.
+  void _replaceClarifications(
+    ReadClarification? Function(ReadClarification) replace,
+  ) {
+    final replaced = [
+      for (final clarification in _clarifications) ?replace(clarification),
+    ];
     _clarifications
       ..clear()
-      ..addAll(kept);
+      ..addAll(replaced);
+  }
+
+  /// Null when the line of the question has no position any more.
+  ReadClarification? _moveWithItsLine(
+    ReadClarification clarification,
+    _LinePosition? Function(_LinePosition) positionOf,
+  ) {
+    final position = positionOf((
+      draftIndex: clarification.draftIndex,
+      lineIndex: clarification.lineIndex,
+    ));
+    if (position == null) return null;
+    return clarification.movedTo(
+      draftIndex: position.draftIndex,
+      lineIndex: position.lineIndex,
+    );
+  }
+
+  /// The spoken price still needs a line while one option is left, so only the
+  /// options whose line went are dropped, and the card moves to the first line
+  /// that is left.
+  ReadClarification? _movePriceTarget(
+    ReadClarification clarification,
+    _LinePosition? Function(_LinePosition) positionOf,
+  ) {
+    final options = <ClarificationOption>[];
+    for (final option in clarification.options) {
+      final draftIndex = option.targetDraftIndex;
+      final lineIndex = option.targetLineIndex;
+      if (draftIndex == null || lineIndex == null) continue;
+      final position = positionOf((
+        draftIndex: draftIndex,
+        lineIndex: lineIndex,
+      ));
+      if (position == null) continue;
+      options.add(
+        option.aimedAt(
+          draftIndex: position.draftIndex,
+          lineIndex: position.lineIndex,
+        ),
+      );
+    }
+    if (options.isEmpty) return null;
+    return clarification.movedTo(
+      draftIndex: options.first.targetDraftIndex!,
+      lineIndex: options.first.targetLineIndex!,
+      options: options,
+    );
   }
 
   List<ReadWarning> warningsFor({required int draftIndex, int? lineIndex}) {
