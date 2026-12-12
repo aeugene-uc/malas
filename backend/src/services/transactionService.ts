@@ -252,8 +252,9 @@ async function syncLoanUtang(tx: Tx, options: { storeId: string; transactionId: 
   const { storeId, transactionId, request, entry } = options;
   const loanCategory = entry.categories.find((category) => category.fixed && category.direction === "IN" && category.name === LOAN_IN_CATEGORY);
   const loanAmount = saveRules.sumLineTotals(entry.linesToSave.filter((line) => line.categoryId === loanCategory?.id));
-  // An Utang the owner deleted is found too, so an edit of the loan does not open a second one.
-  const utang = await tx.transaction.findFirst({ where: { storeId, linkedTransactionId: transactionId, direction: "OUT" }, select: { id: true } });
+  // Above 0, because a purchase's Retur is linked the same way. An Utang the
+  // owner deleted is found too, so an edit of the loan does not open a second one.
+  const utang = await tx.transaction.findFirst({ where: { storeId, linkedTransactionId: transactionId, direction: "OUT", total: { gt: 0 } }, select: { id: true } });
   if (loanAmount <= 0) {
     // Unlinked, so an edit back to a loan opens a new Utang.
     if (utang !== null) await tx.transaction.update({ where: { id: utang.id }, data: { deletedAt: new Date(), linkedTransactionId: null } });

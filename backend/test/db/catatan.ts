@@ -253,6 +253,16 @@ test("doesNotBringBackAnUtangTheOwnerDeletedWhenThePinjamanIsEdited", async () =
   assert.deepEqual((await send(owner, "GET", "/payables")).body.rows, []);
 });
 
+test("editingAPurchaseKeepsItsRetur", async () => {
+  const owner = await createOwner();
+  const buy = (quantity: number) => ({ businessDate: "2026-10-13", direction: "OUT", total: quantity * 5000, lines: [line({ itemName: "Roti", quantity: String(quantity), unitPrice: 5000, lineTotal: quantity * 5000 })], payments: [paid("2026-10-13", quantity * 5000)] });
+  const purchase = await saveEntry(owner, buy(3));
+  const draft = ((await send(owner, "POST", `/transactions/${purchase}/retur`)).body.drafts as Draft[])[0];
+  const retur = await saveEntry(owner, { ...draft, total: -5000, lines: [{ ...draft?.lines[0], quantity: "-1", lineTotal: -5000 }] });
+  assert.equal((await send(owner, "PATCH", `/transactions/${purchase}`, buy(4))).status, 200);
+  assert.deepEqual((await listIds(owner, "")).sort(), [purchase, retur].sort());
+});
+
 test("deletingAnEntryTakesItsRetursAndBatalBringsThemBack", async () => {
   const owner = await createOwner();
   const sale = await saveEntry(owner, { businessDate: "2026-10-13", direction: "IN", total: 50000, lines: [line({ itemName: "Kaos", quantity: "5", unitPrice: 10000 })], payments: [paid("2026-10-13", 50000)] });
