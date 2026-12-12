@@ -163,17 +163,19 @@ export type ByWeekdayResult = {
   };
 };
 
-// S19 / F18: Pemasukan (IN) by ISO weekday (1=Senin..7=Minggu), per-item
-// weekday breakdown, and daily (minggu/bulan) or monthly (tahun) totals.
-// Excludes lines with countedInProfit === false. Lump sums count in weekdays
-// and totals, not in items.
+// S19 / F18: Masuk by ISO weekday (1=Senin..7=Minggu) and daily (minggu/bulan)
+// or monthly (tahun) totals, from payments, so a day here equals the same day on
+// Beranda and all days add up to the Masuk card (spec §10). The per-item weekday
+// breakdown is about what was sold, so it counts lines, as the item ranking does,
+// and leaves out lines with countedInProfit === false.
 export function aggregateByWeekday(options: {
   period: AnalysisPeriod;
   range: DateRange;
+  masukByDate: Map<string, number>;
   lines: WeekdayLine[];
   recordedDates: Iterable<string>;
 }): ByWeekdayResult {
-  const { period, range, lines, recordedDates } = options;
+  const { period, range, masukByDate, lines, recordedDates } = options;
   const masukByWeekday: [number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0];
   const recordedByWeekday: Set<string>[] = Array.from({ length: 7 }, () => new Set<string>());
   for (const date of recordedDates) {
@@ -184,30 +186,28 @@ export function aggregateByWeekday(options: {
 
   const bucket: "day" | "month" = period === "tahun" ? "month" : "day";
   const bucketTotals = initBucketTotals(bucket, range);
-  const itemsById = new Map<string, WeekdayItemRow>();
+  for (const [date, masuk] of masukByDate) {
+    const dayIndex = isoWeekday(date) - 1;
+    masukByWeekday[dayIndex] = (masukByWeekday[dayIndex] as number) + masuk;
+    // A bon paid on a day with no entry still makes that day one with Masuk.
+    (recordedByWeekday[dayIndex] as Set<string>).add(date);
+    const bucketKey = bucket === "day" ? date : `${date.slice(0, 7)}-01`;
+    bucketTotals.set(bucketKey, (bucketTotals.get(bucketKey) ?? 0) + masuk);
+  }
 
+  const itemsById = new Map<string, WeekdayItemRow>();
   for (const line of lines) {
-    if (line.countedInProfit === false || line.businessDate < range.from || line.businessDate > range.to) {
+    if (line.item === null || line.countedInProfit === false || line.businessDate < range.from || line.businessDate > range.to) {
       continue;
     }
     const dayIndex = isoWeekday(line.businessDate) - 1;
-    masukByWeekday[dayIndex] = (masukByWeekday[dayIndex] as number) + line.lineTotal;
-    (recordedByWeekday[dayIndex] as Set<string>).add(line.businessDate);
-
-    const bucketKey = bucket === "day" ? line.businessDate : `${line.businessDate.slice(0, 7)}-01`;
-    if (bucketTotals.has(bucketKey)) {
-      bucketTotals.set(bucketKey, (bucketTotals.get(bucketKey) ?? 0) + line.lineTotal);
+    let itemRow = itemsById.get(line.item.id);
+    if (itemRow === undefined) {
+      itemRow = { id: line.item.id, name: line.item.name, masuk: 0, masukByWeekday: [0, 0, 0, 0, 0, 0, 0] };
+      itemsById.set(line.item.id, itemRow);
     }
-
-    if (line.item !== null) {
-      let itemRow = itemsById.get(line.item.id);
-      if (itemRow === undefined) {
-        itemRow = { id: line.item.id, name: line.item.name, masuk: 0, masukByWeekday: [0, 0, 0, 0, 0, 0, 0] };
-        itemsById.set(line.item.id, itemRow);
-      }
-      itemRow.masuk += line.lineTotal;
-      itemRow.masukByWeekday[dayIndex] = (itemRow.masukByWeekday[dayIndex] as number) + line.lineTotal;
-    }
+    itemRow.masuk += line.lineTotal;
+    itemRow.masukByWeekday[dayIndex] = (itemRow.masukByWeekday[dayIndex] as number) + line.lineTotal;
   }
 
   const weekdays: WeekdayRow[] = masukByWeekday.map((masuk, index) => {
