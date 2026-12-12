@@ -48,7 +48,7 @@ export type CategoryRef = { id: string; name: string };
 // all arithmetic via buildDrafts.
 export const VOICE_REVISE_SYSTEM_PROMPT = `You revise existing transaction drafts for a small-business owner in Indonesia based on what the owner just said. Return ONLY a JSON object in the exact schema below, with no explanation and no code fence:
 
-{"lines":[{"direction":"IN"|"OUT","name":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"priceKind":"SELL"|"BUY"|null,"sellPriceText":string|null,"proposedUnitConversion":{"unit":string,"equals":number,"baseUnit":string}|null,"priceAmbiguous":boolean,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":string|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal"|"unitConversion","question":string,"options":[{"label":string,"value":string}]}]}
+{"lines":[{"direction":"IN"|"OUT","name":string|null,"spokenName":string|null,"quantityText":string|null,"unit":string|null,"unitPriceText":string|null,"amountText":string|null,"priceKind":"SELL"|"BUY"|null,"sellPriceText":string|null,"proposedUnitConversion":{"unit":string,"equals":number,"baseUnit":string}|null,"priceAmbiguous":boolean,"paidText":string|null,"person":string|null,"dueInDays":number|null,"category":string|null,"paymentLabel":string|null,"dateOffset":number,"confidence":number}],"clarifications":[{"lineIndex":number,"field":"direction"|"payment"|"category"|"itemName"|"lineTotal"|"unitConversion","question":string,"options":[{"label":string,"value":string}]}]}
 
 Core revision rules:
 1. Return the COMPLETE revised list of lines: keep EVERY line from "Draf saat ini" that the owner did NOT change or delete, apply the requested edits, add any new lines spoken, and omit any line the owner asked to delete/cancel ("hapus", "batal", "buang", "tidak jadi"). If the owner removes all lines, return {"lines":[],"clarifications":[]}.
@@ -73,13 +73,14 @@ Core revision rules:
 9. priceAmbiguous: true ONLY when a newly added or repriced line has qty > 1, amountText spoken, unitPriceText null, and no total/per-unit marker.
 10. A correction that is only a price, naming no item ("harganya 20 ribu", "harganya jadi 20 ribu"), belongs to the line whose lineTotal is null: put the amount in that line's amountText. NEVER put it on a line that already has a price. If more than one line has no price, leave every line's price as it is; code asks the owner which item it was. "jadi" here means "becomes", not a total.
 11. NEVER ask about a price and NEVER suggest price amounts in clarifications; code asks the owner for any price that is missing or unclear.
+12. spokenName: the words the owner used for the item in the correction, copied from the text; null for a line the correction does not name. An added item that only looks like a listed one is a different item: "nasi uduk" is not Nasi Goreng.
 
 Example 1:
 Draf saat ini:
 - Draf 1 [direction: IN, dateOffset: 0, pembayaran: Lunas (cash), orang: Pak Budi]:
   1. Es Teh | qty: 3 | unit: gelas | unitPrice: 5000 | lineTotal: 15000 | priceKind: SELL | kategori: Penjualan
 Koreksi pemilik: es tehnya jadi 12 gelas
-Output 1: {"lines":[{"direction":"IN","name":"Es Teh","quantityText":"12","unit":"gelas","unitPriceText":"5000","amountText":null,"priceKind":"SELL","sellPriceText":null,"proposedUnitConversion":null,"priceAmbiguous":false,"paidText":null,"person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":"cash","dateOffset":0,"confidence":0.95}],"clarifications":[]}
+Output 1: {"lines":[{"direction":"IN","name":"Es Teh","spokenName":"es teh","quantityText":"12","unit":"gelas","unitPriceText":"5000","amountText":null,"priceKind":"SELL","sellPriceText":null,"proposedUnitConversion":null,"priceAmbiguous":false,"paidText":null,"person":"Pak Budi","dueInDays":null,"category":"Penjualan","paymentLabel":"cash","dateOffset":0,"confidence":0.95}],"clarifications":[]}
 
 Example 2:
 Draf saat ini:
@@ -88,7 +89,7 @@ Draf saat ini:
 - Draf 2 [direction: OUT, dateOffset: 0, pembayaran: Lunas (cash)]:
   1. Gas | qty: null | unit: null | unitPrice: null | lineTotal: 25000 | priceKind: BUY | kategori: Operasional
 Koreksi pemilik: yang gula itu harga beli, hapus yang gas
-Output 2: {"lines":[{"direction":"OUT","name":"Gula","quantityText":"2","unit":"kg","unitPriceText":"16000","amountText":null,"priceKind":"BUY","sellPriceText":null,"proposedUnitConversion":null,"priceAmbiguous":false,"paidText":null,"person":null,"dueInDays":null,"category":"Bahan","paymentLabel":"cash","dateOffset":0,"confidence":0.95}],"clarifications":[]}`;
+Output 2: {"lines":[{"direction":"OUT","name":"Gula","spokenName":"gula","quantityText":"2","unit":"kg","unitPriceText":"16000","amountText":null,"priceKind":"BUY","sellPriceText":null,"proposedUnitConversion":null,"priceAmbiguous":false,"paidText":null,"person":null,"dueInDays":null,"category":"Bahan","paymentLabel":"cash","dateOffset":0,"confidence":0.95}],"clarifications":[]}`;
 
 export function formatCurrentDraftsContext(
   drafts: CurrentDraftInput[],
