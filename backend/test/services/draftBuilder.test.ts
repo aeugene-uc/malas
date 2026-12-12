@@ -965,6 +965,13 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
   assert.deepEqual(buy({ transcript: "beli cabe selusin 30 ribu", quantityText: "selusin", price: "30 ribu" }), ["1", "lusin", 30_000, 30_000]);
   assert.deepEqual(buy({ transcript: "beli cabe selusin 30 ribu", quantityText: "se", unit: "lusin", price: "30 ribu" }), ["1", "lusin", 30_000, 30_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 2 lusin, 2 ribu per biji", quantityText: "2 lusin", price: "2 ribu" }), ["24", "pcs", 2_000, 48_000]);
+  assert.deepEqual(buy({ transcript: "beli cabe 3 lusin 2 ribu sebiji", quantityText: "3 lusin", price: "2 ribu" }), ["36", "pcs", 2_000, 72_000]);
+  assert.deepEqual(buy({ transcript: "beli cabe 3 lusin sebuah 2 ribu", quantityText: "3", unit: "lusin", price: "2 ribu" }), ["36", "pcs", 2_000, 72_000]);
+  const boughtPerLusin: SavedRecords = {
+    itemsByKey: new Map([[savedItemKey("OUT", "cabe"), { id: "item-cabe", categoryId: null, unit: "lusin", savedPrice: 20_000 }]]),
+    personIdsByName: new Map(),
+  };
+  assert.deepEqual(buy({ transcript: "beli cabe 3 lusin 2 ribu sebiji", quantityText: "3 lusin", price: "2 ribu", saved: boughtPerLusin }), ["3", "lusin", 24_000, 72_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 3 ons 18 ribu per ons", quantityText: "3", unit: "ons", price: "18 ribu" }), ["0.3", "kg", 180_000, 54_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 1 kilo harga per ons 9 ribu", quantityText: "1 kilo", price: "9 ribu" }), ["1", "kg", 90_000, 90_000]);
   assert.deepEqual(buy({ transcript: "beli cabe 500 gram 60 ribu per kilo", quantityText: "500 gram", price: "60 ribu" }), ["0.5", "kg", 60_000, 30_000]);
@@ -984,13 +991,18 @@ test("pricesALineInTheUnitTheOwnerSaidNotTheOneItIsSavedIn", () => {
 
 test("turnsAPricePerBotolIntoThePriceOfADusOrAsks", () => {
   const buyAqua = (options: { transcript: string; pack?: number; savedPack?: number }) => {
-    const { transcript, pack, savedPack } = options;
+    const [inUnitPrice, inAmount] = [{ unitPriceText: "3 ribu" }, { amountText: "3 ribu" }].map((priceField) => readAqua({ ...options, priceField }));
+    assert.deepEqual(inUnitPrice, inAmount, options.transcript);
+    return inUnitPrice;
+  };
+  const readAqua = (options: { transcript: string; pack?: number; savedPack?: number; priceField: Partial<HeardLine> }) => {
+    const { transcript, pack, savedPack, priceField } = options;
     const proposedUnitConversion = pack === undefined ? null : { unit: "dus", equals: pack, baseUnit: "botol" };
     const unitConversionsByKey = new Map(
       savedPack === undefined ? [] : [[unitConversionKey("aqua", "dus"), { multiplier: savedPack, baseUnit: "botol", buyPrice: 50_000 }]],
     );
     const built = voice({
-      lines: [heard({ direction: "OUT", name: "aqua", quantityText: "2", unit: "dus", unitPriceText: "3 ribu", proposedUnitConversion })],
+      lines: [heard({ direction: "OUT", name: "aqua", quantityText: "2", unit: "dus", ...priceField, proposedUnitConversion })],
       transcript,
       saved: { itemsByKey: new Map(), personIdsByName: new Map(), unitConversionsByKey },
     });
@@ -1000,6 +1012,7 @@ test("turnsAPricePerBotolIntoThePriceOfADusOrAsks", () => {
   };
 
   assert.deepEqual(buyAqua({ transcript: "beli aqua 2 dus isi 24 botol harga 3 ribu per botol", pack: 24 }), [72_000, 144_000]);
+  assert.deepEqual(buyAqua({ transcript: "beli aqua 2 dus isi 24 botol, 3 ribu sebiji", pack: 24 }), [72_000, 144_000]);
   assert.deepEqual(buyAqua({ transcript: "beli aqua 2 dus harganya 3 ribu per botolnya", savedPack: 6 }), [18_000, 36_000]);
   assert.deepEqual(buyAqua({ transcript: "beli aqua 2 dus harga 3 ribu per botol" }), [null, null, "Berapa harga per dus aqua?"]);
   assert.deepEqual(buyAqua({ transcript: "beli aqua 2 dus harga 3 ribu per dus", savedPack: 6 }), [3_000, 6_000]);

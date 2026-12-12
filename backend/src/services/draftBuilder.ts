@@ -865,7 +865,9 @@ function findPackSize(options: {
       ? { size: proposed.equals, baseUnit: proposed.baseUnit }
       : saved !== undefined && isPackSizeKnown({ unitName: bundleUnit, baseUnit: saved.baseUnit })
         ? { size: saved.multiplier, baseUnit: saved.baseUnit ?? "pcs" }
-        : null;
+        : bundleUnit.toLowerCase() === "lusin"
+          ? { size: 12, baseUnit: "pcs" }
+          : null;
   const isSamePiece = pack !== null && (pieceUnit === "pcs" || pack.baseUnit === "pcs" || pack.baseUnit === pieceUnit);
   return pack !== null && isSamePiece ? pack.size : null;
 }
