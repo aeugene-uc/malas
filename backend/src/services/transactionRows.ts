@@ -28,8 +28,8 @@ export const TRANSACTION_ROW_SELECT = {
     },
   },
   // Loans link transactions too, so only a linked entry with a negative
-  // quantity is a retur (spec §4.2).
-  _count: { select: { edits: true, linkedBy: { where: { deletedAt: null, lines: { some: { quantity: { lt: 0 } } } } } } },
+  // total or negative quantity is a retur (spec §4.2).
+  _count: { select: { edits: true, linkedBy: { where: { deletedAt: null, OR: [{ total: { lt: 0 } }, { lines: { some: { quantity: { lt: 0 } } } }] } } } },
 } satisfies Prisma.TransactionSelect;
 
 type TransactionForRow = Prisma.TransactionGetPayload<{ select: typeof TRANSACTION_ROW_SELECT }>;
