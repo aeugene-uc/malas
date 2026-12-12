@@ -68,6 +68,24 @@ void main() {
     expect(viewModel.hasImage, isTrue);
     expect(viewModel.isReading, isFalse);
   });
+
+  test('keepsThePhotoAndOpensNoDraftWhenNothingWasRead', () async {
+    final viewModel = buildViewModel(
+      bodiesByRoute: const {
+        'POST /ai/read': {
+          'inputId': 'input-1',
+          'drafts': <Object>[],
+          'warnings': <Object>[],
+        },
+      },
+    );
+    imagePicker.nextImageBytes = Uint8List.fromList(utf8.encode('lantai'));
+    await viewModel.pickImage(ImageSource.camera);
+
+    expect(await viewModel.read(), isNull);
+    expect(viewModel.errorMessage, nothingReadMessage);
+    expect(viewModel.hasImage, isTrue);
+  });
 }
 
 /// Returns [nextImageBytes] as the picked photo, or nothing when it is null.

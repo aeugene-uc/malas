@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:malas/data/draft_repository.dart';
 import 'package:malas/data/api_client.dart';
 import 'package:malas/data/mock_bodies.dart';
+import 'package:malas/model/draft.dart';
 import 'package:malas/viewmodel/bicara_view_model.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -32,6 +33,7 @@ void main() {
 
   BicaraViewModel buildViewModel({
     Map<String, Object>? bodiesByRoute,
+    List<Draft>? currentDrafts,
     Duration restartDelay = Duration.zero,
   }) {
     adapter = RecordingAdapter(
@@ -42,6 +44,7 @@ void main() {
     return BicaraViewModel(
       speech: speech,
       draftRepository: DraftRepository(ApiClient(dio)),
+      currentDrafts: currentDrafts,
       beepMuter: beepMuter,
       restartDelay: restartDelay,
     );
@@ -197,6 +200,40 @@ void main() {
     expect(viewModel.errorMessage, contains('/ai/read'));
     expect(viewModel.transcriptParts, ['jual kopi 3']);
     expect(viewModel.isReading, isFalse);
+  });
+
+  group('aReadWithNoDrafts', () {
+    const emptyRead = {
+      'POST /ai/read': {
+        'inputId': 'input-1',
+        'drafts': <Object>[],
+        'warnings': <Object>[],
+      },
+    };
+
+    test('keepsTheTranscriptAndOpensNoDraft', () async {
+      final viewModel = buildViewModel(bodiesByRoute: emptyRead);
+
+      await viewModel.startListening();
+      speech.hear('halo', isFinal: true);
+
+      expect(await viewModel.read(), isNull);
+      expect(viewModel.errorMessage, nothingReadMessage);
+      expect(viewModel.transcriptParts, ['halo']);
+    });
+
+    test('emptiesTheOpenDraftWhenTheOwnerRemovedEveryLine', () async {
+      final viewModel = buildViewModel(
+        bodiesByRoute: emptyRead,
+        currentDrafts: const [],
+      );
+
+      await viewModel.startListening();
+      speech.hear('hapus semuanya', isFinal: true);
+
+      expect((await viewModel.read())?.drafts, isEmpty);
+      expect(viewModel.errorMessage, isNull);
+    });
   });
 
   test('showsAMessageWhenTheMicrophoneIsUnavailable', () async {
