@@ -221,6 +221,17 @@ test("startsTheNextReturAtWhatIsLeftAndRefusesMore", async () => {
   assert.deepEqual([nothingLeft.reply.status, (nothingLeft.reply.body.error as { message: string }).message], [400, "Semua sudah diretur"]);
 });
 
+test("refusesToEditASaleBelowWhatWasReturned", async () => {
+  const owner = await createOwner();
+  const sell = (quantity: number) => ({ businessDate: "2026-10-13", direction: "IN", total: quantity * 5000, lines: [line({ itemName: "Roti", quantity: String(quantity), unitPrice: 5000, lineTotal: quantity * 5000 })], payments: [paid("2026-10-13", quantity * 5000)] });
+  const sale = await saveEntry(owner, sell(3));
+  const draft = ((await send(owner, "POST", `/transactions/${sale}/retur`)).body.drafts as Draft[])[0];
+  await saveEntry(owner, { ...draft, total: -10000, lines: [{ ...draft?.lines[0], quantity: "-2", lineTotal: -10000 }] });
+  const refused = await send(owner, "PATCH", `/transactions/${sale}`, sell(1));
+  assert.deepEqual([refused.status, (refused.body.error as { message: string }).message], [400, "Total di bawah yang sudah diretur"]);
+  assert.equal((await send(owner, "PATCH", `/transactions/${sale}`, sell(2))).status, 200);
+});
+
 test("refusesAReturPointingTheOtherWayFromItsOriginal", async () => {
   const owner = await createOwner();
   const original = await saveEntry(owner, { businessDate: "2026-10-14", direction: "IN", total: 5000, lines: [line({ lineTotal: 5000 })], payments: [] });

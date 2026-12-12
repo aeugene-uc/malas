@@ -249,13 +249,18 @@ async function findReturOriginal(tx: Tx, options: { storeId: string; request: Sa
 // More given back than was charged would take Masuk below what was sold.
 async function requireReturFits(tx: Tx, options: { original: { id: string; total: number }; refund: number; editingId: string | null }): Promise<void> {
   const { original, refund, editingId } = options;
-  const otherReturs = await tx.transaction.aggregate({
-    where: { linkedTransactionId: original.id, deletedAt: null, total: { lt: 0 }, ...(editingId === null ? {} : { id: { not: editingId } }) },
-    _sum: { total: true },
-  });
-  if (refund > original.total + (otherReturs._sum.total ?? 0)) {
+  if (refund > original.total - (await sumReturned(tx, { originalId: original.id, exceptId: editingId }))) {
     throw new ApiError({ code: "VALIDATION_FAILED", message: "Retur melebihi catatan asal", fields: { total: "Retur melebihi catatan asal" } });
   }
+}
+
+async function sumReturned(tx: Tx, options: { originalId: string; exceptId: string | null }): Promise<number> {
+  const { originalId, exceptId } = options;
+  const returs = await tx.transaction.aggregate({
+    where: { linkedTransactionId: originalId, deletedAt: null, total: { lt: 0 }, ...(exceptId === null ? {} : { id: { not: exceptId } }) },
+    _sum: { total: true },
+  });
+  return -(returs._sum.total ?? 0);
 }
 
 // §4.2: Pinjaman masuk opens an Utang of the same amount with the lender as the
@@ -708,6 +713,10 @@ export async function edit(options: { storeId: string; transactionId: string; re
     const original = existing.total < 0 ? await findReturOriginal(tx, { storeId, request: keptRequest }) : null;
     if (original !== null) {
       await requireReturFits(tx, { original, refund: -entry.total, editingId: transactionId });
+    }
+    const returned = await sumReturned(tx, { originalId: transactionId, exceptId: null });
+    if (returned > 0 && entry.total < returned) {
+      throw new ApiError({ code: "VALIDATION_FAILED", message: "Total di bawah yang sudah diretur", fields: { total: "Total di bawah yang sudah diretur" } });
     }
     await tx.editHistory.create({ data: { transactionId, previous: toEditSnapshot(existing) as unknown as Prisma.InputJsonValue } });
 
