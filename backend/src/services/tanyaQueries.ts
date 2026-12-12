@@ -52,12 +52,39 @@ export class StoreQueries implements TanyaQueries {
   }
 
   async byItem(options: RankOptions): Promise<Ranked> {
-    const lines = await this.linesIn(options);
-    const rows = lines
+    const [lines, conversions, daysRecorded] = await Promise.all([
+      this.linesIn(options),
+      prisma.itemUnitConversion.findMany({
+        where: { storeId: this.storeId },
+        select: { normalisedItemName: true, unitName: true, multiplier: true, baseUnit: true },
+      }),
+      this.daysRecorded(options.range),
+    ]);
+    const wanted = options.name === null ? null : normaliseName(options.name);
+    const matchingLines: ItemRankLineInput[] = lines
       .filter((line) => line.item !== null)
-      .filter((line) => options.name === null || (line.item?.normalisedName ?? "").includes(normaliseName(options.name)))
-      .map((line) => ({ label: line.item?.name ?? "", amount: line.lineTotal, quantity: line.quantity?.toString() ?? null, unit: line.item?.unit ?? line.unit }));
-    return { rows: rankRows(rows, options.limit), daysRecorded: await this.daysRecorded(options.range) };
+      .filter((line) => wanted === null || (line.item?.normalisedName ?? "").includes(wanted))
+      .map((line) => ({
+        itemName: line.item!.name,
+        normalisedName: line.item!.normalisedName,
+        amount: line.lineTotal,
+        quantity: line.quantity?.toString() ?? null,
+        unit: line.unit,
+        itemUnit: line.item!.unit,
+      }));
+    return {
+      rows: rankItemLines({
+        lines: matchingLines,
+        conversions: conversions.map((conversion) => ({
+          normalisedItemName: conversion.normalisedItemName,
+          unitName: conversion.unitName,
+          multiplier: Number(conversion.multiplier),
+          baseUnit: conversion.baseUnit,
+        })),
+        limit: options.limit,
+      }),
+      daysRecorded,
+    };
   }
 
   // A name may be a category ("bensin" as Operasional's own) or an item bought
@@ -345,20 +372,100 @@ export function countDaysRecorded(businessDates: Date[], closedDays: number[]): 
 
 export type RankInput = { label: string; amount: number; quantity: string | null; unit: string | null };
 
+export type ItemRankLineInput = {
+  itemName: string;
+  normalisedName: string;
+  amount: number;
+  quantity: string | null;
+  unit: string | null;
+  itemUnit: string | null;
+};
+
+// Converts bundle-unit item lines (e.g. 2 dus with 1 dus = 6 botol) into base
+// units before ranking so Tanya never sums 2 dus + 3 botol into "5 botol".
+export function rankItemLines(options: {
+  lines: ItemRankLineInput[];
+  conversions: UnitConversionInput[];
+  limit: number;
+}): RankedRow[] {
+  const conversionByKey = new Map<string, UnitConversionInput>();
+  for (const conversion of options.conversions) {
+    conversionByKey.set(`${conversion.normalisedItemName}|${conversion.unitName.toLowerCase()}`, conversion);
+  }
+  const totalsByName = new Map<
+    string,
+    { name: string; amount: number; thousandths: number | null; unit: string | null; hasMixedUnits: boolean }
+  >();
+  for (const line of options.lines) {
+    const existing = totalsByName.get(line.normalisedName) ?? {
+      name: line.itemName,
+      amount: 0,
+      thousandths: null,
+      unit: null,
+      hasMixedUnits: false,
+    };
+    existing.amount += line.amount;
+    if (line.quantity !== null) {
+      const effectiveUnit = line.unit ?? line.itemUnit ?? null;
+      const unitLower = effectiveUnit?.toLowerCase() ?? null;
+      const conversion = unitLower === null ? undefined : conversionByKey.get(`${line.normalisedName}|${unitLower}`);
+      let lineThousandths = toThousandths(line.quantity);
+      let resolvedUnit = effectiveUnit;
+      if (conversion !== undefined) {
+        lineThousandths = Math.round(lineThousandths * conversion.multiplier);
+        resolvedUnit = conversion.baseUnit ?? line.itemUnit ?? effectiveUnit;
+      }
+      if (existing.unit === null && resolvedUnit !== null) {
+        existing.unit = resolvedUnit;
+      } else if (
+        existing.unit !== null &&
+        resolvedUnit !== null &&
+        existing.unit.toLowerCase() !== resolvedUnit.toLowerCase()
+      ) {
+        existing.hasMixedUnits = true;
+      }
+      existing.thousandths = (existing.thousandths ?? 0) + lineThousandths;
+    }
+    totalsByName.set(line.normalisedName, existing);
+  }
+  return [...totalsByName.values()]
+    .map((total) => ({
+      name: total.name,
+      amount: total.amount,
+      quantity: total.thousandths === null || total.hasMixedUnits ? null : formatThousandths(total.thousandths),
+      unit: total.hasMixedUnits ? null : total.unit,
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, options.limit);
+}
+
 // Adds up lines with the same label, largest amount first. Quantities add in
 // thousandths so "0.5" + "0.25" stays exact.
 export function rankRows(rows: RankInput[], limit: number): RankedRow[] {
-  const totalsByLabel = new Map<string, { amount: number; thousandths: number | null; unit: string | null }>();
+  const totalsByLabel = new Map<
+    string,
+    { amount: number; thousandths: number | null; unit: string | null; hasMixedUnits: boolean }
+  >();
   for (const row of rows) {
-    const total = totalsByLabel.get(row.label) ?? { amount: 0, thousandths: null, unit: row.unit };
+    const total = totalsByLabel.get(row.label) ?? { amount: 0, thousandths: null, unit: row.unit, hasMixedUnits: false };
     total.amount += row.amount;
     if (row.quantity !== null) {
+      if (total.unit === null && row.unit !== null) {
+        total.unit = row.unit;
+      } else if (total.unit !== null && row.unit !== null && total.unit.toLowerCase() !== row.unit.toLowerCase()) {
+        total.hasMixedUnits = true;
+      }
       total.thousandths = (total.thousandths ?? 0) + toThousandths(row.quantity);
     }
     totalsByLabel.set(row.label, total);
   }
   return [...totalsByLabel.entries()]
-    .map(([name, total]) => ({ name, amount: total.amount, quantity: total.thousandths === null ? null : formatThousandths(total.thousandths), unit: total.unit }))
+    .map(([name, total]) => ({
+      name,
+      amount: total.amount,
+      quantity: total.thousandths === null || total.hasMixedUnits ? null : formatThousandths(total.thousandths),
+      unit: total.hasMixedUnits ? null : total.unit,
+    }))
     .sort((a, b) => b.amount - a.amount)
     .slice(0, limit);
 }
