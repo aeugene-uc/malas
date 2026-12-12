@@ -28,6 +28,29 @@ class NamedRef {
   final String name;
 }
 
+class TransactionPayment {
+  const TransactionPayment({
+    required this.id,
+    required this.date,
+    required this.amount,
+    required this.label,
+  });
+
+  factory TransactionPayment.fromJson(Map<String, Object?> json) {
+    return TransactionPayment(
+      id: json['id'] as String,
+      date: json['date'] as String,
+      amount: json['amount'] as int,
+      label: json['label'] as String?,
+    );
+  }
+
+  final String id;
+  final String date;
+  final int amount;
+  final String? label;
+}
+
 /// A saved transaction as list and detail responses send it. `paid` and
 /// `remaining` come from the server, so the app never adds up payments.
 class Transaction {
@@ -42,12 +65,14 @@ class Transaction {
     required this.hasRetur,
     required this.person,
     required this.lines,
+    this.payments = const [],
     this.dueDate,
   });
 
   factory Transaction.fromJson(Map<String, Object?> json) {
     final personJson = json['person'] as Map<String, Object?>?;
     final linesJson = json['lines'] as List<Object?>;
+    final paymentsJson = json['payments'] as List<Object?>?;
     return Transaction(
       id: json['id'] as String,
       businessDate: json['businessDate'] as String,
@@ -61,6 +86,11 @@ class Transaction {
       lines: [
         for (final lineJson in linesJson)
           TransactionLine.fromJson(lineJson as Map<String, Object?>),
+      ],
+      payments: [
+        if (paymentsJson != null)
+          for (final paymentJson in paymentsJson)
+            TransactionPayment.fromJson(paymentJson as Map<String, Object?>),
       ],
       dueDate: json['dueDate'] as String?,
     );
@@ -80,6 +110,7 @@ class Transaction {
   final bool hasRetur;
   final NamedRef? person;
   final List<TransactionLine> lines;
+  final List<TransactionPayment> payments;
 
   /// `YYYY-MM-DD` when a Piutang or Utang has one (§7.4).
   final String? dueDate;

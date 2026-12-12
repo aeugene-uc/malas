@@ -467,6 +467,15 @@ class _DetailsCard extends StatelessWidget {
         ),
       if (transaction.dueDate case final dueDate?)
         _DetailRow(label: 'Jatuh tempo', value: Text(formatEntryDate(dueDate))),
+      if (transaction.payments.length > 1 ||
+          (!transaction.isFullyPaid && transaction.payments.isNotEmpty))
+        for (final payment in transaction.payments)
+          _DetailRow(
+            label: payment.label == null || payment.label!.isEmpty
+                ? 'Bayar · ${formatEntryDate(payment.date)}'
+                : 'Bayar (${payment.label}) · ${formatEntryDate(payment.date)}',
+            value: _amountText(payment.amount),
+          ),
       if (transaction.hasRetur)
         const _DetailRow(label: 'Retur', value: TagChip('Ada retur')),
       if (transaction.editCount > 0)

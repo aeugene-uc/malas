@@ -18,7 +18,21 @@ class ItemsViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
-  List<Item> get items => _items;
+  /// Unified store items deduplicated by normalised name (preferring SOLD when
+  /// both SOLD and BOUGHT rows exist for the same item name).
+  List<Item> get items {
+    final byName = <String, Item>{};
+    for (final item in _items) {
+      final key = _normalise(item.name);
+      final existing = byName[key];
+      if (existing == null ||
+          (existing.kind != ItemKind.dijual && item.kind == ItemKind.dijual)) {
+        byName[key] = item;
+      }
+    }
+    return byName.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
   List<UnitConversion> get unitConversions => _unitConversions;
   List<StockRow> get stockRows => _stockRows;
   bool get isLoading => _isLoading;
@@ -149,10 +163,19 @@ class ItemsViewModel extends ChangeNotifier {
 
   Future<bool> deleteItem(Item item) async {
     try {
-      await _storeRepository.deleteItem(item.id);
+      final key = _normalise(item.name);
+      final matching = [
+        for (final existing in _items)
+          if (existing.id == item.id || _normalise(existing.name) == key)
+            existing,
+      ];
+      for (final target in matching) {
+        await _storeRepository.deleteItem(target.id);
+      }
+      final removedIds = {for (final target in matching) target.id};
       _items = [
         for (final existing in _items)
-          if (existing.id != item.id) existing,
+          if (!removedIds.contains(existing.id)) existing,
       ];
       _errorMessage = null;
       return true;

@@ -46,11 +46,11 @@ class ItemsView extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               MalasSpace.screen,
               MalasSpace.s8,
               MalasSpace.screen,
-              MalasSpace.s24,
+              MalasSpace.s24 + MediaQuery.paddingOf(context).bottom,
             ),
             child: switch (viewModel) {
               ItemsViewModel(isLoading: true) => const _Skeleton(),
@@ -73,7 +73,7 @@ class ItemsView extends StatelessWidget {
                     children: [
                       Expanded(
                         child: LipButton(
-                          label: 'Tambah barang',
+                          label: 'Tambah',
                           icon: MalasIcons.plus,
                           variant: LipVariant.secondary,
                           isSmall: true,
@@ -142,6 +142,10 @@ class ItemsView extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
       builder: (_) => ChangeNotifierProvider.value(
         value: viewModel,
         child: _ItemSheet(item: item, prefill: prefill),
@@ -360,17 +364,34 @@ class _ItemSheetState extends State<_ItemSheet> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '1 ${conversion.unitName} = ${_formatMultiplier(conversion.multiplier)} ${conversion.baseUnit ?? 'pcs'}',
-                            style: MalasText.bodyStrong,
+                      child: InkWell(
+                        onTap: _isSaving
+                            ? null
+                            : () => _editConversion(conversion),
+                        borderRadius: BorderRadius.circular(MalasRadius.sm),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '1 ${conversion.unitName} = ${_formatMultiplier(conversion.multiplier)} ${conversion.baseUnit ?? 'pcs'}',
+                                style: MalasText.bodyStrong,
+                              ),
+                              if (_priceSummary(conversion) case final summary?)
+                                Text(summary, style: MalasText.bodySecondary),
+                            ],
                           ),
-                          if (_priceSummary(conversion) case final summary?)
-                            Text(summary, style: MalasText.bodySecondary),
-                        ],
+                        ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Ubah satuan',
+                      color: MalasColors.textMeta,
+                      onPressed: _isSaving
+                          ? null
+                          : () => _editConversion(conversion),
+                      icon: const Icon(Icons.edit_outlined, size: 20),
                     ),
                     IconButton(
                       tooltip: 'Hapus satuan',
@@ -471,6 +492,21 @@ class _ItemSheetState extends State<_ItemSheet> {
         ),
       ),
     );
+  }
+
+  void _editConversion(UnitConversion conversion) {
+    setState(() {
+      _unitNameController.text = conversion.unitName;
+      _unitMultiplierController.text = _formatMultiplier(conversion.multiplier);
+      _unitSellPriceController.text = switch (conversion.sellPrice) {
+        final price? => groupThousands(price),
+        null => '',
+      };
+      _unitBuyPriceController.text = switch (conversion.buyPrice) {
+        final price? => groupThousands(price),
+        null => '',
+      };
+    });
   }
 
   Future<void> _addUnit() async {

@@ -68,6 +68,18 @@ class PiutangUtangViewModel extends ChangeNotifier {
     await load();
     return true;
   }
+
+  Future<bool> deletePayment(String paymentId) async {
+    try {
+      await _transactionRepository.deletePayment(paymentId);
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      notifyListeners();
+      return false;
+    }
+    await load();
+    return true;
+  }
 }
 
 /// A Kembalikan row counts what is owed back, so it adds to Utang.

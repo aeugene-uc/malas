@@ -173,10 +173,27 @@ void main() {
       expect(repository.savedConversions.first['sellPrice'], 18000);
       expect(repository.savedConversions.first['buyPrice'], 15000);
 
-      // Reopen Aqua and confirm "1 dos = 6 botol" is displayed.
+      // Reopen Aqua, confirm "1 dos = 6 botol" is displayed, and tap it to edit.
       await tester.tap(find.text('Aqua'));
       await tester.pumpAndSettle();
       expect(find.text('1 dos = 6 botol'), findsOneWidget);
+
+      await tester.tap(find.text('1 dos = 6 botol'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Satuan'))
+            .controller
+            ?.text,
+        'dos',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Isi (botol)'))
+            .controller
+            ?.text,
+        '6',
+      );
     },
   );
 }

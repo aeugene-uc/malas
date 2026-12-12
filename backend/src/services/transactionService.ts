@@ -320,6 +320,9 @@ async function resolveLine(
   const isImplausible = line.unitPrice !== null && saveRules.isPriceImplausible(line.unitPrice, savedPrice);
 
   const isRetur = line.quantity !== null && line.quantity.startsWith("-");
+  const isSingleUnit = line.quantity === null || saveRules.toMilli(line.quantity) === 1000;
+  const effectiveUnitPrice =
+    money.unitPrice ?? (!isRetur && isSingleUnit && money.lineTotal > 0 ? money.lineTotal : null);
 
   let item: Item | null = found;
   let isNew = false;
@@ -340,26 +343,26 @@ async function resolveLine(
         normalisedName,
         kind,
         categoryId,
-        savedPrice: money.unitPrice,
+        savedPrice: effectiveUnitPrice,
         unit: effectiveUnit,
         trackStock: oppositeItem?.trackStock ?? defaultTrackStock(options.businessTypes, effectiveUnit),
       },
     });
     isNew = true;
   } else if (item !== null && !isImplausible) {
-    await rememberLastPrice(tx, { item, line, effectivePriceKind, isRetur });
+    await rememberLastPrice(tx, { item, line, effectiveUnitPrice, effectivePriceKind, isRetur });
   }
 
   const effectiveUnit = line.unit ?? item?.unit ?? null;
   const sellToSave =
     !isRetur && line.sellPrice != null && line.sellPrice > 0
       ? line.sellPrice
-      : !isRetur && !isImplausible && effectivePriceKind === "SELL" && money.unitPrice !== null && money.unitPrice > 0
-        ? money.unitPrice
+      : !isRetur && !isImplausible && effectivePriceKind === "SELL" && effectiveUnitPrice !== null && effectiveUnitPrice > 0
+        ? effectiveUnitPrice
         : null;
   const buyToSave =
-    !isRetur && !isImplausible && effectivePriceKind === "BUY" && money.unitPrice !== null && money.unitPrice > 0
-      ? money.unitPrice
+    !isRetur && !isImplausible && effectivePriceKind === "BUY" && effectiveUnitPrice !== null && effectiveUnitPrice > 0
+      ? effectiveUnitPrice
       : null;
 
   if (line.unitMultiplier != null && line.unitMultiplier > 0 && item !== null && effectiveUnit !== null) {
@@ -467,16 +470,16 @@ async function findItem(tx: Tx, options: { storeId: string; kind: "SOLD" | "BOUG
 // its selling price. A retur's price is the old one, so it changes nothing.
 async function rememberLastPrice(
   tx: Tx,
-  options: { item: Item; line: SaveLine; effectivePriceKind: PriceKind; isRetur: boolean },
+  options: { item: Item; line: SaveLine; effectiveUnitPrice: number | null; effectivePriceKind: PriceKind; isRetur: boolean },
 ): Promise<void> {
-  const { item, line, effectivePriceKind, isRetur } = options;
+  const { item, line, effectiveUnitPrice, effectivePriceKind, isRetur } = options;
   const changes: Prisma.ItemUpdateInput = {};
   const matchesKind =
     (item.kind === "SOLD" && effectivePriceKind === "SELL") ||
     (item.kind === "BOUGHT" && effectivePriceKind === "BUY");
   const isSameUnit = line.unit === null || item.unit === null || line.unit.toLowerCase() === item.unit.toLowerCase();
-  if (matchesKind && isSameUnit && line.unitPrice !== null && line.unitPrice > 0 && !isRetur && line.unitPrice !== item.savedPrice) {
-    changes.savedPrice = line.unitPrice;
+  if (matchesKind && isSameUnit && effectiveUnitPrice !== null && effectiveUnitPrice > 0 && !isRetur && effectiveUnitPrice !== item.savedPrice) {
+    changes.savedPrice = effectiveUnitPrice;
   } else if (item.kind === "SOLD" && isSameUnit && line.sellPrice != null && line.sellPrice > 0 && !isRetur && line.sellPrice !== item.savedPrice) {
     changes.savedPrice = line.sellPrice;
   }
