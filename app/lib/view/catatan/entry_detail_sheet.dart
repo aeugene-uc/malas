@@ -86,6 +86,7 @@ Future<void> _openDraftFor(
     await openDraftScreen(
       context,
       drafts: [Draft.fromTransaction(transaction)],
+      isCopyOfEntry: true,
       businessToday: businessToday,
       onChanged: viewModel.load,
       editingTransactionId: transaction.id,
@@ -104,6 +105,7 @@ Future<void> _openDraftFor(
   await openDraftScreen(
     context,
     drafts: readResult.drafts,
+    isCopyOfEntry: true,
     warnings: readResult.warnings,
     // The server dates the copy on the store's business day.
     businessToday: readResult.drafts.first.businessDate!,

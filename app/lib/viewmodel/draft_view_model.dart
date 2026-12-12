@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -18,6 +19,8 @@ typedef _LinePosition = ({int draftIndex, int lineIndex});
 class DraftViewModel extends ChangeNotifier {
   /// [idempotencyKeys] and [isUnsent] reopen drafts kept on the phone after
   /// a failed Simpan, with the keys they were first sent with (#25).
+  /// [isCopyOfEntry] is for Ubah, Ulangi and Retur, whose entry stays saved
+  /// when the screen closes.
   DraftViewModel({
     required this._draftRepository,
     required this._businessToday,
@@ -28,7 +31,10 @@ class DraftViewModel extends ChangeNotifier {
     this.editingTransactionId,
     List<String>? idempotencyKeys,
     bool isUnsent = false,
+    this._isCopyOfEntry = false,
   }) : drafts = List<Draft>.of(drafts),
+       _openedDraftsJson = jsonEncode(drafts),
+       _isKeptOnThePhone = isUnsent,
        _warnings = List<ReadWarning>.of(warnings),
        _clarifications = List<ReadClarification>.of(clarifications),
        _idempotencyKeys = idempotencyKeys != null
@@ -54,6 +60,16 @@ class DraftViewModel extends ChangeNotifier {
   final String _businessToday;
 
   final List<Draft> drafts;
+  final bool _isCopyOfEntry;
+  final String _openedDraftsJson;
+  bool _isKeptOnThePhone;
+
+  /// Closing the screen would lose what the owner said or changed here.
+  bool get isLostOnClosing {
+    if (drafts.isEmpty || _isSaving || _isKeptOnThePhone) return false;
+    return !_isCopyOfEntry || jsonEncode(drafts) != _openedDraftsJson;
+  }
+
   final List<ReadWarning> _warnings;
 
   List<ReadWarning> get warnings => _warnings;
@@ -527,6 +543,7 @@ class DraftViewModel extends ChangeNotifier {
         ..businessDate = draft.businessDate ?? _businessToday;
       unsaved.add(UnsentDraft(draft: pinned, idempotencyKey: idempotencyKey));
     }
+    _isKeptOnThePhone = unsaved.isNotEmpty;
     if (unsaved.isNotEmpty) await store.keep(unsaved);
     await store.forget([...savedKeys, ..._revisedKeys]);
     _revisedKeys.clear();

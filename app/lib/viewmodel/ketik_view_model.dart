@@ -110,6 +110,11 @@ class KetikViewModel extends ChangeNotifier {
 
   bool get hasLines => _lines.isNotEmpty;
 
+  /// Closing the screen would lose the entry. A failed save is kept on the
+  /// phone, so that one isn't lost.
+  bool get isLostOnClosing =>
+      !_isSaved && _pendingSave == null && (hasLines || (_amount ?? 0) > 0);
+
   /// Item lines add up their totals; without lines it is the quick amount.
   int get total => hasLines
       ? _lines.fold(0, (sum, line) => sum + (line.lineTotal ?? 0))
