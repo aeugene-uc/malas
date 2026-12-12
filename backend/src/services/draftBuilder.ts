@@ -174,8 +174,6 @@ export type DraftClarification = {
   field: ClarificationField | "priceTarget";
   question: string;
   options: DraftClarificationOption[];
-  // The option already applied to the line.
-  selectedValue?: string;
   // "rupiah": the app shows a number field instead of options.
   inputKind?: "rupiah";
   // priceTarget: the amount the owner said.
@@ -269,7 +267,10 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   // which may be invented, are dropped.
   const heardClarifications = (options.heardClarifications ?? []).filter((c) => isPrinted || c.field !== "lineTotal");
   const priceTargetClarification = buildPriceTargetClarification(priceOverrides, lineTargetByHeardIndex, drafts);
-  const targetedLineKeys = new Set(priceTargetClarification?.options.map((option) => option.value) ?? []);
+  const targetedLineKeys = new Set([
+    ...(priceTargetClarification?.options.map((option) => option.value) ?? []),
+    ...ambiguousPrices.map((entry) => `${entry.draftIndex}:${entry.lineIndex}`),
+  ]);
   const clarifications = [
     ...buildClarifications(heardClarifications, lineTargetByHeardIndex, saved.categories ?? []),
     ...ambiguousPrices.map((entry) => buildSatuanTotalCard(drafts, entry)),
@@ -280,25 +281,29 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   return { drafts, warnings, clarifications };
 }
 
-// Rule 3: the line is already filled with the chosen reading; the card lets the
-// owner switch with one tap and never blocks Simpan.
+// Rule 3: the line stays unpriced until the owner picks, so a wrong guess can
+// never be saved without a tap.
 function buildSatuanTotalCard(
   drafts: Draft[],
   entry: { draftIndex: number; lineIndex: number; price: AmbiguousPrice },
 ): DraftClarification {
   const line = drafts[entry.draftIndex]?.lines[entry.lineIndex] as DraftLine;
-  const { spokenAmount, isTotalChosen } = entry.price;
+  const { spokenAmount } = entry.price;
   const perUnitTotal = computeLineTotal({ amount: null, quantity: line.quantity, unitPrice: spokenAmount }) ?? spokenAmount;
   const unitLabel = line.unit ?? "satuan";
   return {
     draftIndex: entry.draftIndex,
     lineIndex: entry.lineIndex,
     field: "lineTotal",
-    question: `${formatRupiahLabel(spokenAmount)} itu harga per ${unitLabel}?`,
-    selectedValue: String(isTotalChosen ? spokenAmount : perUnitTotal),
+    question: `${formatRupiahLabel(spokenAmount)} itu harga per ${unitLabel} atau total?`,
     options: [
-      { label: `Per ${unitLabel}`, value: String(perUnitTotal), unitPrice: spokenAmount, categoryId: null },
-      { label: "Total", value: String(spokenAmount), unitPrice: null, categoryId: null },
+      {
+        label: `Per ${unitLabel} (total ${formatRupiahLabel(perUnitTotal)})`,
+        value: String(perUnitTotal),
+        unitPrice: spokenAmount,
+        categoryId: null,
+      },
+      { label: `Total ${formatRupiahLabel(spokenAmount)}`, value: String(spokenAmount), unitPrice: null, categoryId: null },
     ],
   };
 }
@@ -591,7 +596,9 @@ export type PriceOverride =
 
 export type SpokenReading = "unit" | "total" | "ambiguous";
 
-type AmbiguousPrice = { spokenAmount: number; isTotalChosen: boolean };
+type AmbiguousReading = "unit" | "total" | "ask";
+
+type AmbiguousPrice = { spokenAmount: number };
 
 function buildLine(
   heard: HeardLine,
@@ -707,23 +714,33 @@ function buildLine(
     heard.direction === "IN" || !isSellPriceSpoken({ sellPrice: parsedSellPrice, isPrinted, transcript: context.transcript })
       ? null
       : parsedSellPrice;
-  const ambiguousPrice =
-    reading.ambiguousAmount === null || quantity === null
+  const ambiguousAmount = reading.ambiguousAmount;
+  const ambiguousReading =
+    ambiguousAmount === null || quantity === null
       ? null
-      : chooseAmbiguousReading({ spokenAmount: reading.ambiguousAmount, quantity: quantity.quantity, savedUnitPrice });
-  if (ambiguousPrice !== null) {
-    amount = ambiguousPrice.isTotalChosen ? ambiguousPrice.spokenAmount : null;
+      : chooseAmbiguousReading({
+          spokenAmount: ambiguousAmount,
+          quantity: quantity.quantity,
+          savedUnitPrice,
+          hasPairedSellPrice: sellPrice !== null,
+        });
+  if (ambiguousAmount !== null && ambiguousReading === "total") {
+    amount = ambiguousAmount;
+  } else if (ambiguousAmount !== null && ambiguousReading === "unit") {
+    amount = null;
+    heardUnitPrice = ambiguousAmount;
   }
+  const ambiguousPrice = ambiguousAmount !== null && ambiguousReading === "ask" ? { spokenAmount: ambiguousAmount } : null;
   // Rule 1: with quantity 1 the satuan and the total are the same figure. With
   // no quantity there is no unit to price, so a saved price is not filled in.
   const isSingleUnitTotal = !isPrinted && amount !== null && quantity !== null && toThousandths(quantity.quantity) === 1000;
   const isQuantityless = !isPrinted && amount !== null && quantity === null;
   const unitPrice =
-    ambiguousPrice !== null
-      ? ambiguousPrice.isTotalChosen
-        ? null
-        : ambiguousPrice.spokenAmount
-      : effectiveHeardUnitPrice ?? (isSingleUnitTotal ? amount : isQuantityless ? null : savedUnitPrice);
+    ambiguousReading === "ask" || ambiguousReading === "total"
+      ? null
+      : ambiguousReading === "unit"
+        ? heardUnitPrice
+        : effectiveHeardUnitPrice ?? (isSingleUnitTotal ? amount : isQuantityless ? null : savedUnitPrice);
   const proposedUnitConversion = resolveProposedUnitConversion(heard.proposedUnitConversion ?? null, itemName, saved);
 
   const line: DraftLine = {
@@ -815,20 +832,21 @@ function readSpokenPrice(options: {
   return { heardUnitPrice, amount, ambiguousAmount: null };
 }
 
-// Rule 3: a new item reads X as the price of one unit. An item with a saved
-// price for this unit takes whichever reading lands closer to that price.
+// Rule 3: a saved price for this unit picks the closer reading. A buy price
+// paired with "jualnya" is per unit, like the selling price beside it. With
+// neither, code cannot tell, so it asks.
 function chooseAmbiguousReading(options: {
   spokenAmount: number;
   quantity: string;
   savedUnitPrice: number | null;
-}): AmbiguousPrice {
-  const { spokenAmount, quantity, savedUnitPrice } = options;
-  if (savedUnitPrice === null) {
-    return { spokenAmount, isTotalChosen: false };
+  hasPairedSellPrice: boolean;
+}): AmbiguousReading {
+  const { spokenAmount, quantity, savedUnitPrice, hasPairedSellPrice } = options;
+  if (savedUnitPrice !== null) {
+    const unitPriceIfTotal = (spokenAmount * 1000) / toThousandths(quantity);
+    return Math.abs(unitPriceIfTotal - savedUnitPrice) < Math.abs(spokenAmount - savedUnitPrice) ? "total" : "unit";
   }
-  const unitPriceIfTotal = (spokenAmount * 1000) / toThousandths(quantity);
-  const isTotalChosen = Math.abs(unitPriceIfTotal - savedUnitPrice) < Math.abs(spokenAmount - savedUnitPrice);
-  return { spokenAmount, isTotalChosen };
+  return hasPairedSellPrice ? "unit" : "ask";
 }
 
 // Rule 4: buy or sell comes from the clause the price sits in. A selling price

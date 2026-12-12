@@ -844,7 +844,8 @@ test("deterministicallyReadsHargaAfterQuantityAsPerUnitPriceEvenWhenModelPutsItI
   }
 });
 
-// #1021: code decides satuan or total; a question never blocks Simpan.
+// #1021 with Eugene's rule 3 (#1048): code decides satuan or total when the words
+// or a saved price say which, and otherwise leaves the line unpriced and asks.
 function voice(options: { lines: HeardLine[]; transcript: string; saved?: SavedRecords; isRevision?: boolean; openDraftPrice?: Parameters<typeof buildDrafts>[0]["openDraftPrice"] }) {
   return buildDrafts({
     heardLines: options.lines,
@@ -862,7 +863,7 @@ function priceCards(built: ReturnType<typeof buildDrafts>) {
   return built.clarifications.filter((c) => c.field === "lineTotal" && c.inputKind === undefined);
 }
 
-test("fillsGulaHarganyaAsSatuanWithACardWhateverTheModelReturned", () => {
+test("leavesGulaHarganyaUnpricedWithAPerOrTotalCardWhateverTheModelReturned", () => {
   const modelVariants = [
     heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", priceAmbiguous: false }),
     heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu", priceAmbiguous: false }),
@@ -871,34 +872,69 @@ test("fillsGulaHarganyaAsSatuanWithACardWhateverTheModelReturned", () => {
   for (const variant of modelVariants) {
     const built = voice({ lines: [variant], transcript: "beli gula 2 kilo, harganya 30 ribu" });
     const line = built.drafts[0]?.lines[0];
-    assert.deepEqual([line?.unitPrice, line?.lineTotal, built.drafts[0]?.total], [30_000, 60_000, 60_000]);
-    assert.deepEqual(priceCards(built), [
+    assert.deepEqual([line?.unitPrice, line?.lineTotal, built.drafts[0]?.total], [null, null, 0]);
+    assert.deepEqual(built.clarifications, [
       {
         draftIndex: 0,
         lineIndex: 0,
         field: "lineTotal",
-        question: "Rp 30.000 itu harga per kg?",
-        selectedValue: "60000",
+        question: "Rp 30.000 itu harga per kg atau total?",
         options: [
-          { label: "Per kg", value: "60000", unitPrice: 30_000, categoryId: null },
-          { label: "Total", value: "30000", unitPrice: null, categoryId: null },
+          { label: "Per kg (total Rp 60.000)", value: "60000", unitPrice: 30_000, categoryId: null },
+          { label: "Total Rp 30.000", value: "30000", unitPrice: null, categoryId: null },
         ],
       },
     ]);
   }
 });
 
-test("asksSatuanOrTotalForABareAmountAfterAQuantity", () => {
-  const bare = voice({
-    lines: [heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu", priceAmbiguous: true })],
-    transcript: "beli gula 2 kilo 30 ribu",
+test("asksPerOrTotalForABareAmountAfterAQuantityWhenBuyingOrSelling", () => {
+  const beras = voice({
+    lines: [heard({ direction: "OUT", name: "beras", quantityText: "25", unit: "kg", amountText: "325 ribu" })],
+    transcript: "beli beras 25 kilo 325 ribu",
   });
-  assert.deepEqual([bare.drafts[0]?.lines[0]?.unitPrice, bare.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
-  assert.equal(priceCards(bare).length, 1);
+  assert.deepEqual([beras.drafts[0]?.lines[0]?.unitPrice, beras.drafts[0]?.lines[0]?.lineTotal], [null, null]);
+  assert.deepEqual(priceCards(beras).map((c) => [c.question, "selectedValue" in c, c.options.map((o) => o.label)]), [
+    ["Rp 325.000 itu harga per kg atau total?", false, ["Per kg (total Rp 8.125.000)", "Total Rp 325.000"]],
+  ]);
+  assert.deepEqual(priceCards(beras)[0]?.options.map((o) => o.value), ["8125000", "325000"]);
+
+  const nasi = voice({
+    lines: [heard({ direction: "IN", name: "nasi goreng", quantityText: "3", unit: "porsi", amountText: "45 ribu" })],
+    transcript: "jual nasi goreng 3 porsi 45 ribu",
+  });
+  assert.deepEqual([nasi.drafts[0]?.lines[0]?.unitPrice, nasi.drafts[0]?.lines[0]?.lineTotal], [null, null]);
+  assert.equal(priceCards(nasi).length, 1);
 
   const noTranscript = build([heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", unitPriceText: "30 ribu", priceAmbiguous: true })]);
-  assert.deepEqual([noTranscript.drafts[0]?.lines[0]?.unitPrice, noTranscript.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
-  assert.equal(priceCards(noTranscript)[0]?.selectedValue, "60000");
+  assert.deepEqual([noTranscript.drafts[0]?.lines[0]?.unitPrice, noTranscript.drafts[0]?.lines[0]?.lineTotal], [null, null]);
+  assert.equal(priceCards(noTranscript).length, 1);
+});
+
+test("asksPerOrTotalForEachBareLineOfAMultiItemSaleLikeA12", () => {
+  const built = voice({
+    lines: [
+      heard({ name: "es teh", quantityText: "5", unit: "gelas", amountText: "5 ribu" }),
+      heard({ name: "kopi", quantityText: "2", unit: "gelas", amountText: "10 ribu" }),
+    ],
+    transcript: "jual es teh 5 gelas 5 ribu sama kopi 2 gelas 10 ribu",
+  });
+  assert.deepEqual(built.drafts[0]?.lines.map((l) => [l.unitPrice, l.lineTotal]), [[null, null], [null, null]]);
+  assert.deepEqual(priceCards(built).map((c) => c.question), [
+    "Rp 5.000 itu harga per gelas atau total?",
+    "Rp 10.000 itu harga per gelas atau total?",
+  ]);
+  assert.deepEqual(built.clarifications.filter((c) => c.inputKind === "rupiah"), []);
+});
+
+test("readsABuyPricePairedWithJualnyaAsPerUnitWithoutACard", () => {
+  const built = voice({
+    lines: [heard({ direction: "OUT", name: "kopi", quantityText: "10", unit: "bungkus", amountText: "10 ribu", sellPriceText: "15 ribu" })],
+    transcript: "beli kopi 10 bungkus 10 ribu, jualnya 15 ribu",
+  });
+  const line = built.drafts[0]?.lines[0];
+  assert.deepEqual([line?.unitPrice, line?.lineTotal, line?.sellPrice], [10_000, 100_000, 15_000]);
+  assert.deepEqual(priceCards(built), []);
 });
 
 test("picksTheReadingCloserToTheSavedPriceForThatUnit", () => {
@@ -909,11 +945,11 @@ test("picksTheReadingCloserToTheSavedPriceForThatUnit", () => {
   const line = heard({ direction: "OUT", name: "gula", quantityText: "2", unit: "kg", amountText: "30 ribu" });
   const nearTotal = voice({ lines: [line], transcript: "beli gula 2 kilo harganya 30 ribu", saved: savedAt(16_000) });
   assert.deepEqual([nearTotal.drafts[0]?.lines[0]?.unitPrice, nearTotal.drafts[0]?.lines[0]?.lineTotal], [null, 30_000]);
-  assert.equal(priceCards(nearTotal)[0]?.selectedValue, "30000");
+  assert.deepEqual(priceCards(nearTotal), []);
 
   const nearSatuan = voice({ lines: [line], transcript: "beli gula 2 kilo harganya 30 ribu", saved: savedAt(28_000) });
   assert.deepEqual([nearSatuan.drafts[0]?.lines[0]?.unitPrice, nearSatuan.drafts[0]?.lines[0]?.lineTotal], [30_000, 60_000]);
-  assert.equal(priceCards(nearSatuan)[0]?.selectedValue, "60000");
+  assert.deepEqual(priceCards(nearSatuan), []);
 });
 
 test("letsExplicitTotalAndSatuanWordsDecideWithoutACard", () => {
@@ -953,7 +989,7 @@ test("readsJadiAsBecomesInACorrectionButAsTotalInANewRead", () => {
   assert.deepEqual(priceCards(perGelas), []);
 
   const becomes = voice({ lines: [es("20 ribu")], transcript: "harganya jadi 20 ribu", isRevision: true });
-  assert.deepEqual([becomes.drafts[0]?.lines[0]?.unitPrice, becomes.drafts[0]?.lines[0]?.lineTotal], [20_000, 40_000]);
+  assert.deepEqual([becomes.drafts[0]?.lines[0]?.unitPrice, becomes.drafts[0]?.lines[0]?.lineTotal], [null, null]);
   assert.equal(priceCards(becomes).length, 1);
 
   const bareJadi = voice({ lines: [es("20 ribu")], transcript: "es tehnya jadi 20 ribu", isRevision: true });
@@ -994,8 +1030,8 @@ test("readsEugenesAquaSentenceWithBuyPriceFromItsOwnClauseAndBotolPack", () => {
   const inLine = built.drafts.find((d) => d.direction === "IN")?.lines[0];
   assert.deepEqual([outLine?.priceKind, outLine?.unitPrice, outLine?.lineTotal, "sellPrice" in (outLine ?? {})], ["BUY", 20_000, 20_000, false]);
   assert.deepEqual(outLine?.proposedUnitConversion, { unit: "dus", equals: 6, baseUnit: "botol" });
-  assert.deepEqual([inLine?.unitPrice, inLine?.lineTotal], [3_000, 6_000]);
-  assert.deepEqual(priceCards(built).map((c) => c.question), ["Rp 3.000 itu harga per botol?"]);
+  assert.deepEqual([inLine?.unitPrice, inLine?.lineTotal], [null, null]);
+  assert.deepEqual(priceCards(built).map((c) => c.question), ["Rp 3.000 itu harga per botol atau total?"]);
 });
 
 test("asksANumberFieldWhenNoPriceWasHeardAndDropsTheModelsInventedChoices", () => {
@@ -1096,7 +1132,7 @@ test("keepsV27AtSeventyFiveThousandAndCardsOnlyTheBareLine", () => {
     built.drafts[0]?.lines.map((l) => [l.itemName, l.unitPrice, l.lineTotal]),
     [
       ["kopi susu", 15_000, 75_000],
-      ["es teh", 15_000, 45_000],
+      ["es teh", null, null],
     ],
   );
   assert.deepEqual(priceCards(built).map((c) => c.lineIndex), [1]);
