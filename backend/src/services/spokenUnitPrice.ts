@@ -199,7 +199,7 @@ export function findPriceClause(transcript: string, amount: number): string | nu
       if (rawSpan === "" || rawSpan === "@" || TRAILING_MULTIPLIER_RE.test(lower.slice(end).trimStart())) {
         continue;
       }
-      if (parseRupiah(rawSpan) === amount) {
+      if (parseRupiah(rawSpan) === amount && !isTailOfAmount({ lower, tokens, index: i, parsed: amount })) {
         return extractOwningClause(lower, start);
       }
     }
@@ -236,16 +236,13 @@ function findMatchingSpokenAmount(options: SpokenUnitPriceOptions, rule: MatchRu
         continue;
       }
       const parsed = parseRupiah(rawSpan);
-      if (parsed === null || parsed <= 0 || !rule.matchesAmount(parsed, numericQty, amount)) {
+      if (parsed === null || parsed <= 0 || isTailOfAmount({ lower, tokens, index: i, parsed }) || !rule.matchesAmount(parsed, numericQty, amount)) {
         continue;
       }
       const before = lower.slice(0, start).trimEnd();
       const markerStart = rule.findMarkerStart(before, after, start);
       if (markerStart === null) {
-        // The rest of this price is not another price: "ribu" in "5 ribu" reads as
-        // 1.000, and 5 gelas x 1.000 would match.
-        i += len - 1;
-        break;
+        continue;
       }
       // A correction often starts with the price ("harganya jadi 20 ribu"), so its
       // clause is empty; that only identifies the line when there is one.
@@ -256,6 +253,23 @@ function findMatchingSpokenAmount(options: SpokenUnitPriceOptions, rule: MatchRu
     }
   }
   return null;
+}
+
+// The end of a spoken price is not another price: "ribu" in "15 ribu" reads as
+// 1.000 and "lima ribu" in "dua puluh lima ribu" as 5.000, and a quantity times
+// that can equal the real price.
+function isTailOfAmount(options: { lower: string; tokens: Token[]; index: number; parsed: number }): boolean {
+  const { lower, tokens, index, parsed } = options;
+  const token = tokens[index]!;
+  const previous = tokens[index - 1];
+  if (previous === undefined || lower.slice(previous.end, token.start).trim() !== "") {
+    return false;
+  }
+  if (TRAILING_MULTIPLIER_RE.test(token.text) || previous.text === "puluh" || previous.text === "ratus") {
+    return true;
+  }
+  // "1 juta 200 ribu" is one price, "25 ribu 30 ribu" is two.
+  return TRAILING_MULTIPLIER_RE.test(previous.text) && parsed < (parseRupiah(previous.text) ?? 0);
 }
 
 function tokenize(text: string): Token[] {
