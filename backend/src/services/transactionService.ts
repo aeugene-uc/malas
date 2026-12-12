@@ -62,8 +62,9 @@ const DEFAULT_CATEGORY_BY_DIRECTION: Record<Direction, string> = { IN: "Penjuala
 
 export async function save(options: { storeId: string; request: SaveRequest; idempotencyKey: string }): Promise<SaveResponse> {
   const { storeId, request, idempotencyKey } = options;
-  const requestHash = createHash("sha256").update(JSON.stringify(request)).digest("hex");
-  const replayed = await findReplay({ storeId, idempotencyKey, requestHash });
+  const { businessDate, ...content } = request;
+  const requestHash = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+  const replayed = await findReplay({ storeId, idempotencyKey, requestHash, businessDate });
   if (replayed !== null) {
     return replayed;
   }
@@ -77,7 +78,7 @@ export async function save(options: { storeId: string; request: SaveRequest; ide
     // Two sends of the same draft at once: the second loses on the unique key
     // and its whole write rolls back, so it answers with the first one's save.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const winner = await findReplay({ storeId, idempotencyKey, requestHash });
+      const winner = await findReplay({ storeId, idempotencyKey, requestHash, businessDate });
       if (winner !== null) {
         return winner;
       }
@@ -86,15 +87,19 @@ export async function save(options: { storeId: string; request: SaveRequest; ide
   }
 }
 
-async function findReplay(options: { storeId: string; idempotencyKey: string; requestHash: string }): Promise<SaveResponse | null> {
+async function findReplay(options: { storeId: string; idempotencyKey: string; requestHash: string; businessDate: string | null }): Promise<SaveResponse | null> {
   const stored = await prisma.idempotencyKey.findUnique({ where: { storeId_key: { storeId: options.storeId, key: options.idempotencyKey } } });
   if (stored === null) {
     return null;
   }
-  if (stored.requestHash !== options.requestHash) {
+  const response = stored.response as unknown as SaveResponse;
+  // A save kept on the phone comes back with the day "Hari ini" was, which the
+  // first send left out, so only a date that differs from the saved one counts.
+  const isSameDate = options.businessDate === null || options.businessDate === response.transaction.businessDate;
+  if (stored.requestHash !== options.requestHash || !isSameDate) {
     throw new ApiError({ code: "IDEMPOTENCY_CONFLICT", message: "Catatan ini sudah disimpan dengan isi lain" });
   }
-  return stored.response as unknown as SaveResponse;
+  return response;
 }
 
 type PendingLine = {
