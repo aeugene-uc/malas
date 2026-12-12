@@ -577,7 +577,13 @@ class _Shortcuts extends StatelessWidget {
     final piutang = cards.piutang;
     final utang = cards.utang;
     final dueToday = cards.dueToday;
-    void openBalances() => Navigator.of(context).push(PiutangUtangView.route());
+    // A Bayar made there changes the totals shown here.
+    Future<void> openBalances() async {
+      final viewModel = context.read<BerandaViewModel>();
+      await Navigator.of(context).push(PiutangUtangView.route());
+      if (context.mounted) await viewModel.load();
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
