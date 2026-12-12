@@ -66,156 +66,161 @@ class KetikView extends StatelessWidget {
       ),
     );
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          // §5.4: a form keeps only the header hills; the action hides the
-          // coins.
-          BrandHeader(
-            title: 'Ketik',
-            height: _formHeaderHeight,
-            actions: [
-              IconButton(
-                tooltip: 'Tutup',
-                color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(MalasIcons.x),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s8,
-              MalasSpace.screen,
-              MalasSpace.s24,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SegmentedSelector(
-                  labels: const ['Masuk', 'Keluar'],
-                  selectedIndex: isMasuk ? 0 : 1,
-                  onSelected: (index) => viewModel.selectDirection(
-                    index == 0 ? Direction.masuk : Direction.keluar,
-                  ),
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            // §5.4: a form keeps only the header hills; the action hides the
+            // coins.
+            BrandHeader(
+              title: 'Ketik',
+              height: _formHeaderHeight,
+              actions: [
+                IconButton(
+                  tooltip: 'Tutup',
+                  color: MalasColors.textOnBrand,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(MalasIcons.x),
                 ),
-                const SizedBox(height: MalasSpace.s24),
-                Text('Barang', style: MalasText.bodySecondary),
-                const SizedBox(height: MalasSpace.s8),
-                if (viewModel.hasLines) ...[
-                  RowsCard(
-                    rows: [
-                      for (final (index, line) in viewModel.lines.indexed)
-                        DraftLineEntry(
-                          direction: viewModel.direction,
-                          line: line,
-                          onRemove: () => viewModel.removeLine(index),
-                          onEdited: (edit) => viewModel.editLine(
-                            lineIndex: index,
-                            edit: edit.applyTo,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: MalasSpace.s8),
-                ],
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => _addItem(context, viewModel),
-                    icon: const Icon(MalasIcons.plus, size: 20),
-                    label: const Text('Tambah barang'),
-                  ),
-                ),
-                if (viewModel.hasLines) ...[
-                  const SizedBox(height: MalasSpace.s16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text('Total', style: MalasText.bodySecondary),
-                      ),
-                      Text(
-                        formatRupiah(viewModel.total),
-                        style: MalasText.moneyRow.copyWith(color: amountColor),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  const SizedBox(height: MalasSpace.s24),
-                  Text('Jumlah', style: MalasText.bodySecondary),
-                  const SizedBox(height: MalasSpace.s8),
-                  TextField(
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [RupiahInputFormatter()],
-                    style: MalasText.moneyHero.copyWith(color: amountColor),
-                    decoration: InputDecoration(
-                      filled: false,
-                      hintText: '0',
-                      hintStyle: MalasText.moneyHero.copyWith(
-                        color: MalasColors.textDisabled,
-                      ),
-                      prefixText: isMasuk ? '+Rp ' : '−Rp ',
-                      prefixStyle: MalasText.rpHero.copyWith(
-                        color: amountColor,
-                      ),
-                      contentPadding: const EdgeInsets.only(
-                        bottom: MalasSpace.s8,
-                      ),
-                      border: underline,
-                      enabledBorder: underline,
-                      focusedBorder: underline,
-                    ),
-                    onChanged: (text) =>
-                        viewModel.setAmount(parseRupiahInput(text)),
-                  ),
-                ],
-                if (isLoadingCategories ||
-                    viewModel.categoriesForDirection.isNotEmpty) ...[
-                  const SizedBox(height: MalasSpace.s24),
-                  Text('Kategori', style: MalasText.bodySecondary),
-                  const SizedBox(height: MalasSpace.s12),
-                  Wrap(
-                    spacing: MalasSpace.s8,
-                    runSpacing: MalasSpace.s8,
-                    children: [
-                      if (isLoadingCategories)
-                        for (final width in _categorySkeletonWidths)
-                          SkeletonBlock(
-                            width: width,
-                            height: MalasSize.touch,
-                            radius: MalasRadius.chip,
-                          )
-                      else
-                        for (final category in viewModel.categoriesForDirection)
-                          SelectChip(
-                            label: category.name,
-                            isSelected: category.id == viewModel.categoryId,
-                            onPressed: () =>
-                                viewModel.selectCategory(category.id),
-                          ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: MalasSpace.s24),
-                Text('Pembayaran', style: MalasText.bodySecondary),
-                const SizedBox(height: MalasSpace.s12),
-                _PaymentMethodChips(viewModel: viewModel),
-                const SizedBox(height: MalasSpace.s24),
-                TextField(
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Nama'),
-                  onChanged: viewModel.setPersonName,
-                ),
-                const SizedBox(height: MalasSpace.s24),
-                Text('Tanggal', style: MalasText.bodySecondary),
-                const SizedBox(height: MalasSpace.s12),
-                _KetikDateChips(viewModel: viewModel),
               ],
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s8,
+                MalasSpace.screen,
+                MalasSpace.s24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedSelector(
+                    labels: const ['Masuk', 'Keluar'],
+                    selectedIndex: isMasuk ? 0 : 1,
+                    onSelected: (index) => viewModel.selectDirection(
+                      index == 0 ? Direction.masuk : Direction.keluar,
+                    ),
+                  ),
+                  const SizedBox(height: MalasSpace.s24),
+                  Text('Barang', style: MalasText.bodySecondary),
+                  const SizedBox(height: MalasSpace.s8),
+                  if (viewModel.hasLines) ...[
+                    RowsCard(
+                      rows: [
+                        for (final (index, line) in viewModel.lines.indexed)
+                          DraftLineEntry(
+                            direction: viewModel.direction,
+                            line: line,
+                            onRemove: () => viewModel.removeLine(index),
+                            onEdited: (edit) => viewModel.editLine(
+                              lineIndex: index,
+                              edit: edit.applyTo,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: MalasSpace.s8),
+                  ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => _addItem(context, viewModel),
+                      icon: const Icon(MalasIcons.plus, size: 20),
+                      label: const Text('Tambah barang'),
+                    ),
+                  ),
+                  if (viewModel.hasLines) ...[
+                    const SizedBox(height: MalasSpace.s16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Total', style: MalasText.bodySecondary),
+                        ),
+                        Text(
+                          formatRupiah(viewModel.total),
+                          style: MalasText.moneyRow.copyWith(
+                            color: amountColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    const SizedBox(height: MalasSpace.s24),
+                    Text('Jumlah', style: MalasText.bodySecondary),
+                    const SizedBox(height: MalasSpace.s8),
+                    TextField(
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [RupiahInputFormatter()],
+                      style: MalasText.moneyHero.copyWith(color: amountColor),
+                      decoration: InputDecoration(
+                        filled: false,
+                        hintText: '0',
+                        hintStyle: MalasText.moneyHero.copyWith(
+                          color: MalasColors.textDisabled,
+                        ),
+                        prefixText: isMasuk ? '+Rp ' : '−Rp ',
+                        prefixStyle: MalasText.rpHero.copyWith(
+                          color: amountColor,
+                        ),
+                        contentPadding: const EdgeInsets.only(
+                          bottom: MalasSpace.s8,
+                        ),
+                        border: underline,
+                        enabledBorder: underline,
+                        focusedBorder: underline,
+                      ),
+                      onChanged: (text) =>
+                          viewModel.setAmount(parseRupiahInput(text)),
+                    ),
+                  ],
+                  if (isLoadingCategories ||
+                      viewModel.categoriesForDirection.isNotEmpty) ...[
+                    const SizedBox(height: MalasSpace.s24),
+                    Text('Kategori', style: MalasText.bodySecondary),
+                    const SizedBox(height: MalasSpace.s12),
+                    Wrap(
+                      spacing: MalasSpace.s8,
+                      runSpacing: MalasSpace.s8,
+                      children: [
+                        if (isLoadingCategories)
+                          for (final width in _categorySkeletonWidths)
+                            SkeletonBlock(
+                              width: width,
+                              height: MalasSize.touch,
+                              radius: MalasRadius.chip,
+                            )
+                        else
+                          for (final category
+                              in viewModel.categoriesForDirection)
+                            SelectChip(
+                              label: category.name,
+                              isSelected: category.id == viewModel.categoryId,
+                              onPressed: () =>
+                                  viewModel.selectCategory(category.id),
+                            ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: MalasSpace.s24),
+                  Text('Pembayaran', style: MalasText.bodySecondary),
+                  const SizedBox(height: MalasSpace.s12),
+                  _PaymentMethodChips(viewModel: viewModel),
+                  const SizedBox(height: MalasSpace.s24),
+                  TextField(
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Nama'),
+                    onChanged: viewModel.setPersonName,
+                  ),
+                  const SizedBox(height: MalasSpace.s24),
+                  Text('Tanggal', style: MalasText.bodySecondary),
+                  const SizedBox(height: MalasSpace.s12),
+                  _KetikDateChips(viewModel: viewModel),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
@@ -417,6 +422,7 @@ class _PaymentMethodChipsState extends State<_PaymentMethodChips> {
     );
   }
 }
+
 const _categorySkeletonWidths = [96.0, 120.0, 88.0, 132.0, 104.0];
 
 class _KetikDateChips extends StatelessWidget {

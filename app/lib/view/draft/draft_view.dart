@@ -85,64 +85,66 @@ class DraftView extends StatelessWidget {
     final viewModel = context.watch<DraftViewModel>();
     final activeDate = viewModel.businessDate ?? viewModel.businessToday;
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          BrandHeader(
-            title: 'Draf',
-            subtitle: formatEntryDate(activeDate),
-            height: _formHeaderHeight,
-            // Passing an action suppresses coins so this form screen keeps
-            // hills only (DESIGN.md §5.4).
-            actions: [
-              IconButton(
-                tooltip: 'Tutup',
-                color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(MalasIcons.x),
-              ),
-            ],
-            controls: const _DateChips(),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s8,
-              MalasSpace.screen,
-              MalasSpace.s24,
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            BrandHeader(
+              title: 'Draf',
+              subtitle: formatEntryDate(activeDate),
+              height: _formHeaderHeight,
+              // Passing an action suppresses coins so this form screen keeps
+              // hills only (DESIGN.md §5.4).
+              actions: [
+                IconButton(
+                  tooltip: 'Tutup',
+                  color: MalasColors.textOnBrand,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(MalasIcons.x),
+                ),
+              ],
+              controls: const _DateChips(),
             ),
-            child: viewModel.drafts.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: MalasSpace.s32,
-                    ),
-                    child: Center(
-                      child: Text(
-                        'Semua baris dihapus',
-                        style: MalasText.bodySecondary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s8,
+                MalasSpace.screen,
+                MalasSpace.s24,
+              ),
+              child: viewModel.drafts.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: MalasSpace.s32,
                       ),
-                    ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (
-                        var draftIndex = 0;
-                        draftIndex < viewModel.drafts.length;
-                        draftIndex++
-                      )
-                        Padding(
-                          padding: EdgeInsets.only(
-                            bottom: draftIndex < viewModel.drafts.length - 1
-                                ? MalasSpace.s24
-                                : 0,
-                          ),
-                          child: _DraftSection(draftIndex: draftIndex),
+                      child: Center(
+                        child: Text(
+                          'Semua baris dihapus',
+                          style: MalasText.bodySecondary,
                         ),
-                    ],
-                  ),
-          ),
-        ],
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (
+                          var draftIndex = 0;
+                          draftIndex < viewModel.drafts.length;
+                          draftIndex++
+                        )
+                          Padding(
+                            padding: EdgeInsets.only(
+                              bottom: draftIndex < viewModel.drafts.length - 1
+                                  ? MalasSpace.s24
+                                  : 0,
+                            ),
+                            child: _DraftSection(draftIndex: draftIndex),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: const _SimpanBar(),
     );
@@ -696,10 +698,10 @@ Future<LineEdit?> showLineEditor(
   try {
     final storeRepository = context.read<StoreRepository>();
     final all = await storeRepository.fetchUnitConversions();
-    final key = (line.itemName ?? '')
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ');
+    final key = (line.itemName ?? '').trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
     if (key.isNotEmpty) {
       unitConversions = [
         for (final conversion in all)
@@ -1007,7 +1009,8 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
   }
 
   void _selectUnitChip(String unitName, {UnitConversion? conversion}) {
-    if (unitName.trim().toLowerCase() == _unitController.text.trim().toLowerCase()) {
+    if (unitName.trim().toLowerCase() ==
+        _unitController.text.trim().toLowerCase()) {
       return;
     }
     _unitController.text = unitName;
@@ -1129,7 +1132,8 @@ class _LineEditorSheetState extends State<LineEditorSheet> {
                     if (!hasBaseConversion)
                       SelectChip(
                         label: baseUnit,
-                        isSelected: activeUnit == baseUnit || activeUnit.isEmpty,
+                        isSelected:
+                            activeUnit == baseUnit || activeUnit.isEmpty,
                         onPressed: () => _selectUnitChip(baseUnit),
                       ),
                     for (final conversion in widget.unitConversions)

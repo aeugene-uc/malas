@@ -40,115 +40,121 @@ class SettingsView extends StatelessWidget {
         context.watch<SessionViewModel?>()?.account?.store.name ??
         '';
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          // §5.4: a form keeps only the header hills; the action hides the
-          // coins.
-          BrandHeader(
-            title: 'Pengaturan',
-            height: _formHeaderHeight,
-            actions: [
-              IconButton(
-                tooltip: 'Tutup',
-                color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(MalasIcons.x),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s16,
-              MalasSpace.screen,
-              MalasSpace.s24,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionHeader(title: 'Usaha'),
-                _SettingsCard(
-                  rows: [
-                    _SettingRow(label: 'Nama usaha', value: resolvedStoreName),
-                    _SettingRow(
-                      label: 'Jenis usaha',
-                      value: _formatBusinessTypes(viewModel.businessTypes),
-                      onTap: () => _pickBusinessTypes(context),
-                    ),
-                    _SettingRow(
-                      label: 'Hari tutup',
-                      value: _formatClosedDays(viewModel.closedDays),
-                      onTap: () => _pickClosedDays(context),
-                    ),
-                    _SettingRow(
-                      label: 'Metode pembayaran',
-                      value: viewModel.paymentMethods.join(', '),
-                      onTap: () => _editPaymentMethods(context),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: MalasSpace.s24),
-                const SectionHeader(title: 'Pengingat'),
-                _SettingsCard(
-                  rows: [
-                    _SettingRow(
-                      label: 'Ganti hari',
-                      value: _formatHour(viewModel.dayChangeHour),
-                      onTap: () => _pickDayChangeHour(context),
-                    ),
-                    _SettingRow(
-                      label: 'Pengingat malam',
-                      onTap: () =>
-                          viewModel.setReminderOn(!viewModel.isReminderOn),
-                      trailing: Switch(
-                        value: viewModel.isReminderOn,
-                        onChanged: viewModel.setReminderOn,
-                      ),
-                    ),
-                    if (reminderTime != null)
-                      _SettingRow(
-                        label: 'Jam pengingat',
-                        value: reminderTime,
-                        onTap: () => _pickReminderTime(context, reminderTime),
-                      ),
-                    _SettingRow(
-                      label: 'Peringatan',
-                      onTap: () => viewModel.setAlertsOn(!viewModel.isAlertsOn),
-                      trailing: Switch(
-                        value: viewModel.isAlertsOn,
-                        onChanged: viewModel.setAlertsOn,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: MalasSpace.s24),
-                const SectionHeader(title: 'Lainnya'),
-                _SettingsCard(
-                  rows: [
-                    _SettingRow(
-                      label: 'Barang & Jasa',
-                      onTap: () =>
-                          Navigator.of(context).push(ItemsView.route()),
-                    ),
-                    _SettingRow(
-                      label: 'Paket',
-                      value: _planLabel(viewModel.plan),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: MalasSpace.s24),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: MalasColors.textError,
-                  ),
-                  onPressed: () => _signOut(context),
-                  child: const Text('Keluar'),
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            // §5.4: a form keeps only the header hills; the action hides the
+            // coins.
+            BrandHeader(
+              title: 'Pengaturan',
+              height: _formHeaderHeight,
+              actions: [
+                IconButton(
+                  tooltip: 'Tutup',
+                  color: MalasColors.textOnBrand,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(MalasIcons.x),
                 ),
               ],
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s16,
+                MalasSpace.screen,
+                MalasSpace.s24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader(title: 'Usaha'),
+                  _SettingsCard(
+                    rows: [
+                      _SettingRow(
+                        label: 'Nama usaha',
+                        value: resolvedStoreName,
+                      ),
+                      _SettingRow(
+                        label: 'Jenis usaha',
+                        value: _formatBusinessTypes(viewModel.businessTypes),
+                        onTap: () => _pickBusinessTypes(context),
+                      ),
+                      _SettingRow(
+                        label: 'Hari tutup',
+                        value: _formatClosedDays(viewModel.closedDays),
+                        onTap: () => _pickClosedDays(context),
+                      ),
+                      _SettingRow(
+                        label: 'Metode pembayaran',
+                        value: viewModel.paymentMethods.join(', '),
+                        onTap: () => _editPaymentMethods(context),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MalasSpace.s24),
+                  const SectionHeader(title: 'Pengingat'),
+                  _SettingsCard(
+                    rows: [
+                      _SettingRow(
+                        label: 'Ganti hari',
+                        value: _formatHour(viewModel.dayChangeHour),
+                        onTap: () => _pickDayChangeHour(context),
+                      ),
+                      _SettingRow(
+                        label: 'Pengingat malam',
+                        onTap: () =>
+                            viewModel.setReminderOn(!viewModel.isReminderOn),
+                        trailing: Switch(
+                          value: viewModel.isReminderOn,
+                          onChanged: viewModel.setReminderOn,
+                        ),
+                      ),
+                      if (reminderTime != null)
+                        _SettingRow(
+                          label: 'Jam pengingat',
+                          value: reminderTime,
+                          onTap: () => _pickReminderTime(context, reminderTime),
+                        ),
+                      _SettingRow(
+                        label: 'Peringatan',
+                        onTap: () =>
+                            viewModel.setAlertsOn(!viewModel.isAlertsOn),
+                        trailing: Switch(
+                          value: viewModel.isAlertsOn,
+                          onChanged: viewModel.setAlertsOn,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MalasSpace.s24),
+                  const SectionHeader(title: 'Lainnya'),
+                  _SettingsCard(
+                    rows: [
+                      _SettingRow(
+                        label: 'Barang & Jasa',
+                        onTap: () =>
+                            Navigator.of(context).push(ItemsView.route()),
+                      ),
+                      _SettingRow(
+                        label: 'Paket',
+                        value: _planLabel(viewModel.plan),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MalasSpace.s24),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: MalasColors.textError,
+                    ),
+                    onPressed: () => _signOut(context),
+                    child: const Text('Keluar'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -642,9 +648,7 @@ class _PaymentMethodsSheetState extends State<_PaymentMethodsSheet> {
                   child: TextField(
                     controller: _controller,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama metode',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Nama metode'),
                     onSubmitted: (_) => _add(viewModel),
                   ),
                 ),

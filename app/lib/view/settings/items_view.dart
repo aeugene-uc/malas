@@ -30,87 +30,90 @@ class ItemsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<ItemsViewModel>();
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          BrandHeader(
-            title: 'Barang & Jasa',
-            height: _formHeaderHeight,
-            actions: [
-              IconButton(
-                tooltip: 'Tutup',
-                color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(MalasIcons.x),
-              ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s8,
-              MalasSpace.screen,
-              MalasSpace.s24 + MediaQuery.paddingOf(context).bottom,
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            BrandHeader(
+              title: 'Barang & Jasa',
+              height: _formHeaderHeight,
+              actions: [
+                IconButton(
+                  tooltip: 'Tutup',
+                  color: MalasColors.textOnBrand,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(MalasIcons.x),
+                ),
+              ],
             ),
-            child: switch (viewModel) {
-              ItemsViewModel(isLoading: true) => const _Skeleton(),
-              ItemsViewModel(items: [], errorMessage: final message?) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: MalasText.body,
-                  ),
-                  const SizedBox(height: MalasSpace.s16),
-                  LipButton(label: 'Coba lagi', onPressed: viewModel.load),
-                ],
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s8,
+                MalasSpace.screen,
+                MalasSpace.s24 + MediaQuery.paddingOf(context).bottom,
               ),
-              _ => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+              child: switch (viewModel) {
+                ItemsViewModel(isLoading: true) => const _Skeleton(),
+                ItemsViewModel(items: [], errorMessage: final message?) =>
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: LipButton(
-                          label: 'Tambah',
-                          icon: MalasIcons.plus,
-                          variant: LipVariant.secondary,
-                          isSmall: true,
-                          onPressed: () => _openItemSheet(context, null),
-                        ),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: MalasText.body,
                       ),
-                      const SizedBox(width: MalasSpace.s8),
-                      Expanded(
-                        child: LipButton(
-                          label: 'Bicara',
-                          icon: MalasIcons.microphone,
-                          variant: LipVariant.secondary,
-                          isSmall: true,
-                          onPressed: () => _addBySpeech(context),
-                        ),
-                      ),
+                      const SizedBox(height: MalasSpace.s16),
+                      LipButton(label: 'Coba lagi', onPressed: viewModel.load),
                     ],
                   ),
-                  const SizedBox(height: MalasSpace.s16),
-                  const SectionHeader(title: 'Barang'),
-                  if (viewModel.items.isNotEmpty)
-                    RowsCard(
-                      rows: [
-                        for (final item in viewModel.items)
-                          _ItemRow(
-                            item: item,
-                            conversions: viewModel.conversionsFor(item),
-                            stock: viewModel.stockFor(item),
-                            onEdit: () => _openItemSheet(context, item),
+                _ => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LipButton(
+                            label: 'Tambah',
+                            icon: MalasIcons.plus,
+                            variant: LipVariant.secondary,
+                            isSmall: true,
+                            onPressed: () => _openItemSheet(context, null),
                           ),
+                        ),
+                        const SizedBox(width: MalasSpace.s8),
+                        Expanded(
+                          child: LipButton(
+                            label: 'Bicara',
+                            icon: MalasIcons.microphone,
+                            variant: LipVariant.secondary,
+                            isSmall: true,
+                            onPressed: () => _addBySpeech(context),
+                          ),
+                        ),
                       ],
                     ),
-                ],
-              ),
-            },
-          ),
-        ],
+                    const SizedBox(height: MalasSpace.s16),
+                    const SectionHeader(title: 'Barang'),
+                    if (viewModel.items.isNotEmpty)
+                      RowsCard(
+                        rows: [
+                          for (final item in viewModel.items)
+                            _ItemRow(
+                              item: item,
+                              conversions: viewModel.conversionsFor(item),
+                              stock: viewModel.stockFor(item),
+                              onEdit: () => _openItemSheet(context, item),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

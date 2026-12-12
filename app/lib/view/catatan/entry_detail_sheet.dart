@@ -27,6 +27,8 @@ Future<void> showEntryDetail(
   final choice = await showModalBottomSheet<_DraftChoice>(
     context: context,
     isScrollControlled: true,
+    // A long entry would otherwise scroll its title under the clock.
+    useSafeArea: true,
     clipBehavior: Clip.antiAlias,
     builder: (sheetContext) => ChangeNotifierProvider.value(
       value: viewModel,

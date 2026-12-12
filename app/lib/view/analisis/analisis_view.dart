@@ -85,107 +85,112 @@ class _AnalisisScreen extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     final sidePadding = sidePaddingFor(MediaQuery.sizeOf(context).width);
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: viewModel.load,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            Stack(
-              children: [
-                BrandHeader(
-                  title: 'Analisis',
-                  height: _analisisHeaderHeight,
-                  actions: [
-                    IconButton(
-                      tooltip: 'Ekspor',
-                      color: MalasColors.textOnBrand,
-                      disabledColor: MalasColors.decoTerang,
-                      icon: const Icon(MalasIcons.shareNetwork),
-                      onPressed: summary == null
-                          ? null
-                          : () => _showExportChoices(context),
-                    ),
-                  ],
-                  controls: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SegmentedSelector(
-                        isOnBrand: true,
-                        labels: [
-                          for (final period in AnalyticsPeriod.values)
-                            period.label,
-                        ],
-                        selectedIndex: viewModel.range.period.index,
-                        onSelected: (index) => viewModel.selectPeriod(
-                          AnalyticsPeriod.values[index],
-                        ),
+      body: StatusBarBand(
+        child: RefreshIndicator(
+          onRefresh: viewModel.load,
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              Stack(
+                children: [
+                  BrandHeader(
+                    title: 'Analisis',
+                    height: _analisisHeaderHeight,
+                    actions: [
+                      IconButton(
+                        tooltip: 'Ekspor',
+                        color: MalasColors.textOnBrand,
+                        disabledColor: MalasColors.decoTerang,
+                        icon: const Icon(MalasIcons.shareNetwork),
+                        onPressed: summary == null
+                            ? null
+                            : () => _showExportChoices(context),
                       ),
-                      const SizedBox(height: MalasSpace.s8),
-                      _PeriodStepper(viewModel: viewModel),
                     ],
+                    controls: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SegmentedSelector(
+                          isOnBrand: true,
+                          labels: [
+                            for (final period in AnalyticsPeriod.values)
+                              period.label,
+                          ],
+                          selectedIndex: viewModel.range.period.index,
+                          onSelected: (index) => viewModel.selectPeriod(
+                            AnalyticsPeriod.values[index],
+                          ),
+                        ),
+                        const SizedBox(height: MalasSpace.s8),
+                        _PeriodStepper(viewModel: viewModel),
+                      ],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    sidePadding,
-                    topInset + _analisisHeaderHeight - _headerOverlap,
-                    sidePadding,
-                    MalasSpace.s24,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (viewModel.errorMessage case final message?)
-                        _LoadFailed(message: message, onRetry: viewModel.load)
-                      else if (summary == null)
-                        const _AnalisisSkeleton()
-                      else ...[
-                        _SummarySection(summary: summary),
-                        if (viewModel.alerts.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          const SectionHeader(title: 'Peringatan'),
-                          for (final (index, alert)
-                              in viewModel.alerts.indexed) ...[
-                            if (index > 0)
-                              const SizedBox(height: MalasSpace.s12),
-                            _AlertCard(message: alert.message),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      sidePadding,
+                      topInset + _analisisHeaderHeight - _headerOverlap,
+                      sidePadding,
+                      MalasSpace.s24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (viewModel.errorMessage case final message?)
+                          _LoadFailed(message: message, onRetry: viewModel.load)
+                        else if (summary == null)
+                          const _AnalisisSkeleton()
+                        else ...[
+                          _SummarySection(summary: summary),
+                          if (viewModel.alerts.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            const SectionHeader(title: 'Peringatan'),
+                            for (final (index, alert)
+                                in viewModel.alerts.indexed) ...[
+                              if (index > 0)
+                                const SizedBox(height: MalasSpace.s12),
+                              _AlertCard(message: alert.message),
+                            ],
+                          ],
+                          if (viewModel.masukRows.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            _RankedList(
+                              title: 'Masuk per barang',
+                              rows: viewModel.masukRows,
+                              isMasuk: true,
+                            ),
+                          ],
+                          if (viewModel.weekdayAnalysis
+                              case final analysis?) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            WeekdaySections(analysis: analysis),
+                          ],
+                          if (viewModel.keluarRows.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            _RankedList(
+                              title: 'Keluar per kategori',
+                              rows: viewModel.keluarRows,
+                              isMasuk: false,
+                            ),
+                          ],
+                          if (summary.paymentMethods.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            _PaymentMethodsSection(
+                              rows: summary.paymentMethods,
+                            ),
+                          ],
+                          if (summary.stock.isNotEmpty) ...[
+                            const SizedBox(height: MalasSpace.s24),
+                            _StockSection(rows: summary.stock),
                           ],
                         ],
-                        if (viewModel.masukRows.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          _RankedList(
-                            title: 'Masuk per barang',
-                            rows: viewModel.masukRows,
-                            isMasuk: true,
-                          ),
-                        ],
-                        if (viewModel.weekdayAnalysis case final analysis?) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          WeekdaySections(analysis: analysis),
-                        ],
-                        if (viewModel.keluarRows.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          _RankedList(
-                            title: 'Keluar per kategori',
-                            rows: viewModel.keluarRows,
-                            isMasuk: false,
-                          ),
-                        ],
-                        if (summary.paymentMethods.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          _PaymentMethodsSection(rows: summary.paymentMethods),
-                        ],
-                        if (summary.stock.isNotEmpty) ...[
-                          const SizedBox(height: MalasSpace.s24),
-                          _StockSection(rows: summary.stock),
-                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -704,10 +709,7 @@ class _RankedRowTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      row.name,
-                      style: MalasText.titleItem,
-                    ),
+                    Text(row.name, style: MalasText.titleItem),
                     const SizedBox(height: MalasSpace.s8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(MalasRadius.xs),

@@ -64,66 +64,68 @@ class _FirstRunFormState extends State<_FirstRunForm> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<FirstRunViewModel>();
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          const BrandHeader(
-            title: 'MALAS',
-            height: _formHeaderHeight,
-            // Non-empty actions suppresses coins so this form keeps hills only
-            // (DESIGN.md §5.4).
-            actions: [SizedBox.shrink()],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s12,
-              MalasSpace.screen,
-              MalasSpace.s24,
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            const BrandHeader(
+              title: 'MALAS',
+              height: _formHeaderHeight,
+              // Non-empty actions suppresses coins so this form keeps hills only
+              // (DESIGN.md §5.4).
+              actions: [SizedBox.shrink()],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(appPurposeLine, style: MalasText.bodyStrong),
-                const SizedBox(height: MalasSpace.s20),
-                TextField(
-                  controller: _storeNameController,
-                  textCapitalization: TextCapitalization.words,
-                  style: MalasText.body,
-                  decoration: const InputDecoration(labelText: 'Nama usaha'),
-                ),
-                const SizedBox(height: MalasSpace.s24),
-                Text('Usaha kamu apa?', style: MalasText.titleSection),
-                const SizedBox(height: MalasSpace.s12),
-                Wrap(
-                  spacing: MalasSpace.s8,
-                  runSpacing: MalasSpace.s8,
-                  children: [
-                    for (final type in BusinessType.values)
-                      _BusinessTypeChip(
-                        label: type.label,
-                        isSelected: viewModel.selectedTypes.contains(type),
-                        onPressed: () => viewModel.toggleType(type),
-                      ),
-                  ],
-                ),
-                if (widget.needsConsent) ...[
-                  const SizedBox(height: MalasSpace.s24),
-                  Text(consentLine, style: MalasText.bodySecondary),
-                ],
-                if (viewModel.errorMessage case final message?) ...[
-                  const SizedBox(height: MalasSpace.s16),
-                  Text(
-                    message,
-                    style: MalasText.bodySecondary.copyWith(
-                      color: MalasColors.textError,
-                    ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s12,
+                MalasSpace.screen,
+                MalasSpace.s24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(appPurposeLine, style: MalasText.bodyStrong),
+                  const SizedBox(height: MalasSpace.s20),
+                  TextField(
+                    controller: _storeNameController,
+                    textCapitalization: TextCapitalization.words,
+                    style: MalasText.body,
+                    decoration: const InputDecoration(labelText: 'Nama usaha'),
                   ),
+                  const SizedBox(height: MalasSpace.s24),
+                  Text('Usaha kamu apa?', style: MalasText.titleSection),
+                  const SizedBox(height: MalasSpace.s12),
+                  Wrap(
+                    spacing: MalasSpace.s8,
+                    runSpacing: MalasSpace.s8,
+                    children: [
+                      for (final type in BusinessType.values)
+                        _BusinessTypeChip(
+                          label: type.label,
+                          isSelected: viewModel.selectedTypes.contains(type),
+                          onPressed: () => viewModel.toggleType(type),
+                        ),
+                    ],
+                  ),
+                  if (widget.needsConsent) ...[
+                    const SizedBox(height: MalasSpace.s24),
+                    Text(consentLine, style: MalasText.bodySecondary),
+                  ],
+                  if (viewModel.errorMessage case final message?) ...[
+                    const SizedBox(height: MalasSpace.s16),
+                    Text(
+                      message,
+                      style: MalasText.bodySecondary.copyWith(
+                        color: MalasColors.textError,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(

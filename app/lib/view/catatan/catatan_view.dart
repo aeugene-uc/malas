@@ -208,13 +208,18 @@ class _CatatanScreenState extends State<_CatatanScreen> {
       ),
     );
     final screenWidth = MediaQuery.sizeOf(context).width;
-    if (screenWidth < twoPaneMinWidth) return Scaffold(body: list);
+    if (screenWidth < twoPaneMinWidth) {
+      return Scaffold(body: StatusBarBand(child: list));
+    }
     final selected = viewModel.selectedTransaction;
     return Scaffold(
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: listWidthFor(screenWidth), child: list),
+          SizedBox(
+            width: listWidthFor(screenWidth),
+            child: StatusBarBand(child: list),
+          ),
           const VerticalDivider(
             width: MalasSize.cardStroke,
             thickness: MalasSize.cardStroke,

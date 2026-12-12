@@ -49,68 +49,70 @@ class _PiutangUtangScreenState extends State<_PiutangUtangScreen> {
         ? viewModel.piutangTotal
         : viewModel.utangTotal;
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          BrandHeader(
-            title: 'Piutang/Utang',
-            height: _headerHeight,
-            actions: [
-              IconButton(
-                tooltip: 'Tutup',
-                color: MalasColors.textOnBrand,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(MalasIcons.x),
-              ),
-            ],
-            controls: SegmentedSelector(
-              labels: const ['Piutang', 'Utang'],
-              values: [
-                formatRupiah(viewModel.piutangTotal),
-                formatRupiah(viewModel.utangTotal),
-              ],
-              selectedIndex: _isPiutangShown ? 0 : 1,
-              isOnBrand: true,
-              onSelected: (index) =>
-                  setState(() => _isPiutangShown = index == 0),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MalasSpace.screen,
-              MalasSpace.s16,
-              MalasSpace.screen,
-              MalasSpace.s24,
-            ),
-            child: switch (viewModel) {
-              PiutangUtangViewModel(isLoading: true) => const _Skeleton(),
-              PiutangUtangViewModel(
-                errorMessage: final message?,
-                piutang: [],
-                utang: [],
-              ) =>
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: MalasText.body,
-                    ),
-                    const SizedBox(height: MalasSpace.s16),
-                    LipButton(label: 'Coba lagi', onPressed: viewModel.load),
-                  ],
+      body: StatusBarBand(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            BrandHeader(
+              title: 'Piutang/Utang',
+              height: _headerHeight,
+              actions: [
+                IconButton(
+                  tooltip: 'Tutup',
+                  color: MalasColors.textOnBrand,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(MalasIcons.x),
                 ),
-              _ => _OpenList(
-                transactions: _isPiutangShown
-                    ? viewModel.piutang
-                    : viewModel.utang,
-                total: total,
-                isPiutang: _isPiutangShown,
+              ],
+              controls: SegmentedSelector(
+                labels: const ['Piutang', 'Utang'],
+                values: [
+                  formatRupiah(viewModel.piutangTotal),
+                  formatRupiah(viewModel.utangTotal),
+                ],
+                selectedIndex: _isPiutangShown ? 0 : 1,
+                isOnBrand: true,
+                onSelected: (index) =>
+                    setState(() => _isPiutangShown = index == 0),
               ),
-            },
-          ),
-        ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MalasSpace.screen,
+                MalasSpace.s16,
+                MalasSpace.screen,
+                MalasSpace.s24,
+              ),
+              child: switch (viewModel) {
+                PiutangUtangViewModel(isLoading: true) => const _Skeleton(),
+                PiutangUtangViewModel(
+                  errorMessage: final message?,
+                  piutang: [],
+                  utang: [],
+                ) =>
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: MalasText.body,
+                      ),
+                      const SizedBox(height: MalasSpace.s16),
+                      LipButton(label: 'Coba lagi', onPressed: viewModel.load),
+                    ],
+                  ),
+                _ => _OpenList(
+                  transactions: _isPiutangShown
+                      ? viewModel.piutang
+                      : viewModel.utang,
+                  total: total,
+                  isPiutang: _isPiutangShown,
+                ),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -128,10 +130,7 @@ class _Skeleton extends StatelessWidget {
         for (var index = 0; index < _skeletonRowCount; index++)
           const Padding(
             padding: EdgeInsets.only(bottom: MalasSpace.s12),
-            child: SkeletonBlock(
-              height: MalasSize.row,
-              radius: MalasRadius.lg,
-            ),
+            child: SkeletonBlock(height: MalasSize.row, radius: MalasRadius.lg),
           ),
       ],
     );
@@ -221,10 +220,7 @@ class _OpenRow extends StatelessWidget {
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Expanded(
-                          child: Text(
-                            personName,
-                            style: MalasText.titleItem,
-                          ),
+                          child: Text(personName, style: MalasText.titleItem),
                         ),
                         const SizedBox(width: MalasSpace.s12),
                         MoneyText(transaction.remaining.abs()),
