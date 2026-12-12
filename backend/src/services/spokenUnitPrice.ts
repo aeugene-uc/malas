@@ -102,14 +102,14 @@ export function resolveAmbiguousSpokenAmount(options: AmbiguousAmountOptions): n
 }
 
 const BARE_CORRECTION_RE =
-  /^(?:harganya|harga)?\s*(?:jadi\s+)?(.+?)\s*(per\s+[a-z]+|satunya|masing[- ]masing|aja|saja|total|totalnya|semuanya)?\s*[.!]?$/;
+  /^(harganya|harga)?\s*(?:jadi\s+)?(.+?)\s*(per\s+[a-z]+|satunya|masing[- ]masing|aja|saja|total|totalnya|semuanya)?\s*[.!]?$/;
 const MIN_CORRECTION_PRICE = 500;
 
 // A correction that is only a price ("harganya 20 ribu", "harganya jadi 20 ribu
 // per dus"), naming no item, and how to read it (#1021 rule 5).
 export function readBareCorrectionPrice(transcript: string): { amount: number; reading: "unit" | "total" | "ambiguous" } | null {
   const match = transcript.trim().toLowerCase().match(BARE_CORRECTION_RE);
-  const amountText = match?.[1];
+  const amountText = match?.[2];
   if (match === null || amountText === undefined) {
     return null;
   }
@@ -117,9 +117,10 @@ export function readBareCorrectionPrice(transcript: string): { amount: number; r
   if (amount === null || amount < MIN_CORRECTION_PRICE) {
     return null;
   }
-  const qualifier = match[2] ?? null;
+  const qualifier = match[3] ?? null;
   if (qualifier === null) {
-    return { amount, reading: "ambiguous" };
+    // Rule 2: "harga X" is the price of one unit; "harganya X" is ambiguous.
+    return { amount, reading: match[1] === "harga" ? "unit" : "ambiguous" };
   }
   return { amount, reading: SUFFIX_UNIT_MARKER_RE.test(qualifier) ? "unit" : "total" };
 }

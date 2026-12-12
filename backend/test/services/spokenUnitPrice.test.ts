@@ -7,6 +7,7 @@ test("readsACorrectionThatIsOnlyAPriceAndHowToReadIt", () => {
   assert.deepEqual(readBareCorrectionPrice("harganya jadi 20 ribu"), { amount: 20_000, reading: "ambiguous" });
   assert.deepEqual(readBareCorrectionPrice("harganya 6 ribu per gelas"), { amount: 6_000, reading: "unit" });
   assert.deepEqual(readBareCorrectionPrice("20 ribu aja"), { amount: 20_000, reading: "total" });
+  assert.deepEqual(readBareCorrectionPrice("harga 20 ribu"), { amount: 20_000, reading: "unit" });
 });
 
 test("ignoresACorrectionThatNamesAnItemOrHasNoPrice", () => {
