@@ -337,8 +337,11 @@ bool _isNewUtterance(String prev, String next) {
   }
   final prevWords = compPrev.split(RegExp(r'\s+'));
   final nextWords = compNext.split(RegExp(r'\s+'));
-  if (prevWords.length < 2) return false;
-  return prevWords.first != nextWords.first;
+  if (prevWords.first == nextWords.first) return false;
+  // A lone word is often a price said after a pause ("Rp20.000"). The
+  // recogniser may still rewrite it ("dua" to "20 ribu"), so it only counts as
+  // finished once a longer sentence starts.
+  return prevWords.length >= 2 || nextWords.length >= 3;
 }
 
 /// How long after "notListening" or a timeout error a missing "done" counts as

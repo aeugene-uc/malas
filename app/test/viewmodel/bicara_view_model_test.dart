@@ -269,6 +269,22 @@ void main() {
     );
   });
 
+  test('keepsAOneWordPriceWhenDictationStartsANewSentence', () async {
+    final viewModel = buildViewModel();
+
+    await viewModel.startListening();
+    speech.hear('beli aqua 1 dus isi 6 harganya', isFinal: true);
+    await viewModel.startListening();
+    speech.hear('Rp20.000', isFinal: false);
+    speech.hear('terus aku jual 2 botol', isFinal: false);
+    await viewModel.stopListening();
+
+    expect(
+      viewModel.transcript,
+      'beli aqua 1 dus isi 6 harganya Rp20.000 terus aku jual 2 botol',
+    );
+  });
+
   test('doesNotDuplicateWhenMicIsTappedAgainBeforeLateFinalArrives', () async {
     final viewModel = buildViewModel();
 
