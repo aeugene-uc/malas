@@ -149,6 +149,37 @@ test("returAgainstAnUnpaidBonLowersThePiutangAndMovesNoCash", async () => {
   assert.equal(cashThatDay._sum.amount, 0);
 });
 
+test("deletingRestoringAndEditingAReturKeepsTheOriginalsReturPaymentInSync", async () => {
+  const owner = await createOwner();
+  const original = await saveEntry(owner, { businessDate: "2026-10-12", direction: "IN", total: 100000, personName: "Pak Budi", lines: [line({ itemName: "Beras", quantity: "10", unit: "kg", unitPrice: 10000 })], payments: [] });
+  const draft = ((await send(owner, "POST", `/transactions/${original}/retur`)).body.drafts as Draft[])[0];
+  const retur = await saveEntry(owner, { ...draft, total: -40000, lines: [{ ...draft?.lines[0], quantity: "-4", lineTotal: -40000 }] });
+
+  // Deleting the retur must remove the paired "retur" payment from the original so Piutang reopens and Masuk is not inflated.
+  assert.equal((await send(owner, "DELETE", `/transactions/${retur}`)).status, 200);
+  let originalRow = ((await send(owner, "GET", "/transactions")).body.transactions as Row[]).find((row) => row.id === original);
+  assert.deepEqual([originalRow?.remaining, originalRow?.hasRetur], [100000, false]);
+  let activeCash = await prisma.payment.aggregate({ where: { transaction: { storeId: owner.storeId, deletedAt: null }, date: new Date(`${today}T00:00:00Z`) }, _sum: { amount: true } });
+  assert.equal(activeCash._sum.amount ?? 0, 0);
+
+  // Restoring (Batal) the retur re-applies the paired "retur" payment on the original.
+  assert.equal((await send(owner, "POST", `/transactions/${retur}/restore`)).status, 200);
+  originalRow = ((await send(owner, "GET", "/transactions")).body.transactions as Row[]).find((row) => row.id === original);
+  assert.deepEqual([originalRow?.remaining, originalRow?.hasRetur], [60000, true]);
+  activeCash = await prisma.payment.aggregate({ where: { transaction: { storeId: owner.storeId, deletedAt: null }, date: new Date(`${today}T00:00:00Z`) }, _sum: { amount: true } });
+  assert.equal(activeCash._sum.amount ?? 0, 0);
+
+  // Editing the retur amount updates the paired "retur" payment on the original too.
+  assert.equal(
+    (await send(owner, "PATCH", `/transactions/${retur}`, { ...draft, total: -25000, lines: [{ ...draft?.lines[0], quantity: "-2.5", lineTotal: -25000 }] })).status,
+    200,
+  );
+  originalRow = ((await send(owner, "GET", "/transactions")).body.transactions as Row[]).find((row) => row.id === original);
+  assert.deepEqual([originalRow?.remaining, originalRow?.hasRetur], [75000, true]);
+  activeCash = await prisma.payment.aggregate({ where: { transaction: { storeId: owner.storeId, deletedAt: null }, date: new Date(`${today}T00:00:00Z`) }, _sum: { amount: true } });
+  assert.equal(activeCash._sum.amount ?? 0, 0);
+});
+
 test("returAgainstAPaidSaleGivesCashBack", async () => {
   const owner = await createOwner();
   const original = await saveEntry(owner, { businessDate: "2026-10-13", direction: "IN", total: 50000, lines: [line({ itemName: "Kaos", quantity: "1", unitPrice: 50000 })], payments: [paid("2026-10-13", 50000)] });

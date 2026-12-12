@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countDaysRecorded, groupPaymentsByMethod, isCountedInProfit, rankRows, sumOpenBalances } from "../../src/services/tanyaQueries.js";
+import { countDaysRecorded, groupPaymentsByMethod, isCountedInProfit, rankItemLines, rankRows, sumOpenBalances } from "../../src/services/tanyaQueries.js";
 import { defaultTrackStock } from "../../src/services/catalogService.js";
 
 test("leavesOutMoneyInCategoriesNotCountedInProfit", () => {
@@ -39,6 +39,35 @@ test("addsUpLinesPerNameAndRanksByAmount", () => {
 test("subtractsReturnedQuantities", () => {
   const [row] = rankRows([{ label: "Teh", amount: 30_000, quantity: "10", unit: null }, { label: "Teh", amount: -6_000, quantity: "-2", unit: null }], 3);
   assert.deepEqual([row?.amount, row?.quantity], [24_000, "8"]);
+});
+
+test("convertsMixedBundleAndBaseUnitsInItemRankingAndOmitsQuantityWhenUnconverted", () => {
+  const converted = rankItemLines({
+    lines: [
+      { itemName: "Aqua", normalisedName: "aqua", amount: 44_000, quantity: "2", unit: "dos", itemUnit: "botol" },
+      { itemName: "Aqua", normalisedName: "aqua", amount: 12_000, quantity: "3", unit: "botol", itemUnit: "botol" },
+    ],
+    conversions: [
+      { normalisedItemName: "aqua", unitName: "dos", multiplier: 6, baseUnit: "botol" },
+    ],
+    limit: 3,
+  });
+  assert.deepEqual(converted, [
+    { name: "Aqua", amount: 56_000, quantity: "15", unit: "botol" },
+  ]);
+
+  // Without a saved conversion, 2 dus + 3 pcs must not be summed into "5 pcs".
+  const unconverted = rankItemLines({
+    lines: [
+      { itemName: "Mie", normalisedName: "mie", amount: 120_000, quantity: "2", unit: "dus", itemUnit: "pcs" },
+      { itemName: "Mie", normalisedName: "mie", amount: 10_500, quantity: "3", unit: "pcs", itemUnit: "pcs" },
+    ],
+    conversions: [],
+    limit: 3,
+  });
+  assert.deepEqual(unconverted, [
+    { name: "Mie", amount: 130_500, quantity: null, unit: null },
+  ]);
 });
 
 test("sumsPiutangPerPersonFromWhatIsStillUnpaid", () => {

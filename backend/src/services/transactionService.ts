@@ -598,9 +598,47 @@ export async function restoreTransaction(storeId: string, transactionId: string)
 }
 
 async function setDeletedAt(options: { storeId: string; transactionId: string; deletedAt: Date | null }): Promise<void> {
-  const { count } = await prisma.transaction.updateMany({ where: { id: options.transactionId, storeId: options.storeId }, data: { deletedAt: options.deletedAt } });
-  if (count === 0) {
-    throw new ApiError({ code: "NOT_FOUND", message: "Catatan tidak ditemukan" });
+  await prisma.$transaction(async (tx) => {
+    const target = await tx.transaction.findFirst({
+      where: { id: options.transactionId, storeId: options.storeId },
+      select: { id: true, linkedTransactionId: true, total: true },
+    });
+    if (target === null) {
+      throw new ApiError({ code: "NOT_FOUND", message: "Catatan tidak ditemukan" });
+    }
+    await tx.transaction.update({ where: { id: target.id }, data: { deletedAt: options.deletedAt } });
+    if (target.linkedTransactionId !== null && target.total < 0) {
+      await syncReturPaymentsOnOriginal(tx, options.storeId, target.linkedTransactionId);
+    }
+  });
+}
+
+// Keeps the original entry's paired "retur" payments aligned with its active
+// linked returs whenever a retur is deleted, restored, or edited.
+async function syncReturPaymentsOnOriginal(tx: Tx, storeId: string, originalId: string): Promise<void> {
+  const original = await tx.transaction.findFirst({
+    where: { id: originalId, storeId },
+    select: { id: true, total: true, payments: { select: { amount: true, label: true } } },
+  });
+  if (original === null) {
+    return;
+  }
+  const nonReturPaid = sumAmounts(original.payments.filter((payment) => payment.label !== RETUR_LABEL));
+  await tx.payment.deleteMany({ where: { transactionId: originalId, label: RETUR_LABEL } });
+  const activeReturs = await tx.transaction.findMany({
+    where: { storeId, linkedTransactionId: originalId, deletedAt: null, total: { lt: 0 } },
+    select: { businessDate: true, total: true },
+    orderBy: [{ businessDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+  let paidSoFar = nonReturPaid;
+  for (const retur of activeReturs) {
+    const plan = saveRules.planRetur({ refund: -retur.total, openOnOriginal: original.total - paidSoFar });
+    if (plan.settledAgainstOriginal > 0) {
+      await tx.payment.create({
+        data: { transactionId: originalId, date: retur.businessDate, amount: plan.settledAgainstOriginal, label: RETUR_LABEL },
+      });
+      paidSoFar += plan.settledAgainstOriginal;
+    }
   }
 }
 
@@ -639,6 +677,9 @@ export async function edit(options: { storeId: string; transactionId: string; re
       },
     });
     const { warnings, newLineIds } = await writeLines(tx, { transactionId, entry });
+    if (existing.linkedTransactionId !== null && (existing.total < 0 || entry.total < 0)) {
+      await syncReturPaymentsOnOriginal(tx, storeId, existing.linkedTransactionId);
+    }
     const paidNow = wasPaidInFullOnItsDay ? entry.total : sumAmounts(existing.payments);
     if (paidNow > entry.total) warnings.push(buildWarning("OVERPAID", { transactionId }));
     if (entry.duplicateId !== null) warnings.push(buildWarning("DUPLICATE_SUSPECTED", { transactionId: entry.duplicateId }));

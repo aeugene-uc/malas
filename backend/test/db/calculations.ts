@@ -199,6 +199,35 @@ test("breaksDownMasukByWeekdayItemAndDailyTotalsExcludingModalDeletedAndOtherSto
   );
 });
 
+test("tanyaByItemConvertsBundleQuantitiesUsingSavedUnitConversions", async () => {
+  const aquaId = await createItem(owner, { name: "Aqua Botol", kind: "SOLD" });
+  await prisma.item.update({ where: { id: aquaId }, data: { unit: "botol" } });
+  await prisma.itemUnitConversion.create({
+    data: {
+      storeId: owner.storeId,
+      normalisedItemName: normaliseName("Aqua Botol"),
+      unitName: "dus",
+      multiplier: 6,
+      baseUnit: "botol",
+    },
+  });
+  await createEntry(owner, {
+    businessDate: "2026-08-10",
+    direction: "IN",
+    total: 56_000,
+    lines: [
+      { category: "IN:Penjualan", itemId: aquaId, quantity: "2", unit: "dus", lineTotal: 44_000 },
+      { category: "IN:Penjualan", itemId: aquaId, quantity: "3", unit: "botol", lineTotal: 12_000 },
+    ],
+    payments: [{ date: "2026-08-10", amount: 56_000 }],
+  });
+
+  const queries = new StoreQueries(owner.storeId, [SUNDAY]);
+  const august = { kind: "bulan", offset: 0, from: "2026-08-01", to: "2026-08-31" } as const;
+  const ranked = await queries.byItem({ range: august, direction: "IN", name: "aqua", limit: 3 });
+  assert.deepEqual(ranked.rows, [{ name: "Aqua Botol", amount: 56_000, quantity: "15", unit: "botol" }]);
+});
+
 // ---- Seed ------------------------------------------------------------------
 
 async function seedEntries(): Promise<void> {
