@@ -13,7 +13,8 @@ import {
   type CurrentDraftInput,
 } from "../ai/revisePrompt.js";
 import { formatBusinessContext } from "./businessProfiles.js";
-import { buildDrafts, formatStoreCatalogContext, type BuiltDrafts, type SavedRecords } from "./draftBuilder.js";
+import { buildDrafts, formatStoreCatalogContext, type BuiltDrafts, type OpenDraftPrice, type SavedRecords } from "./draftBuilder.js";
+import { readBareCorrectionPrice } from "./spokenUnitPrice.js";
 import { buildPriceList, type PriceListResult } from "./priceList.js";
 
 // Spec §9 "Read voice". A failed read returns no drafts so the caller shows an
@@ -58,6 +59,7 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
   if (!reply.isRead) {
     return reply;
   }
+  const openDraftPrice = isRevision ? findOpenDraftPrice(options.transcript, options.currentDrafts!) : null;
   const built = buildDrafts({
     heardLines: reply.data.lines,
     heardClarifications: reply.data.clarifications,
@@ -65,9 +67,24 @@ export async function readVoiceTranscript(options: ReadOptions): Promise<ReadRes
     inputId: options.inputId,
     todayBusinessDate: options.todayBusinessDate,
     transcript: options.transcript,
+    isRevision,
+    ...(openDraftPrice === null ? {} : { openDraftPrice }),
     ...(options.saved === undefined ? {} : { saved: options.saved }),
   });
   return { isRead: true, model: reply.model, tokens: reply.tokens, ...built };
+}
+
+// A correction that is only a price goes to the open line with no price; code,
+// not the model, picks that line (#1021 rule 5).
+function findOpenDraftPrice(transcript: string, currentDrafts: CurrentDraftInput[]): OpenDraftPrice | null {
+  const barePrice = readBareCorrectionPrice(transcript);
+  if (barePrice === null) {
+    return null;
+  }
+  const currentLines = currentDrafts.flatMap((draft) =>
+    draft.lines.map((line) => ({ itemName: line.itemName, direction: draft.direction, unitPrice: line.unitPrice, lineTotal: line.lineTotal })),
+  );
+  return { ...barePrice, currentLines };
 }
 
 type PhotoOptions = {
