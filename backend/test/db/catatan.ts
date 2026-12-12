@@ -215,6 +215,59 @@ test("pinjamanMasukOpensAnUtangToTheLenderThatBayarPaysOff", async () => {
   assert.equal(((await send(owner, "GET", "/payables")).body.rows as Row[])[0]?.remaining, 1500000);
 });
 
+test("editingOrDeletingAPinjamanChangesItsUtang", async () => {
+  const owner = await createOwner();
+  const loanOf = (amount: number, category: string) => ({
+    businessDate: "2026-10-15",
+    direction: "IN",
+    total: amount,
+    personName: "Koperasi",
+    lines: [line({ categoryId: categoryId(owner, `IN:${category}`), lineTotal: amount })],
+    payments: [paid("2026-10-15", amount)],
+  });
+  const readUtang = async () => ((await send(owner, "GET", "/payables")).body.rows as Row[]).map((row) => [row.remaining, row.lines.length]);
+  const loan = await saveEntry(owner, loanOf(2000000, "Pinjaman masuk"));
+  const utang = ((await send(owner, "GET", "/payables")).body.rows as Row[])[0];
+  await send(owner, "POST", `/transactions/${utang?.id}/payments`, { amount: 500000 });
+
+  assert.equal((await send(owner, "PATCH", `/transactions/${loan}`, loanOf(1800000, "Pinjaman masuk"))).status, 200);
+  assert.deepEqual(await readUtang(), [[1300000, 1]]);
+  await send(owner, "DELETE", `/transactions/${loan}`);
+  assert.deepEqual(await readUtang(), []);
+  await send(owner, "POST", `/transactions/${loan}/restore`);
+  assert.deepEqual(await readUtang(), [[1300000, 1]]);
+
+  await send(owner, "PATCH", `/transactions/${loan}`, loanOf(1800000, "Modal masuk"));
+  assert.deepEqual(await readUtang(), []);
+  await send(owner, "PATCH", `/transactions/${loan}`, loanOf(1800000, "Pinjaman masuk"));
+  assert.deepEqual(await readUtang(), [[1800000, 1]]);
+});
+
+test("doesNotBringBackAnUtangTheOwnerDeletedWhenThePinjamanIsEdited", async () => {
+  const owner = await createOwner();
+  const loan = { businessDate: "2026-10-15", direction: "IN", total: 900000, lines: [line({ categoryId: categoryId(owner, "IN:Pinjaman masuk"), lineTotal: 900000 })], payments: [] };
+  const id = await saveEntry(owner, loan);
+  const utang = ((await send(owner, "GET", "/payables")).body.rows as Row[])[0];
+  await send(owner, "DELETE", `/transactions/${utang?.id}`);
+  await send(owner, "PATCH", `/transactions/${id}`, loan);
+  assert.deepEqual((await send(owner, "GET", "/payables")).body.rows, []);
+});
+
+test("deletingAnEntryTakesItsRetursAndBatalBringsThemBack", async () => {
+  const owner = await createOwner();
+  const sale = await saveEntry(owner, { businessDate: "2026-10-13", direction: "IN", total: 50000, lines: [line({ itemName: "Kaos", quantity: "5", unitPrice: 10000 })], payments: [paid("2026-10-13", 50000)] });
+  const draft = ((await send(owner, "POST", `/transactions/${sale}/retur`)).body.drafts as Draft[])[0];
+  const returOne = { ...draft, total: -10000, lines: [{ ...draft?.lines[0], quantity: "-1", lineTotal: -10000 }] };
+  const deletedRetur = await saveEntry(owner, returOne);
+  await send(owner, "DELETE", `/transactions/${deletedRetur}`);
+  const retur = await saveEntry(owner, returOne);
+
+  await send(owner, "DELETE", `/transactions/${sale}`);
+  assert.deepEqual(await listIds(owner, ""), []);
+  await send(owner, "POST", `/transactions/${sale}/restore`);
+  assert.deepEqual((await listIds(owner, "")).sort(), [sale, retur].sort());
+});
+
 test("answersAnotherStoresEntryAsNotFoundEverywhere", async () => {
   const owner = await createOwner();
   const stranger = await createOwner();
