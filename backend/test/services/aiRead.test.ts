@@ -177,6 +177,77 @@ test("revisesCurrentDraftsByVoiceAndRecomputesTotalsInCode", async () => {
   assert.equal(result.drafts[0]?.payments[0]?.amount, 60_000);
 });
 
+test("putsABarePriceCorrectionOnTheUnpricedBuyLineEvenWhenTheModelPutsItOnTheSellLine", async () => {
+  const modelLine = (overrides: Record<string, unknown>) => ({
+    direction: "OUT",
+    name: "Aqua",
+    quantityText: "1",
+    unit: "dus",
+    unitPriceText: null,
+    amountText: null,
+    priceKind: null,
+    sellPriceText: null,
+    proposedUnitConversion: null,
+    priceAmbiguous: false,
+    paidText: null,
+    person: null,
+    dueInDays: null,
+    category: null,
+    paymentLabel: null,
+    dateOffset: 0,
+    confidence: 0.9,
+    ...overrides,
+  });
+  mockModelReplies([
+    JSON.stringify({
+      lines: [modelLine({}), modelLine({ direction: "IN", quantityText: "2", unit: "botol", amountText: "20 ribu", priceKind: "SELL" })],
+      clarifications: [],
+    }),
+  ]);
+  const currentLine = (overrides: Record<string, unknown>) => ({
+    itemId: null,
+    itemName: "Aqua",
+    categoryId: null,
+    categoryName: null,
+    quantity: "1",
+    unit: "dus",
+    unitPrice: null,
+    lineTotal: null,
+    priceKind: null,
+    sellPrice: null,
+    unitMultiplier: null,
+    unitBaseUnit: null,
+    ...overrides,
+  });
+  const draft = (direction: "IN" | "OUT", line: ReturnType<typeof currentLine>, total: number) => ({
+    businessDate: "2026-12-12",
+    direction,
+    total,
+    personName: null,
+    dueDate: null,
+    note: null,
+    paymentLabel: "cash",
+    lines: [line],
+    payments: total > 0 ? [{ date: "2026-12-12", amount: total, label: "cash" }] : [],
+  });
+
+  const result = await readVoiceTranscript({
+    transcript: "harganya 20 ribu",
+    inputId: "input-rev-price",
+    todayBusinessDate: "2026-12-12",
+    currentDrafts: [
+      draft("OUT", currentLine({}), 0),
+      draft("IN", currentLine({ quantity: "2", unit: "botol", unitPrice: 3_000, lineTotal: 6_000, priceKind: "SELL" }), 6_000),
+    ],
+  });
+  assert.equal(result.isRead, true);
+  if (!result.isRead) return;
+  const outDraft = result.drafts.find((d) => d.direction === "OUT");
+  const inDraft = result.drafts.find((d) => d.direction === "IN");
+  assert.deepEqual([outDraft?.lines[0]?.unitPrice, outDraft?.lines[0]?.lineTotal, outDraft?.total], [20_000, 20_000, 20_000]);
+  assert.deepEqual([inDraft?.lines[0]?.unitPrice, inDraft?.lines[0]?.lineTotal, inDraft?.total], [3_000, 6_000, 6_000]);
+});
+
 test("readsAPriceListIntoItemsWithoutDuplicatesOrImpossiblePrices", async () => {
   mockModelReplies([
     JSON.stringify({
