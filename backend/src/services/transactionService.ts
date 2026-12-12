@@ -195,6 +195,11 @@ async function prepareEntry(tx: Tx, options: { storeId: string; request: SaveReq
     linesToSave.push({ itemId: null, categoryId: defaultCategoryId, quantity: null, unit: null, unitPrice: null, lineTotal: settled.extraLineTotal, discount: 0, isNew: false, warningCodes: [] });
   }
 
+  // A quantity heard wrong can multiply a price past what the columns hold.
+  if ([total, ...linesToSave.flatMap((line) => [line.lineTotal, line.discount])].some((amount) => Math.abs(amount) > saveRules.MAX_MONEY)) {
+    throw new ApiError({ code: "VALIDATION_FAILED", message: "Jumlah uang tidak valid", fields: { total: "Jumlah uang tidak valid" } });
+  }
+
   const isSale = request.direction === "IN" && linesToSave.some((line) => categories.find((category) => category.id === line.categoryId)?.countedInProfit === true);
   return {
     businessDate,

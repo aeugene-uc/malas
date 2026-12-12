@@ -6,6 +6,9 @@
 // counted in thousandths to keep every product an exact integer.
 const MILLI = 1000;
 
+// The largest amount the database's INT columns hold, about Rp 2,1 miliar.
+export const MAX_MONEY = 2_147_483_647;
+
 export type PricedLine = { quantity: string | null; unitPrice: number | null; lineTotal: number | null };
 export type LineMoney = { unitPrice: number | null; lineTotal: number; discount: number; hasNoPrice: boolean };
 

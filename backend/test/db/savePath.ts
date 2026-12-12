@@ -707,6 +707,16 @@ test("countsALusinInTheUnitTheItemIsSoldInLoose", async () => {
   assert.deepEqual([Number(row.multiplier), row.baseUnit], [12, "butir"]);
 });
 
+test("savesAMotorAndRefusesATotalTheDatabaseCannotHold", async () => {
+  await saveLine({ direction: "IN", itemName: "Motor", quantity: "1", unit: "unit", unitPrice: 15_000_000, lineTotal: 15_000_000 });
+  const motor = await prisma.item.findFirstOrThrow({ where: { storeId: owner.storeId, name: "Motor" } });
+  assert.equal(motor.savedPrice, 15_000_000);
+  // The discount is the quantity times the price, less the total.
+  const misheard = { itemId: null, categoryId: null, itemName: "Semen", quantity: "900000", unit: "sak", unitPrice: 70_000, lineTotal: 70_000 };
+  const refused = await save(owner, { businessDate: today, direction: "IN", total: 70_000, lines: [misheard], payments: [] });
+  assert.equal(refused.status, 400);
+});
+
 // ---- Helpers ----------------------------------------------------------------
 
 async function saveLine(entry: { direction: "IN" | "OUT"; lineTotal: number } & Record<string, unknown>): Promise<void> {

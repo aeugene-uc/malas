@@ -246,6 +246,7 @@ export type OpenDraftPrice = BareCorrectionPrice & { currentLines: OpenDraftLine
 export type Pack = { size: number; baseUnit: string };
 
 const LOW_CONFIDENCE = 0.6;
+const NEUTRAL_WORDS = new Set(["dan", "sama", "terus", "harga", "harganya", "per", "total", "totalnya", "satunya", "rp"]);
 const NOTHING_SAVED: SavedRecords = { itemsByKey: new Map(), personIdsByName: new Map() };
 
 export function buildDrafts(options: BuildOptions): BuiltDrafts {
@@ -263,11 +264,13 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
       openNames: options.openItemNames ?? [],
     }),
   );
-  const heardLines = options.heardLines.map((heard, index) => ({
-    ...heard,
-    person: heard.person ?? document?.seller ?? null,
-    name: resolvedItems[index]!.name,
-  }));
+  const hasNoVerb = options.isRevision !== true && options.transcript !== undefined && isOnlyItemsAndNumbers(options.transcript, options.heardLines);
+  const heardLines = options.heardLines.map((heard, index) => {
+    const { name, fittingNames } = resolvedItems[index]!;
+    const line = { ...heard, person: heard.person ?? document?.seller ?? null, name };
+    const isSale = hasNoVerb && heard.direction === "OUT" && (fittingNames.length > 0 ? fittingNames : [name]).every((each) => isOnlySold(each, saved));
+    return isSale ? { ...line, direction: "IN" as const, priceKind: null, category: null } : line;
+  });
   const whichItemQuestions = new Map<number, DraftClarification>();
   const drafts: Draft[] = [];
   const warnings: DraftWarning[] = [];
@@ -355,6 +358,18 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
 function isNothingHeard(heard: HeardLine): boolean {
   const spokenParts = [heard.name, heard.quantityText, heard.unitPriceText, heard.amountText, heard.paidText, heard.person];
   return spokenParts.every((part) => part === null);
+}
+
+// "cuci setrika 3 kilo" says nothing about money in or out, so the model guesses.
+function isOnlyItemsAndNumbers(transcript: string, heardLines: HeardLine[]): boolean {
+  const itemWords = new Set(heardLines.flatMap((heard) => normaliseName(`${heard.spokenName ?? heard.name ?? ""} ${heard.unit ?? ""}`).split(" ")));
+  const words = normaliseName(transcript.replace(/[.,!?](?=\s|$)/g, " ")).split(" ");
+  return words.every((word) => itemWords.has(word) || isUnitAlias(word) || parseQuantity(word) !== null || hasMoneyWord(word) || NEUTRAL_WORDS.has(word));
+}
+
+// An item the store has only bought says nothing: its first sale sounds the same.
+function isOnlySold(itemName: string | null, saved: SavedRecords): boolean {
+  return itemName !== null && saved.itemsByKey.has(savedItemKey("IN", itemName)) && !saved.itemsByKey.has(savedItemKey("OUT", itemName));
 }
 
 // "jual nasi 2" with Nasi Goreng and Nasi Uduk saved. A pick also fills in what

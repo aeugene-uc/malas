@@ -131,7 +131,11 @@ test("ulangiCopiesAnEntryToTodayPaidInFullAndABonStaysABon", async () => {
   const bonDraft = ((await send(owner, "POST", `/transactions/${bon}/repeat`)).body.drafts as Draft[])[0];
   assert.deepEqual([esDraft?.businessDate, esDraft?.total, esDraft?.lines[0]?.itemName, esDraft?.lines[0]?.quantity, esDraft?.payments, esDraft?.linkedTransactionId], [today, 12000, "Es batu", "2", [{ date: today, amount: 12000, label: "cash" }], null]);
   assert.deepEqual([bonDraft?.personName, bonDraft?.payments], ["Pak Budi", []]);
-  assert.equal(await prisma.transaction.count({ where: { storeId: owner.storeId } }), 2);
+
+  const qris = await saveEntry(owner, { businessDate: "2026-10-11", direction: "IN", total: 10000, lines: [line({ lineTotal: 10000 })], payments: [{ date: "2026-10-11", amount: 10000, label: "QRIS" }] });
+  const qrisDraft = ((await send(owner, "POST", `/transactions/${qris}/repeat`)).body.drafts as (Draft & { paymentLabel: string | null })[])[0];
+  assert.deepEqual([qrisDraft?.payments, qrisDraft?.paymentLabel], [[{ date: today, amount: 10000, label: "QRIS" }], "QRIS"]);
+  assert.equal(await prisma.transaction.count({ where: { storeId: owner.storeId } }), 3);
 });
 
 test("returAgainstAnUnpaidBonLowersThePiutangAndMovesNoCash", async () => {
