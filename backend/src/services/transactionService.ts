@@ -29,6 +29,7 @@ export type SaveLine = {
   lineTotal: number | null;
   priceKind?: PriceKind | null;
   sellPrice?: number | null;
+  sellUnit?: string | null;
   unitMultiplier?: number | null;
   unitBaseUnit?: string | null;
 };
@@ -355,8 +356,13 @@ async function resolveLine(
   }
 
   const effectiveUnit = line.unit ?? item?.unit ?? null;
+  const sellUnit = line.sellUnit?.trim().toLowerCase() ?? null;
+  const isSoldInOtherUnit = sellUnit !== null && sellUnit !== "" && sellUnit !== effectiveUnit?.toLowerCase();
+  if (isSoldInOtherUnit && item !== null && !isRetur && line.sellPrice != null && line.sellPrice > 0) {
+    await saveSellPriceOfUnit(tx, { storeId, normalisedItemName: item.normalisedName, unitName: sellUnit, savedPrice: line.sellPrice });
+  }
   const sellToSave =
-    !isRetur && line.sellPrice != null && line.sellPrice > 0
+    !isRetur && !isSoldInOtherUnit && line.sellPrice != null && line.sellPrice > 0
       ? line.sellPrice
       : !isRetur && !isImplausible && effectivePriceKind === "SELL" && effectiveUnitPrice !== null && effectiveUnitPrice > 0
         ? effectiveUnitPrice
@@ -443,6 +449,19 @@ async function resolveLine(
   if (isImplausible) warningCodes.push("PRICE_IMPLAUSIBLE");
   if (money.hasNoPrice || (item !== null && money.unitPrice === null && item.savedPrice === null)) warningCodes.push("ITEM_NO_PRICE");
   return { itemId: item?.id ?? null, categoryId, quantity: line.quantity, unit: effectiveUnit, unitPrice: money.unitPrice, lineTotal: money.lineTotal, discount: money.discount, isNew, warningCodes };
+}
+
+// "Beli 2 dus, jualnya 4 ribu per botol": the price belongs to a botol.
+async function saveSellPriceOfUnit(
+  tx: Tx,
+  row: { storeId: string; normalisedItemName: string; unitName: string; savedPrice: number },
+): Promise<void> {
+  const { storeId, normalisedItemName, unitName, savedPrice } = row;
+  await tx.itemUnitConversion.upsert({
+    where: { storeId_normalisedItemName_unitName: { storeId, normalisedItemName, unitName } },
+    create: { ...row, multiplier: 1, baseUnit: unitName },
+    update: { savedPrice },
+  });
 }
 
 // What the item is counted in when loose, bought or sold: telur in butir.

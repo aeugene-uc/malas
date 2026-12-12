@@ -690,6 +690,14 @@ test("countsALusinAsTwelveUnlessTheOwnerSavedAnotherSize", async () => {
   assert.deepEqual([Number(keptRow.multiplier), keptRow.buyPrice], [10, 21_000]);
 });
 
+test("savesASellingPricePerBotolWithoutPuttingItOnTheDus", async () => {
+  await saveLine({ direction: "OUT", itemName: "Sprite", quantity: "2", unit: "dus", unitPrice: 60_000, lineTotal: 120_000, sellPrice: 4_000, sellUnit: "botol" });
+  const rows = await prisma.itemUnitConversion.findMany({ where: { storeId: owner.storeId, normalisedItemName: "sprite" } });
+  const pricesByUnit = Object.fromEntries(rows.map((row) => [row.unitName, { sell: row.savedPrice, buy: row.buyPrice }]));
+  assert.deepEqual(pricesByUnit.botol, { sell: 4_000, buy: null });
+  assert.equal(pricesByUnit.dus?.sell ?? null, null);
+});
+
 test("countsALusinInTheUnitTheItemIsSoldInLoose", async () => {
   await saveLine({ direction: "IN", itemName: "Telur Asin", quantity: "3", unit: "butir", unitPrice: 4_000, lineTotal: 12_000 });
   await saveLine({ direction: "OUT", itemName: "Telur Asin", quantity: "2", unit: "lusin", unitPrice: 36_000, lineTotal: 72_000 });

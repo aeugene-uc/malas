@@ -110,6 +110,41 @@ void main() {
       'options': <Object?>[],
     };
 
+    test('aPickedSavedItemWithAPriceAnswersThePriceQuestionToo', () {
+      final viewModel = openRead(
+        lines: [gula],
+        clarifications: [
+          {
+            'draftIndex': 0,
+            'lineIndex': 0,
+            'field': 'itemName',
+            'question': 'Gula yang mana?',
+            'options': [
+              {
+                'label': 'Gula Pasir',
+                'value': 'Gula Pasir',
+                'itemId': 'item-pasir',
+                'unitPrice': 16000,
+                'lineTotal': 32000,
+              },
+              {'label': 'Gula Merah', 'value': 'Gula Merah'},
+            ],
+          },
+          priceInput(),
+        ],
+      );
+      ReadClarification whichItem() =>
+          viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0).first;
+
+      viewModel.answer(whichItem(), whichItem().options.first);
+
+      final draft = viewModel.drafts.single;
+      expect(draft.lines.single.itemId, 'item-pasir');
+      expect((draft.total, draft.payments.single.amount), (32000, 32000));
+      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 0), isEmpty);
+      expect(viewModel.isCanSave, isTrue);
+    });
+
     test('simpanWaitsForSatuanOrTotalAndSatuanKeepsTheUnitPrice', () {
       final viewModel = openRead(
         lines: [gula],

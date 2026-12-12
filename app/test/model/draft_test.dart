@@ -80,6 +80,17 @@ void main() {
     expect(readLine(null).toJson().containsKey('priceKind'), isFalse);
   });
 
+  test('sendsTheUnitASellPriceIsFor', () {
+    final restock = DraftLine.fromJson(const {
+      'itemName': 'Sprite',
+      'unit': 'dus',
+      'sellPrice': 4000,
+      'sellUnit': 'botol',
+    });
+
+    expect(restock.toJson()['sellUnit'], 'botol');
+  });
+
   test('sendsASellPriceSaidOnAPurchaseAndNoneWhenNoneWasSaid', () {
     final restock = DraftLine.fromJson(const {
       'itemName': 'Kopi',
@@ -299,6 +310,34 @@ void main() {
 
       final line = draft.lines[1].toJson();
       expect((line['unitMultiplier'], line['unitBaseUnit']), (24, 'botol'));
+    });
+
+    test('aPickedSavedItemBringsItsIdAndPrice', () {
+      final draft = readMock().drafts.first;
+
+      draft.answer(
+        field: ClarificationField.itemName,
+        lineIndex: 1,
+        option: ClarificationOption.fromJson(const {
+          'label': 'Nasi Uduk',
+          'value': 'Nasi Uduk',
+          'categoryId': null,
+          'itemId': 'item-uduk',
+          'unitPrice': 12000,
+          'lineTotal': 24000,
+        }),
+        businessToday: '2026-11-11',
+      );
+
+      final line = draft.lines[1];
+      expect(
+        (line.itemName, line.itemId, line.unitPrice, line.lineTotal),
+        ('Nasi Uduk', 'item-uduk', 12000, 24000),
+      );
+      expect(
+        draft.total,
+        draft.lines.fold(0, (sum, each) => sum + (each.lineTotal ?? 0)),
+      );
     });
 
     test('aPickedItemNameIsTitleCasedAndNoLongerTheSavedItem', () {

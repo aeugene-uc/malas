@@ -1,5 +1,6 @@
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { savedItemKey } from "../../src/services/draftBuilder.js";
 
 // config reads the environment at import, so it is set before the import.
 process.env.DATABASE_URL = "mysql://test@localhost:3306/test";
@@ -109,6 +110,7 @@ test("revisesCurrentDraftsByVoiceAndRecomputesTotalsInCode", async () => {
         {
           direction: "IN",
           name: "Es Teh",
+          spokenName: "es teh",
           quantityText: "12",
           unit: "gelas",
           unitPriceText: "5000",
@@ -134,6 +136,14 @@ test("revisesCurrentDraftsByVoiceAndRecomputesTotalsInCode", async () => {
 
   const result = await readVoiceTranscript({
     transcript: "es tehnya jadi 12 gelas",
+    // These fit "es teh" too, but the correction is about the Es Teh in the draft.
+    saved: {
+      itemsByKey: new Map([
+        [savedItemKey("IN", "Es Teh Manis"), { id: "item-manis", name: "Es Teh Manis", categoryId: null, unit: "gelas", savedPrice: 7_000 }],
+        [savedItemKey("IN", "Es Teh Tawar"), { id: "item-tawar", name: "Es Teh Tawar", categoryId: null, unit: "gelas", savedPrice: 4_000 }],
+      ]),
+      personIdsByName: new Map(),
+    },
     inputId: "input-rev-1",
     todayBusinessDate: "2026-12-07",
     currentDrafts: [
@@ -174,6 +184,7 @@ test("revisesCurrentDraftsByVoiceAndRecomputesTotalsInCode", async () => {
     [result.drafts[0]?.total, result.drafts[0]?.personName, result.drafts[0]?.lines[0]?.quantity, result.drafts[0]?.lines[0]?.unit, result.drafts[0]?.lines[0]?.lineTotal],
     [60_000, "Pak Budi", "12", "gelas", 60_000],
   );
+  assert.equal(result.drafts[0]?.lines[0]?.itemName, "Es Teh");
   assert.equal(result.drafts[0]?.payments[0]?.amount, 60_000);
 });
 

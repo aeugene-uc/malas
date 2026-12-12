@@ -1046,6 +1046,7 @@ test("readsASentenceWithoutAVerbAsASaleOfAnItemThatIsOnlySold", () => {
     itemsByKey: new Map([
       [savedItemKey("IN", "Cuci Setrika"), item("item-cuci", "kg", 8_000)],
       [savedItemKey("OUT", "Gula"), item("item-gula", "kg", 16_000)],
+      [savedItemKey("IN", "Cuci Motor"), item("item-motor", "kali", 15_000)],
       [savedItemKey("IN", "Aqua"), item("item-aqua-jual", "botol", 5_000)],
       [savedItemKey("OUT", "Aqua"), item("item-aqua-beli", "botol", 3_000)],
     ]),
@@ -1061,12 +1062,62 @@ test("readsASentenceWithoutAVerbAsASaleOfAnItemThatIsOnlySold", () => {
   const cuci = { name: "Cuci Setrika", unit: "kg" };
   assert.deepEqual(read({ ...cuci, transcript: "Cuci setrika 3 kilo." }), ["IN", 24_000]);
   assert.deepEqual(read({ ...cuci, transcript: "cuci setrika tiga kilo harga 8 ribu" }), ["IN", 24_000]);
+  assert.equal(read({ name: "Cuci", unit: "kali", transcript: "cuci 3 kali" })[0], "IN");
   assert.equal(read({ ...cuci, transcript: "bayar cuci setrika 3 kilo" })[0], "OUT");
   assert.equal(read({ ...cuci, transcript: "cuci setrika 3 kilo", isRevision: true })[0], "OUT");
   // A first sale of bought goods sounds like this too, so the model's reading stays.
   assert.equal(read({ name: "Gula", unit: "kg", transcript: "gula 3 kilo" })[0], "OUT");
   assert.equal(read({ name: "Aqua", unit: "botol", transcript: "aqua 3 botol" })[0], "OUT");
   assert.equal(read({ name: "Bensin", unit: "liter", transcript: "bensin 3 liter" })[0], "OUT");
+});
+
+test("putsASellingPriceOnTheUnitItIsFor", () => {
+  const readSell = (options: { transcript: string; unit: string; sell: string; buy?: string; pack?: number; isRevision?: boolean }) => {
+    const { transcript, unit, sell, buy, pack, isRevision } = options;
+    const proposedUnitConversion = pack === undefined ? null : { unit, equals: pack, baseUnit: "botol" };
+    const built = voice({
+      lines: [
+        heard({ direction: "OUT", name: "sprite", quantityText: "2", unit, unitPriceText: buy ?? null, sellPriceText: sell, proposedUnitConversion }),
+      ],
+      transcript,
+      ...(isRevision === undefined ? {} : { isRevision }),
+    });
+    const line = built.drafts[0]?.lines[0];
+    return [line?.sellPrice, line?.sellUnit];
+  };
+
+  const dus = { unit: "dus", buy: "60 ribu", sell: "4 ribu" };
+  assert.deepEqual(readSell({ ...dus, transcript: "beli sprite 2 dus harga 60 ribu, jualnya 4 ribu per botol" }), [4_000, "botol"]);
+  assert.deepEqual(readSell({ ...dus, pack: 24, transcript: "beli sprite 2 dus isi 24 botol harga 60 ribu, jualnya 4 ribu" }), [4_000, "botol"]);
+  assert.deepEqual(readSell({ ...dus, transcript: "beli sprite 2 dus harga 60 ribu, jualnya 4 ribu" }), [4_000, "pcs"]);
+  assert.deepEqual(readSell({ ...dus, sell: "75 ribu", transcript: "beli sprite 2 dus harga 60 ribu, jualnya 75 ribu" }), [75_000, undefined]);
+  assert.deepEqual(readSell({ unit: "dus", sell: "4 ribu", transcript: "beli sprite 2 dus, jualnya 4 ribu" }), [undefined, undefined]);
+  assert.deepEqual(readSell({ unit: "kg", buy: "14 ribu", sell: "2 ribu", transcript: "beli sprite 2 kilo harga 14 ribu, jualnya 2 ribu per ons" }), [20_000, undefined]);
+  assert.deepEqual(readSell({ ...dus, buy: "60000", sell: "4000", isRevision: true, transcript: "spritenya jadi 3 dus" }), [4_000, "pcs"]);
+});
+
+test("neverReadsTheEndOfTheSellingPriceAsTheBuyingPrice", () => {
+  const buyRoti = (quantity: string, buyText: string, sellText: string) => {
+    const built = voice({
+      lines: [heard({ direction: "OUT", name: "roti", quantityText: quantity, unit: "bungkus", unitPriceText: buyText, sellPriceText: sellText })],
+      transcript: `beli roti ${quantity} bungkus harga ${buyText}, jualnya ${sellText}`,
+    });
+    const line = built.drafts[0]?.lines[0];
+    return [line?.unitPrice, line?.lineTotal, line?.sellPrice];
+  };
+  // 10 x "ribu" is 10.000 too, and 2 x "lima ribu" as well.
+  assert.deepEqual(buyRoti("10", "10 ribu", "15 ribu"), [10_000, 100_000, 15_000]);
+  assert.deepEqual(buyRoti("2", "sepuluh ribu", "dua puluh lima ribu"), [10_000, 20_000, 25_000]);
+  assert.deepEqual(buyRoti("5", "1 juta", "1 juta 200 ribu"), [1_000_000, 5_000_000, 1_200_000]);
+  assert.deepEqual(buyRoti("2", "dua puluh lima ribu", "lima ribu"), [25_000, 50_000, 5_000]);
+});
+
+test("readsASecondPriceSaidRightAfterTheFirst", () => {
+  const corrected = voice({
+    lines: [heard({ direction: "OUT", name: "roti", quantityText: "5", unitPriceText: "30 ribu" })],
+    transcript: "beli roti 5 harganya 25 ribu 30 ribu aja",
+  });
+  assert.equal(corrected.drafts[0]?.lines[0]?.lineTotal, 30_000);
 });
 
 test("readsAPriceForLessThanOneUnitAsTheWholeLineOrAsks", () => {

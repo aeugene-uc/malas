@@ -134,6 +134,12 @@ class DraftViewModel extends ChangeNotifier {
       businessToday: _businessToday,
     );
     _clarifications.remove(clarification);
+    if (option.lineTotal != null) {
+      _dropPriceQuestions(
+        draftIndex: clarification.draftIndex,
+        lineIndex: clarification.lineIndex,
+      );
+    }
     notifyListeners();
   }
 
