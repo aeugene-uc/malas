@@ -528,6 +528,28 @@ test("fillsDefaultUnitFromStoreBusinessTypesWhenNoUnitWasSpoken", () => {
   assert.equal(toko.drafts[0]?.lines[0]?.unit, "pcs");
 });
 
+test("offersOnlyItemNamesTheOwnerSaidOrSaved", () => {
+  const readNames = (transcript: string, values: string[]) =>
+    buildDrafts({
+      heardLines: [heard({ amountText: "5 ribu" })],
+      source: "VOICE",
+      inputId: "input-1",
+      todayBusinessDate: today,
+      transcript,
+      saved: {
+        itemsByKey: new Map([[savedItemKey("IN", "Teh Pucuk"), { id: "item-teh", name: "Teh Pucuk", categoryId: null, unit: null, savedPrice: null }]]),
+        personIdsByName: new Map(),
+      },
+      heardClarifications: [
+        { lineIndex: 0, field: "itemName", question: "Barang apa yang dijual?", options: values.map((value) => ({ label: value, value })) },
+      ],
+    }).clarifications.map((clarification) => clarification.options.map((option) => option.value));
+
+  assert.deepEqual(readNames("jual 5 ribu", ["Lainnya", "Batal"]), []);
+  assert.deepEqual(readNames("jual Es Teh atau es jeruk 5 ribu", ["es teh", "es jeruk", "other"]), [["es teh", "es jeruk"]]);
+  assert.deepEqual(readNames("jual teh 5 ribu", ["teh pucuk", "cancel"]), [["teh pucuk"]]);
+});
+
 test("usesUnitConversionSellAndBuyPricesAcrossDirectionsAndSupportsCustomUnits", () => {
   const saved: SavedRecords = {
     itemsByKey: new Map([
@@ -640,28 +662,6 @@ test("keepsSavedItemUnitLikeLusinInsteadOfConvertingToPieces", () => {
     saved,
   });
   assert.deepEqual([fallback.drafts[0]?.lines[0]?.quantity, fallback.drafts[0]?.lines[0]?.unit], ["48", "pcs"]);
-});
-
-test("offersOnlyItemNamesTheOwnerSaidOrSaved", () => {
-  const readNames = (transcript: string, values: string[]) =>
-    buildDrafts({
-      heardLines: [heard({ amountText: "5 ribu" })],
-      source: "VOICE",
-      inputId: "input-1",
-      todayBusinessDate: today,
-      transcript,
-      saved: {
-        itemsByKey: new Map([[savedItemKey("IN", "Teh Pucuk"), { id: "item-teh", name: "Teh Pucuk", categoryId: null, unit: null, savedPrice: null }]]),
-        personIdsByName: new Map(),
-      },
-      heardClarifications: [
-        { lineIndex: 0, field: "itemName", question: "Barang apa yang dijual?", options: values.map((value) => ({ label: value, value })) },
-      ],
-    }).clarifications.map((clarification) => clarification.options.map((option) => option.value));
-
-  assert.deepEqual(readNames("jual 5 ribu", ["Lainnya", "Batal"]), []);
-  assert.deepEqual(readNames("jual Es Teh atau es jeruk 5 ribu", ["es teh", "es jeruk", "other"]), [["es teh", "es jeruk"]]);
-  assert.deepEqual(readNames("jual teh 5 ribu", ["teh pucuk", "cancel"]), [["teh pucuk"]]);
 });
 
 test("preservesSavedItemBaseUnitLikeLusinAndHonorsPriceKindAndProposedUnitConversion", () => {

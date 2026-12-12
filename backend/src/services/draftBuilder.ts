@@ -285,25 +285,6 @@ export function buildDrafts(options: BuildOptions): BuiltDrafts {
   return { drafts, warnings, clarifications };
 }
 
-// For a line with no name the model offers answers like "Batal" or "Lainnya",
-// and a tap would save an item called that. Only names the owner said or has
-// saved stay; the owner can always type a name in the line itself.
-function keepKnownItemNames(
-  clarification: HeardClarification,
-  context: { transcript: string; saved: SavedRecords },
-): HeardClarification[] {
-  if (clarification.field !== "itemName") return [clarification];
-  const transcript = normaliseName(context.transcript);
-  const { itemsByKey } = context.saved;
-  const options = clarification.options.filter(
-    ({ value }) =>
-      transcript.includes(normaliseName(value)) ||
-      itemsByKey.has(savedItemKey("IN", value)) ||
-      itemsByKey.has(savedItemKey("OUT", value)),
-  );
-  return options.length === 0 ? [] : [{ ...clarification, options }];
-}
-
 // Rule 3: the line stays unpriced until the owner picks, so a wrong guess can
 // never be saved without a tap.
 function buildSatuanTotalCard(
@@ -499,6 +480,25 @@ function buildUnitConversionClarifications(
     }
   }
   return result;
+}
+
+// For a line with no name the model offers answers like "Batal" or "Lainnya",
+// and a tap would save an item called that. Only names the owner said or has
+// saved stay; the owner can always type a name in the line itself.
+function keepKnownItemNames(
+  clarification: HeardClarification,
+  context: { transcript: string; saved: SavedRecords },
+): HeardClarification[] {
+  if (clarification.field !== "itemName") return [clarification];
+  const transcript = normaliseName(context.transcript);
+  const { itemsByKey } = context.saved;
+  const options = clarification.options.filter(
+    ({ value }) =>
+      transcript.includes(normaliseName(value)) ||
+      itemsByKey.has(savedItemKey("IN", value)) ||
+      itemsByKey.has(savedItemKey("OUT", value)),
+  );
+  return options.length === 0 ? [] : [{ ...clarification, options }];
 }
 
 function buildClarifications(
