@@ -103,10 +103,7 @@ class _HighlightRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: MalasText.bodySecondary),
-                Text(
-                  name,
-                  style: MalasText.bodyStrong,
-                ),
+                Text(name, style: MalasText.bodyStrong),
               ],
             ),
           ),
@@ -181,7 +178,7 @@ class _TotalsChart extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              _bucketLabel(total),
+                              _barLabel(total),
                               style: MalasText.bodySecondary,
                             ),
                           ),
@@ -209,6 +206,13 @@ class _TotalsChart extends StatelessWidget {
       ],
     );
   }
+
+  /// Under each bar a month of days shows only the day: twelve "15 Nov"s
+  /// run together, and the period stepper already names the month.
+  String _barLabel(BucketTotal total) =>
+      bucket == TotalsBucket.day && totals.length > DateTime.daysPerWeek
+      ? '${total.from.day}'
+      : _bucketLabel(total);
 
   /// "Jan" for a month, "Sen" in a week, "15 Nov" in a month of days.
   String _bucketLabel(BucketTotal total) {
@@ -380,10 +384,7 @@ class _ItemWeekdayTable extends StatelessWidget {
                 ),
                 for (final item in items) ...[
                   const SizedBox(height: MalasSpace.s12),
-                  Text(
-                    item.name,
-                    style: MalasText.bodyStrong,
-                  ),
+                  Text(item.name, style: MalasText.bodyStrong),
                   const SizedBox(height: MalasSpace.s4),
                   Row(
                     children: [
