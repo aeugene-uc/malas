@@ -92,7 +92,11 @@ void main() {
   });
 }
 
-Future<void> _openDraft(BuildContext context, {bool isCopyOfEntry = false}) {
+Future<void> _openDraft(
+  BuildContext context, {
+  bool isCopyOfEntry = false,
+  bool isUnsent = false,
+}) {
   final body = mockBodiesByRoute['POST /ai/read']! as Map<String, Object?>;
   // The last mock draft is one line with a price.
   final draft = AiReadResult.fromJson(body).drafts.last;
