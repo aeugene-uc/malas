@@ -71,6 +71,8 @@ Core revision rules:
 7. sellPriceText: if buying stock and also stating its future selling price ("jualnya 15 ribu"), keep one OUT line with sellPriceText "15 ribu".
 8. proposedUnitConversion: if the owner defines a pack size ("1 dos isi 6 botol"), attach {"unit":"dos","equals":6,"baseUnit":"botol"} on that item's line without creating a second line.
 9. priceAmbiguous: true ONLY when a newly added or repriced line has qty > 1, amountText spoken, unitPriceText null, and no total/per-unit marker.
+10. A correction that is only a price, naming no item ("harganya 20 ribu", "harganya jadi 20 ribu"), belongs to the line whose lineTotal is null: put the amount in that line's amountText. NEVER put it on a line that already has a price. If more than one line has no price, leave every line's price as it is; code asks the owner which item it was. "jadi" here means "becomes", not a total.
+11. NEVER ask about a price and NEVER suggest price amounts in clarifications; code asks the owner for any price that is missing or unclear.
 
 Example 1:
 Draf saat ini:
