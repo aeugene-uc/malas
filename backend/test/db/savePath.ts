@@ -648,7 +648,46 @@ test("singleUnitLineTotalSavesItemPriceAndBundleConversionBuyPriceWhenUnitPriceI
   assert.equal(pakConv.buyPrice, 750_000);
 });
 
+test("neverSavesThePriceOfOneUnitAsThePriceOfAnother", async () => {
+  // "beli aqua 1 dus isi 6 harganya 20 ribu, jual 2 botol harganya 3 ribu": the
+  // 20.000 is for a dus, so a botol has no buying price yet.
+  await saveLine({ direction: "OUT", itemName: "Aqua Gelas", quantity: "1", unit: "dus", unitPrice: 20_000, lineTotal: 20_000, unitMultiplier: 6, unitBaseUnit: "botol" });
+  await saveLine({ direction: "IN", itemName: "Aqua Gelas", quantity: "2", unit: "botol", unitPrice: 3_000, lineTotal: 6_000 });
+
+  const botol = await prisma.itemUnitConversion.findUniqueOrThrow({
+    where: { storeId_normalisedItemName_unitName: { storeId: owner.storeId, normalisedItemName: "aqua gelas", unitName: "botol" } },
+  });
+  assert.deepEqual({ sell: botol.savedPrice, buy: botol.buyPrice }, { sell: 3_000, buy: null });
+});
+
+test("aPackSizeAnsweredLaterReplacesTheUnknownOneAndKeepsThePrices", async () => {
+  const dusRow = () =>
+    prisma.itemUnitConversion.findUniqueOrThrow({
+      where: { storeId_normalisedItemName_unitName: { storeId: owner.storeId, normalisedItemName: "teh pucuk", unitName: "dus" } },
+    });
+  await saveLine({ direction: "IN", itemName: "Teh Pucuk", quantity: "3", unit: "botol", unitPrice: 4_000, lineTotal: 12_000 });
+  await saveLine({ direction: "OUT", itemName: "Teh Pucuk", quantity: "2", unit: "dus", unitPrice: 40_000, lineTotal: 80_000 });
+  const unknownPack = await dusRow();
+  assert.deepEqual({ sell: unknownPack.savedPrice, buy: unknownPack.buyPrice }, { sell: null, buy: 40_000 });
+
+  await saveLine({ direction: "OUT", itemName: "Teh Pucuk", quantity: "1", unit: "dus", unitPrice: 41_000, lineTotal: 41_000, unitMultiplier: 12 });
+  const knownPack = await dusRow();
+  assert.deepEqual([Number(knownPack.multiplier), knownPack.baseUnit, knownPack.buyPrice], [12, "pcs", 41_000]);
+});
+
 // ---- Helpers ----------------------------------------------------------------
+
+async function saveLine(entry: { direction: "IN" | "OUT"; lineTotal: number } & Record<string, unknown>): Promise<void> {
+  const { direction, ...line } = entry;
+  const saved = await save(owner, {
+    businessDate: today,
+    direction,
+    total: line.lineTotal,
+    lines: [{ itemId: null, categoryId: null, ...line }],
+    payments: [{ date: today, amount: line.lineTotal, label: "cash" }],
+  });
+  assert.equal(saved.status, 201);
+}
 
 async function save(saveOwner: Owner, entry: Record<string, unknown>, key: string = randomUUID()): Promise<SaveReply> {
   const response = await fetch(`${baseUrl}/transactions`, {
