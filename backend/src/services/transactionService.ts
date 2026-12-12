@@ -119,7 +119,7 @@ async function writeTransaction(tx: Tx, storeId: string, request: SaveRequest): 
   // §4.2: a retur's money is worked out by code, so the client's payments are
   // not used. The part that cancels an open balance is a matching pair of
   // payments that moves no cash; the rest is cash given back today.
-  const payments = returPlan === null ? request.payments : [{ date: entry.businessDate, amount: entry.total, label: RETUR_LABEL }];
+  const payments = returPlan === null ? datePayments(request, entry.businessDate) : [{ date: entry.businessDate, amount: entry.total, label: RETUR_LABEL }];
 
   const created = await tx.transaction.create({
     data: {
@@ -303,6 +303,12 @@ async function syncLoanUtang(tx: Tx, options: { storeId: string; transactionId: 
 
 const LOAN_IN_CATEGORY = "Pinjaman masuk";
 const LOAN_REPAY_CATEGORY = "Bayar pinjaman";
+
+// An entry for Hari ini comes without a date. Its payment does carry one, from
+// when the app last loaded, and that is yesterday if it stayed open overnight.
+function datePayments(request: SaveRequest, businessDate: string): SavePayment[] {
+  return request.businessDate === null ? request.payments.map((payment) => ({ ...payment, date: businessDate })) : request.payments;
+}
 
 function sumAmounts(payments: { amount: number }[]): number {
   return payments.reduce((sum, payment) => sum + payment.amount, 0);
