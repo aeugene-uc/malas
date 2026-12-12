@@ -245,6 +245,47 @@ class _OpenRow extends StatelessWidget {
               ),
             ],
           ),
+          if (transaction.payments.isNotEmpty) ...[
+            const SizedBox(height: MalasSpace.s8),
+            const Divider(height: 1),
+            const SizedBox(height: MalasSpace.s8),
+            Text('Riwayat bayar', style: MalasText.labelTag),
+            const SizedBox(height: MalasSpace.s4),
+            for (final payment in transaction.payments)
+              Padding(
+                padding: const EdgeInsets.only(bottom: MalasSpace.s4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        payment.label == null || payment.label!.isEmpty
+                            ? formatEntryDate(payment.date)
+                            : '${formatEntryDate(payment.date)} · ${payment.label}',
+                        style: MalasText.bodySecondary,
+                      ),
+                    ),
+                    Text(
+                      formatRupiah(payment.amount),
+                      style: MalasText.bodyStrong,
+                    ),
+                    IconButton(
+                      tooltip: 'Hapus pembayaran',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      color: MalasColors.textError,
+                      onPressed: () => context
+                          .read<PiutangUtangViewModel>()
+                          .deletePayment(payment.id),
+                      icon: const Icon(MalasIcons.trash, size: 16),
+                    ),
+                  ],
+                ),
+              ),
+          ],
           if (canRemind || canPay) ...[
             const SizedBox(height: MalasSpace.s12),
             Row(

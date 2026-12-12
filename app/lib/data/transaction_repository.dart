@@ -66,6 +66,10 @@ class TransactionRepository {
     );
   }
 
+  Future<void> deletePayment(String paymentId) async {
+    await _apiClient.delete('/payments/$paymentId');
+  }
+
   /// Ulangi and Retur (§7.4): the server builds the draft, dated today, which
   /// the draft screen opens. Nothing is saved before Simpan.
   Future<AiReadResult> fetchCopyDraft({
