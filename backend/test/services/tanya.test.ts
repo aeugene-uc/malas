@@ -39,6 +39,7 @@ function fakeQueries(): TanyaQueries & { rankCalls: RankOptions[] } {
       const amount = options.range.offset === 0 ? 350_000 : 280_000;
       return { rows: [{ name: "Bensin", amount, quantity: null, unit: null }], daysRecorded: 12 };
     },
+    hasItemOrCategory: async () => false,
     openBalances: async (kind) =>
       kind === "PIUTANG"
         ? { rows: [{ personName: "Pak Budi", remaining: 30_000 }, { personName: null, remaining: 15_000 }], total: 45_000 }
@@ -90,29 +91,28 @@ test("answersMoneyInOnlyForAFollowUpAboutIncome", async () => {
   assert.doesNotMatch(answer.answer, /\d(?![^{]*\})/);
 });
 
-test("omitsPreviousPeriodContextWhenPreviousPeriodHasNoDataAndIncludesTopSpendingForOut", async () => {
+test("omitsPreviousPeriodContextWhenPreviousPeriodHasNoDataAndNamesNoTopSpendingForOut", async () => {
   const queries: TanyaQueries = {
     ...fakeQueries(),
     totals: async (range) =>
       range.offset === 0 ? { masuk: 18_400_000, keluar: 12_040_000, daysRecorded: 12 } : { masuk: 0, keluar: 0, daysRecorded: 0 },
   };
   const outOnly = await answerIntent(intent({ direction: "OUT" }), today, queries);
-  assert.equal(outOnly.answer, "Keluar bulan ini {f0}. Terbesar: Bensin {f1}.");
+  assert.equal(outOnly.answer, "Keluar bulan ini {f0}.");
   const outWithPrev = await answerIntent(intent({ direction: "OUT" }), today, fakeQueries());
-  assert.equal(outWithPrev.answer, "Keluar bulan ini {f0}, turun dari bulan lalu ({f1}). Terbesar: Bensin {f2}.");
+  assert.equal(outWithPrev.answer, "Keluar bulan ini {f0}, turun dari bulan lalu ({f1}).");
   assert.doesNotMatch(outWithPrev.answer, /\d(?![^{]*\})/);
 });
 
 test("listsTheBestSellersWithQuantityAndAmount", async () => {
   const queries = fakeQueries();
   const answer = await answerIntent(intent({ function: "byItem", period: "minggu" }), today, queries);
-  assert.equal(answer.answer, "Paling laku minggu ini: Kopi susu {f0} ({f1}), Es teh {f2} ({f3}), dari total masuk {f4}.");
+  assert.equal(answer.answer, "Paling laku minggu ini: Kopi susu {f0} ({f1}), Es teh {f2} ({f3}).");
   assert.deepEqual(answer.figures.map((figure) => [figure.value, figure.unit]), [
     [42, "porsi"],
     [630_000, "IDR"],
     [30, ""],
     [90_000, "IDR"],
-    [18_400_000, "IDR"],
   ]);
   assert.deepEqual([queries.rankCalls[0]?.direction, queries.rankCalls[0]?.limit], ["IN", 3]);
   assert.doesNotMatch(answer.answer, /\d(?![^{]*\})/);
@@ -125,6 +125,17 @@ test("asksForSpendingWhenACategoryIsNamed", async () => {
   assert.deepEqual(answer.figures.map((figure) => figure.value), [350_000, 280_000]);
   assert.deepEqual([queries.rankCalls[0]?.direction, queries.rankCalls[0]?.name], ["OUT", "bensin"]);
   assert.doesNotMatch(answer.answer, /\d(?![^{]*\})/);
+});
+
+test("readsBelanjaAsAllSpendingUnlessTheShopHasAnItemOrCategoryCalledThat", async () => {
+  const belanja = intent({ function: "byCategory", period: "hari", name: "Belanja" });
+  const all = await answerIntent(belanja, today, fakeQueries());
+  assert.equal(all.answer, "Keluar hari ini {f0}, turun dari kemarin ({f1}).");
+  assert.deepEqual([all.figures[0]?.value, all.function], [12_040_000, "totals"]);
+
+  const queries = { ...fakeQueries(), hasItemOrCategory: async () => true };
+  await answerIntent(belanja, today, queries);
+  assert.equal(queries.rankCalls[0]?.name, "Belanja");
 });
 
 test("matchesPreviousPeriodByNameAndSkipsComparisonForMultiMatchNamedQueries", async () => {

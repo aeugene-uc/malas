@@ -1,5 +1,6 @@
 import { ASK_SYSTEM_PROMPT, validateAskIntent, type AskIntent, type PeriodKind } from "../ai/askPrompt.js";
 import { callModel } from "../ai/provider.js";
+import { normaliseName } from "./normaliseName.js";
 
 // Spec §7.8 "Tanya": the model picks a query, code runs it and writes the
 // answer. Every number reaches the app as a figure behind a {fN} placeholder
@@ -35,6 +36,7 @@ export type TanyaQueries = {
   totals(range: PeriodRange): Promise<Totals>;
   byItem(options: RankOptions): Promise<Ranked>;
   byCategory(options: RankOptions): Promise<Ranked>;
+  hasItemOrCategory(name: string): Promise<boolean>;
   openBalances(kind: "PIUTANG" | "UTANG"): Promise<OpenBalances>;
   stock?(name: string | null): Promise<StockRow[]>;
 };
@@ -64,6 +66,8 @@ type AskOptions = {
 };
 
 const NO_DATA = "Datanya belum ada.";
+// "Habis berapa buat belanja?" names no category, it means all spending.
+const SPENDING_WORDS = new Set(["belanja", "belanjaan", "pengeluaran"]);
 const TOP_ROWS = 3;
 const TOP_BALANCES = 5;
 
@@ -98,6 +102,9 @@ export async function answerIntent(intent: AskIntent, todayBusinessDate: string,
       return answerTotals(intent, range, todayBusinessDate, queries);
     case "byItem":
     case "byCategory":
+      if (await isAllSpending(intent.name, queries)) {
+        return answerTotals({ ...intent, function: "totals", direction: "OUT", name: null }, range, todayBusinessDate, queries);
+      }
       return answerRanked(intent, range, todayBusinessDate, queries);
     case "compare":
       return answerCompare(intent, range, todayBusinessDate, queries);
@@ -108,6 +115,10 @@ export async function answerIntent(intent: AskIntent, todayBusinessDate: string,
     case "none":
       return noData(intent, null);
   }
+}
+
+async function isAllSpending(name: string | null, queries: TanyaQueries): Promise<boolean> {
+  return name !== null && SPENDING_WORDS.has(normaliseName(name)) && !(await queries.hasItemOrCategory(name));
 }
 
 async function answerStock(intent: AskIntent, queries: TanyaQueries): Promise<TanyaAnswer> {
@@ -140,14 +151,12 @@ async function answerTotals(
   queries: TanyaQueries,
 ): Promise<TanyaAnswer> {
   const previousRange = range.offset === 0 ? resolvePeriod(intent.period, -1, todayBusinessDate) : null;
-  const topQuery =
-    intent.direction === "OUT"
-      ? queries.byCategory({ range, direction: "OUT", name: null, limit: 1 })
-      : queries.byItem({ range, direction: "IN", name: null, limit: 1 });
-  const [totals, previous, topRanked] = await Promise.all([
+  // Keluar names no largest category: that counts what was bought, so with an
+  // unpaid purchase it is not a part of the money that went out.
+  const [totals, previous, bestSellers] = await Promise.all([
     queries.totals(range),
     previousRange === null ? Promise.resolve(null) : queries.totals(previousRange),
-    topQuery,
+    intent.direction === "OUT" ? Promise.resolve(null) : queries.byItem({ range, direction: "IN", name: null, limit: 1 }),
   ]);
   if (totals.daysRecorded === 0) {
     return noData(intent, range);
@@ -156,7 +165,7 @@ async function answerTotals(
   const label = periodLabel(range);
   const prevLabel = previousRange === null ? null : periodLabel(previousRange);
   const hasPrev = previous !== null && prevLabel !== null && previous.daysRecorded > 0;
-  const topRow = topRanked.rows[0];
+  const bestSeller = bestSellers?.rows[0];
   const parts: string[] = [];
 
   if (intent.direction === "IN") {
@@ -180,9 +189,8 @@ async function answerTotals(
     }
   }
 
-  if (topRow !== undefined && topRow.amount > 0) {
-    const topHeading = intent.direction === "OUT" ? "Terbesar" : "Terlaris";
-    parts.push(`${topHeading}: ${topRow.name} ${figures.money(topRow.name, topRow.amount)}.`);
+  if (bestSeller !== undefined && bestSeller.amount > 0) {
+    parts.push(`Terlaris: ${bestSeller.name} ${figures.money(bestSeller.name, bestSeller.amount)}.`);
   }
 
   return { answer: parts.join(" "), figures: figures.all(), daysRecorded: totals.daysRecorded, period: periodOf(range), function: intent.function };
@@ -201,10 +209,9 @@ async function answerRanked(
   const runRank = (options: RankOptions) => (isByItem ? queries.byItem(options) : queries.byCategory(options));
   const previousRange = intent.name !== null && range.offset === 0 ? resolvePeriod(intent.period, -1, todayBusinessDate) : null;
 
-  const [ranked, previousRanked, totals] = await Promise.all([
+  const [ranked, previousRanked] = await Promise.all([
     runRank(rankOptions),
     previousRange === null ? Promise.resolve(null) : runRank({ ...rankOptions, range: previousRange }),
-    intent.name === null ? queries.totals(range) : Promise.resolve(null),
   ]);
   if (ranked.rows.length === 0 || ranked.daysRecorded === 0) {
     return noData(intent, range);
@@ -229,13 +236,7 @@ async function answerRanked(
     return { answer, figures: figures.all(), daysRecorded: ranked.daysRecorded, period: periodOf(range), function: intent.function };
   }
 
-  const periodTotal = totals === null ? 0 : direction === "IN" ? totals.masuk : totals.keluar;
-  const topSum = ranked.rows.reduce((sum, row) => sum + row.amount, 0);
-  const totalContext =
-    periodTotal > 0 && periodTotal >= topSum
-      ? `, dari total ${direction === "IN" ? "masuk" : "keluar"} ${figures.money(direction === "IN" ? "Total masuk" : "Total keluar", periodTotal)}`
-      : "";
-  const answer = `${rankedHeading(isByItem, direction)} ${label}: ${rowTexts.join(", ")}${totalContext}.`;
+  const answer = `${rankedHeading(isByItem, direction)} ${label}: ${rowTexts.join(", ")}.`;
   return { answer, figures: figures.all(), daysRecorded: ranked.daysRecorded, period: periodOf(range), function: intent.function };
 }
 

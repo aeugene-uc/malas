@@ -106,6 +106,14 @@ export class StoreQueries implements TanyaQueries {
     return { rows: rankRows(rows, options.limit), daysRecorded: await this.daysRecorded(options.range) };
   }
 
+  async hasItemOrCategory(name: string): Promise<boolean> {
+    const [itemCount, categoryCount] = await Promise.all([
+      prisma.item.count({ where: { storeId: this.storeId, normalisedName: { contains: normaliseName(name) } } }),
+      prisma.category.count({ where: { storeId: this.storeId, name: { contains: name } } }),
+    ]);
+    return itemCount + categoryCount > 0;
+  }
+
   // asOf gives the balances at the end of a past period (Analisis); null is now.
   async openBalances(kind: "PIUTANG" | "UTANG", asOf: string | null = null): Promise<OpenBalances> {
     const transactions = await prisma.transaction.findMany({
