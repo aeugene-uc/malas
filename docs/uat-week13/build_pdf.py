@@ -12,7 +12,7 @@ import tempfile
 import markdown
 
 FOLDER = pathlib.Path(__file__).parent
-OWNER_CASE_IDS = ["A-01", "A-02", "A-12", "B-01", "B-09", "B-21", "B-30"]
+OWNER_CASE_IDS = ["B-01", "A-01", "A-02", "A-12", "B-21", "B-09", "B-30"]
 TABLE_HEAD = "| ID | Precondition | Steps | Expected result | Pass if |\n|---|---|---|---|---|\n"
 STYLE = """
 @page { size: A4; margin: 16mm 15mm; }
@@ -47,6 +47,8 @@ def main(output_path: str) -> None:
     body = re.sub(r"<td>([AB]-\d\d) to ([AB]-\d\d)</td>", r'<td style="white-space: nowrap">\1 to \2</td>', body)
     body = body.replace("<table>\n<thead>\n<tr>\n<th>ID</th>", '<table class="cases">\n<thead>\n<tr>\n<th>ID</th>')
     body = body.replace("<table>\n<thead>\n<tr>\n<th>Tester ID</th>", '<table class="results">\n<thead>\n<tr>\n<th>Tester ID</th>')
+    # Each numbered step in a case starts on its own line.
+    body = re.sub(r'(?<=[.!?")]) (?=[2-9]\. [A-Z])', "<br>", body)
     page = f'<!doctype html><meta charset="utf-8"><title>Week 13 Beta Testing Plan</title><style>{STYLE}</style>{body}'
     with tempfile.NamedTemporaryFile("w", suffix=".html") as html:
         html.write(page)
