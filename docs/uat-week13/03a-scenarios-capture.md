@@ -56,7 +56,7 @@ The items and prices below are examples. During guided sessions, owners speak th
 |---|---|---|---|---|
 | A-19 | P1, with a clear printed shop receipt (3 or more items) | 1. Tap Foto → Nota and photograph the receipt. 2. Compare every line and the total on the draft against the paper receipt, then tap Simpan. | Every readable item, quantity, price, and printed total appears on the draft. If the printed total is lower than the sum of lines, the difference is shown as a discount. | The draft total matches the receipt total, and any unclear number is flagged rather than guessed. |
 | A-20 | P1, with a handwritten shop notebook page (3 or more lines) | 1. Tap Foto → Buku catatan and photograph the page. 2. Review the generated draft(s). | Legible lines populate with names and amounts; illegible or missing prices stay blank and flagged for the owner to confirm. | No illegible line is filled with a fabricated number. |
-| A-21 | P1, with a printed or handwritten price list | 1. Open Barang & Jasa → import price list via Foto. 2. Review extracted items and confirm. | Item names, units, and prices appear in a review list before saving; duplicates are not created. | Saved items match the price list. |
+| A-21 | P1, with a photo in the phone's gallery of a notebook page where one price can't be read | 1. Tap Foto → Buku catatan → Galeri and pick the photo. 2. Tap Baca. 3. Find the line with the unreadable price on the draft. | That line shows Belum ada harga and "Kurang jelas, cek lagi", and Simpan stays off. The other lines match the page. | The unreadable price is left empty, not guessed, and the draft can't be saved without it. |
 
 ## Ketik Capture (M6)
 
