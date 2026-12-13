@@ -673,3 +673,20 @@ String? titleCaseWords(String? text) {
     (match) => '${match.group(1)}${match.group(2)!.toUpperCase()}',
   );
 }
+
+/// The server's question for a line with no price (`missingPriceQuestion` in
+/// `draftBuilder.ts`): above one unit the owner types the price of one unit.
+String missingPriceQuestion(DraftLine line) {
+  final itemText = line.itemName == null ? '' : ' ${line.itemName}';
+  final quantity = line.quantity;
+  if (quantity != null && (double.tryParse(quantity) ?? 0) > 1) {
+    return 'Berapa harga per ${line.unit ?? 'satuan'}$itemText?';
+  }
+  if (quantity != null) {
+    final quantityText = line.unit == null
+        ? quantity
+        : '$quantity ${line.unit}';
+    return 'Berapa harga $quantityText$itemText?';
+  }
+  return line.itemName == null ? 'Berapa harganya?' : 'Berapa harga$itemText?';
+}

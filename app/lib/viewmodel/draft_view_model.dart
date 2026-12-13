@@ -182,6 +182,7 @@ class DraftViewModel extends ChangeNotifier {
     final lineIndex = option.targetLineIndex;
     if (price == null || draftIndex == null || lineIndex == null) return;
     _clarifications.remove(clarification);
+    _askPriceOfLinesNotPicked(clarification, option);
     final line = drafts[draftIndex].lines[lineIndex];
     final perUnitTotal = multiplyQuantity(
       quantity: line.quantity,
@@ -220,6 +221,47 @@ class DraftViewModel extends ChangeNotifier {
       ),
     );
     notifyListeners();
+  }
+
+  /// The server leaves out the price field of every line offered in "itu
+  /// harga barang yang mana?", so each line that was not picked and still has
+  /// no price gets it back here. Otherwise it shows "Belum ada harga" with
+  /// nothing to type into, and Simpan stays off.
+  void _askPriceOfLinesNotPicked(
+    ReadClarification clarification,
+    ClarificationOption picked,
+  ) {
+    for (final option in clarification.options) {
+      final draftIndex = option.targetDraftIndex;
+      final lineIndex = option.targetLineIndex;
+      if (identical(option, picked) ||
+          draftIndex == null ||
+          lineIndex == null) {
+        continue;
+      }
+      if (draftIndex >= drafts.length ||
+          lineIndex >= drafts[draftIndex].lines.length) {
+        continue;
+      }
+      final line = drafts[draftIndex].lines[lineIndex];
+      final isAskedAlready = _clarifications.any(
+        (other) =>
+            other.draftIndex == draftIndex &&
+            other.lineIndex == lineIndex &&
+            other.field == ClarificationField.lineTotal,
+      );
+      if (line.lineTotal != null || isAskedAlready) continue;
+      _clarifications.add(
+        ReadClarification(
+          draftIndex: draftIndex,
+          lineIndex: lineIndex,
+          field: ClarificationField.lineTotal,
+          question: missingPriceQuestion(line),
+          options: const [],
+          isRupiahInput: true,
+        ),
+      );
+    }
   }
 
   void _dropPriceQuestions({required int draftIndex, required int lineIndex}) {
