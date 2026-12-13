@@ -52,7 +52,7 @@ MALAS is an Android bookkeeping app for Indonesian warung and UMKM owners. Owner
 
 The cases are in two groups.
 
-- **Owner tasks (7 cases):** warung and UMKM owners run these in their own words, with their own goods and prices.
+- **Owner tasks (7 cases):** warung and UMKM owners run these in the order listed, starting with a new account, in their own words and with their own goods and prices.
 - **Team cases (54 cases):** the team runs these on real Android phones during the beta window, to cover the details of every feature.
 
 The items and prices in the steps are examples. Each case is marked Pass or Fail against its "Pass if" column.
@@ -173,7 +173,7 @@ Terima kasih sudah mencoba MALAS. Ucapan Anda (dalam bentuk teks) dan foto nota 
 
 One row per owner, filled in during the beta. Testers are listed by ID only.
 
-| Tester ID | Business type | Phone | A-01 | A-02 | A-12 | B-01 | B-09 | B-21 | B-30 | Typed a correction? | Bug IDs |
+| Tester ID | Business type | Phone | B-01 | A-01 | A-02 | A-12 | B-21 | B-09 | B-30 | Typed a correction? | Bug IDs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | | | | | | |
 | | | | | | | | | | | | |

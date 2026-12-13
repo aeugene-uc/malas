@@ -29,7 +29,7 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 
 | ID | Precondition | Steps | Expected result | Pass if |
 |---|---|---|---|---|
-| B-09 | P2 | 1. Open Beranda. 2. Compare Masuk hari ini and Keluar hari ini with the tester's own count of today's sales and spending. | Both totals match today's entries. | Both match to the rupiah. |
+| B-09 | P1, with today's sales and purchases recorded | 1. Open Beranda. 2. Compare Masuk hari ini and Keluar hari ini with the tester's own count of today's sales and spending. | Both totals match today's entries. | Both match to the rupiah. |
 | B-10 | P2 | 1. Record a new sale. 2. Return to Beranda. | The sale is at the top of the recent rows, and Masuk hari ini has gone up by its total. | It shows without pulling to refresh. |
 | B-11 | P2, with an unpaid entry | 1. Look at the Piutang and Utang cards on Beranda, including any Jatuh tempo shown. | The amounts equal the open Piutang and Utang in Catatan → Piutang/Utang. | They match. |
 | B-12 | P2 | 1. Tap Lihat semua. | Catatan opens with every entry, newest first. | The tester finds a given entry from last week in under 30 seconds. |
@@ -46,7 +46,7 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 | B-18 | P2 | 1. Open yesterday's sale and tap Ulangi. 2. Simpan the draft. | A copy is saved with today's date. The original is unchanged. | Masuk hari ini goes up by the copy's total. |
 | B-19 | P2, with a sale of 2 or more pieces | 1. Open the sale and tap Retur. 2. Return 1 piece and Simpan. | The original shows "Ada retur", and Masuk goes down by the returned amount. | Analisis Untung drops by the same amount. |
 | B-20 | P2 | 1. Swipe an entry away to delete it. 2. Tap Batal on the "Dihapus" message. | The entry is removed, then comes back after Batal. | Totals return to what they were. |
-| B-21 | A sale left unpaid (Piutang) to a customer | 1. Open Catatan → Piutang/Utang. 2. Tap Bayar on that customer, enter part of the amount and Simpan. 3. Tap Bayar again with the rest. | After the first payment, Sisa goes down. After the second, the entry leaves the Piutang list and shows Lunas. | Both steps are right to the rupiah. |
+| B-21 | P1 | 1. In Bicara, record a sale a customer has not paid for (e.g. "Bu Ani beli kopi 3 gelas harga 10 ribu, belum bayar") and tap Simpan. 2. Open Catatan → Piutang/Utang. 3. Tap Bayar on that customer, enter part of the amount and Simpan. 4. Tap Bayar again with the rest. | The customer is on the Piutang list with the full amount. After the first payment, Sisa goes down. After the second, the entry leaves the Piutang list and shows Lunas. | The Sisa is right to the rupiah after each payment. |
 | B-22 | A Piutang row | 1. Tap Ingatkan. 2. Pick WhatsApp in the share sheet. | A polite reminder opens, ready to send, with the customer's name, the Sisa and the date. | The amount in the message equals the Sisa. |
 | B-23 | An unpaid purchase (Utang) | 1. Open the Utang tab and pay it with Bayar. | The Utang total on Beranda goes down by the payment. | It matches. |
 
@@ -65,7 +65,7 @@ The prices below are only examples. The observer marks each case Pass or Fail ag
 
 | ID | Precondition | Steps | Expected result | Pass if |
 |---|---|---|---|---|
-| B-30 | P2, Pro plan or within the trial | 1. Open Tanya and tap the "Untung bulan ini berapa?" suggestion. | An answer in one Indonesian sentence, with the figure underneath. | The figure equals Untung for this month in Analisis. |
+| B-30 | P1, with entries this month, Pro plan or within the trial | 1. Open Tanya and tap the "Untung bulan ini berapa?" suggestion. | An answer in one Indonesian sentence, with the figure underneath. | The figure equals Untung for this month in Analisis. |
 | B-31 | P2 | 1. Ask "Siapa yang belum bayar?". 2. Follow up with "yang paling besar siapa?". | The first answer lists customers with Piutang. The follow-up names the largest without repeating the question. | Both answers match Catatan → Piutang/Utang. |
 | B-32 | An item with stock tracked | 1. Ask "stok [item] tinggal berapa?" in the tester's own words. | The answer gives the remaining stock and its unit. | It equals Stok barang in Analisis. |
 | B-33 | P2 | 1. Ask something the app cannot know (e.g. "harga cabai di pasar besok?"). | MALAS says it cannot answer from the records, and does not make up a number. | No made-up figure. |
