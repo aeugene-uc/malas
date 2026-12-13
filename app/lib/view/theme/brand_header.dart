@@ -205,3 +205,27 @@ class _SceneryPainter extends CustomPainter {
       oldDelegate.hasCoins != hasCoins ||
       oldDelegate.hasSmallCoin != hasSmallCoin;
 }
+
+/// Keeps the status bar on the brand purple once a screen's [BrandHeader]
+/// has scrolled away, so rows never slide under the clock and icons.
+class StatusBarBand extends StatelessWidget {
+  const StatusBarBand({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: MediaQuery.paddingOf(context).top,
+          child: const ColoredBox(color: MalasColors.bgBrand),
+        ),
+      ],
+    );
+  }
+}
