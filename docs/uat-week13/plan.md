@@ -40,7 +40,7 @@ MALAS is an Android bookkeeping app for Indonesian warung and UMKM owners. Owner
 | Pack units | "1 dos = 6 botol", changing the pack size, stock counted in base units | A-09 to A-11 |
 | Draft revision by voice | Changing, removing or marking one line unpaid by speaking | A-12 to A-14 |
 | Barang & Jasa | Adding and editing items and units, adding by voice, Hitung stok | A-15 to A-18 |
-| Foto | Receipt, notebook page and price list | A-19 to A-21 |
+| Foto | Receipt, notebook page and a photo from the gallery | A-19 to A-21 |
 | Ketik | Typed entries, discounts, unpaid sales | A-22 to A-24 |
 | Beranda | Today's Masuk and Keluar, recent entries, Piutang and Utang | B-09 to B-12 |
 | Catatan | Search, filters, Ubah, Ulangi, Retur, Batal, Bayar, Ingatkan | B-13 to B-23 |
