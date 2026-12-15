@@ -272,6 +272,52 @@ void main() {
       expect(lines.first.lineTotal, isNull);
     });
 
+    test('theLineNotPickedGetsItsPriceFieldBack', () {
+      final viewModel = openRead(
+        lines: [aqua, gula],
+        clarifications: [priceTarget()],
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.first);
+
+      final lines = viewModel.drafts.single.lines;
+      expect(lines.first.lineTotal, 20000);
+      final priceField = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 1)
+          .single;
+      expect(priceField.isRupiahInput, isTrue);
+      expect(priceField.question, 'Berapa harga per kg Gula?');
+      expect(viewModel.isCanSave, isFalse);
+
+      viewModel.answerPrice(priceField, 15000);
+
+      expect((lines.last.unitPrice, lines.last.lineTotal), (15000, 30000));
+      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 1), isEmpty);
+      expect(viewModel.isCanSave, isTrue);
+    });
+
+    test('aLineNotPickedThatAlreadyHasAPriceIsNotAskedAgain', () {
+      final viewModel = openRead(
+        lines: [aqua, gula],
+        clarifications: [priceTarget()],
+      );
+      viewModel.editLine(
+        draftIndex: 0,
+        lineIndex: 1,
+        edit: (line) => line.lineTotal = 30000,
+      );
+      final question = viewModel
+          .clarificationsFor(draftIndex: 0, lineIndex: 0)
+          .single;
+
+      viewModel.answer(question, question.options.single);
+
+      expect(viewModel.clarificationsFor(draftIndex: 0, lineIndex: 1), isEmpty);
+    });
+
     test('aPickedSingleUnitLineIsPricedAtOnce', () {
       final viewModel = openRead(
         lines: [aqua, gula],
