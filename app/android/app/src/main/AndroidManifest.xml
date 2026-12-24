@@ -55,9 +55,5 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
-        <!-- Android 11+ hides the speech recogniser from speech_to_text without this. -->
-        <intent>
-            <action android:name="android.speech.RecognitionService"/>
-        </intent>
     </queries>
 </manifest>

@@ -5,6 +5,10 @@
 final Map<String, Object> mockBodiesByRoute = {
   'GET /auth/me': _setUpAccount,
   'POST /auth/login': {'token': 'mock-token', ..._setUpAccount},
+  'POST /ai/speech-token': {
+    'token': 'mock-speech-token',
+    'expiresInSeconds': 60,
+  },
   // A new owner: no store name, no jenis usaha and no consent yet, so the
   // app opens first-run setup.
   'POST /auth/register': {

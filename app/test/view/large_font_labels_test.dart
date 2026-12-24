@@ -84,7 +84,6 @@ void main() {
     final viewModel = BicaraViewModel(
       speech: FakeSpeech(),
       draftRepository: DraftRepository(buildApiClient(baseUrl: '')),
-      beepMuter: _SilentBeepMuter(),
     );
     await viewModel.startListening();
     await tester.pumpWidget(
@@ -114,12 +113,4 @@ void main() {
     await viewModel.stopListening();
     await tester.pumpAndSettle();
   });
-}
-
-class _SilentBeepMuter extends SpeechBeepMuter {
-  @override
-  Future<void> mute() async {}
-
-  @override
-  Future<void> unmute() async {}
 }

@@ -4,6 +4,7 @@ export type Config = {
   nodeEnv: "development" | "production" | "test";
   jwtSecret: string;
   gemmaApiKey: string;
+  assemblyAiApiKey: string;
 };
 
 // Read once at startup so a missing variable fails on boot rather than on the
@@ -17,6 +18,7 @@ function loadConfig(): Config {
     nodeEnv: readNodeEnv(),
     jwtSecret: requireEnv("JWT_SECRET"),
     gemmaApiKey: process.env.GEMMA_API_KEY ?? "",
+    assemblyAiApiKey: process.env.ASSEMBLYAI_API_KEY ?? "",
   };
 }
 

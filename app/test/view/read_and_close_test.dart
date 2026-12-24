@@ -40,7 +40,6 @@ void main() {
     final viewModel = BicaraViewModel(
       speech: speech,
       draftRepository: draftRepository,
-      beepMuter: _SilentBeepMuter(),
     );
     await viewModel.startListening();
     speech.hear('jual nasi goreng 12', isFinal: true);
@@ -65,7 +64,6 @@ void main() {
     final viewModel = BicaraViewModel(
       speech: speech,
       draftRepository: DraftRepository(ApiClient(dio)),
-      beepMuter: _SilentBeepMuter(),
     );
     await viewModel.startListening();
     speech.hear('jual nasi goreng 12', isFinal: true);
@@ -170,16 +168,6 @@ Future<AiReadResult?> _openReadAndWait(
   );
   await tester.pumpAndSettle();
   return popped;
-}
-
-// The real muter talks to an Android channel whose reply never arrives under
-// the widget test's fake clock, so startListening would wait forever.
-class _SilentBeepMuter extends SpeechBeepMuter {
-  @override
-  Future<void> mute() async {}
-
-  @override
-  Future<void> unmute() async {}
 }
 
 class _GatedReadAdapter implements HttpClientAdapter {

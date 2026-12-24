@@ -1,70 +1,66 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:speech_to_text/speech_recognition_error.dart';
-import 'package:speech_to_text/speech_recognition_result.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import 'dart:async';
 
-/// Stands in for the platform recogniser. A test says what was heard.
-class FakeSpeech extends Fake implements SpeechToText {
-  bool isMicrophoneAvailable = true;
-  int listenCount = 0;
-  bool _isInitialized = false;
-  SpeechResultListener? _onResult;
+import 'package:malas/data/realtime_speech_session.dart';
+
+/// Stands in for [AssemblyAiSpeechSession] in unit and widget tests.
+class FakeSpeech implements SpeechSession {
+  String? startError;
+  Completer<String?>? startGate;
+  void Function()? onStop;
+  int startCount = 0;
+  int stopCount = 0;
+  int disposeCount = 0;
+
+  final StreamController<SpeechTurn> _turnsController =
+      StreamController<SpeechTurn>.broadcast(sync: true);
+  final StreamController<String> _errorsController =
+      StreamController<String>.broadcast(sync: true);
+  final StreamController<void> _closedController =
+      StreamController<void>.broadcast(sync: true);
 
   @override
-  SpeechStatusListener? statusListener;
+  Stream<SpeechTurn> get turns => _turnsController.stream;
 
   @override
-  SpeechErrorListener? errorListener;
+  Stream<String> get errors => _errorsController.stream;
 
   @override
-  Future<bool> initialize({
-    SpeechErrorListener? onError,
-    SpeechStatusListener? onStatus,
-    dynamic debugLogging = false,
-    Duration finalTimeout = SpeechToText.defaultFinalTimeout,
-    List<SpeechConfigOption>? options,
-  }) async {
-    // Like the plugin, one recogniser serves the whole app and keeps the
-    // listeners of the first initialize that worked.
-    if (_isInitialized) return true;
-    statusListener = onStatus;
-    errorListener = onError;
-    _isInitialized = isMicrophoneAvailable;
-    return isMicrophoneAvailable;
+  Stream<void> get closed => _closedController.stream;
+
+  @override
+  Future<String?> start() async {
+    startCount++;
+    if (startGate != null) {
+      return startGate!.future;
+    }
+    return startError;
   }
 
   @override
-  Future<dynamic> listen({
-    SpeechResultListener? onResult,
-    Duration? listenFor,
-    Duration? pauseFor,
-    String? localeId,
-    SpeechSoundLevelChange? onSoundLevelChange,
-    dynamic cancelOnError = false,
-    dynamic partialResults = true,
-    dynamic onDevice = false,
-    ListenMode listenMode = ListenMode.confirmation,
-    dynamic sampleRate = 0,
-    SpeechListenOptions? listenOptions,
-  }) async {
-    listenCount++;
-    _onResult = onResult;
+  Future<void> stop() async {
+    stopCount++;
+    onStop?.call();
   }
 
   @override
-  Future<void> stop() async {}
+  Future<void> dispose() async {
+    disposeCount++;
+    await _turnsController.close();
+    await _errorsController.close();
+    await _closedController.close();
+  }
 
-  void hear(String words, {required bool isFinal}) {
-    final resultType = isFinal ? ResultType.finalResult : ResultType.partial;
-    _onResult!(
-      SpeechRecognitionResult([
-        SpeechRecognitionWords(words, null, 1),
-      ], resultType.value),
+  void hear(String words, {required bool isFinal, int turnOrder = 0}) {
+    _turnsController.add(
+      SpeechTurn(
+        turnOrder: turnOrder,
+        transcript: words,
+        isEndOfTurn: isFinal,
+      ),
     );
   }
 
-  void reportStatus(String status) => statusListener!(status);
+  void reportError(String message) => _errorsController.add(message);
 
-  void reportError(String errorMsg) =>
-      errorListener!(SpeechRecognitionError(errorMsg, true));
+  void reportUnexpectedClose() => _closedController.add(null);
 }
