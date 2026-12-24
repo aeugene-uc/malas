@@ -12,6 +12,12 @@ class DraftRepository {
 
   final ApiClient _apiClient;
 
+  /// Mints a short-lived AssemblyAI Streaming v3 token for Bicara.
+  Future<SpeechToken> fetchSpeechToken() async {
+    final body = await _apiClient.post('/ai/speech-token');
+    return SpeechToken.fromJson(body as Map<String, Object?>);
+  }
+
   /// With [currentDrafts] the words revise those drafts ("es tehnya jadi 12
   /// gelas") and the reply is the whole revised read (#107).
   Future<AiReadResult> readTranscript(
@@ -64,6 +70,21 @@ class DraftRepository {
     );
     return SaveResult.fromJson(body as Map<String, Object?>);
   }
+}
+
+/// What `POST /ai/speech-token` returns for opening an AssemblyAI v3 stream.
+class SpeechToken {
+  const SpeechToken({required this.token, required this.expiresInSeconds});
+
+  factory SpeechToken.fromJson(Map<String, Object?> json) {
+    return SpeechToken(
+      token: json['token'] as String,
+      expiresInSeconds: (json['expiresInSeconds'] as num).toInt(),
+    );
+  }
+
+  final String token;
+  final int expiresInSeconds;
 }
 
 /// What `POST /transactions` returns: the saved row plus the non-blocking

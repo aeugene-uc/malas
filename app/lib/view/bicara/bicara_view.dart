@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 
 import '../../data/draft_repository.dart';
+import '../../data/realtime_speech_session.dart';
 import '../../model/draft.dart';
 import '../../viewmodel/app_shell_view_model.dart';
 import '../../viewmodel/bicara_view_model.dart';
@@ -47,11 +47,14 @@ class BicaraView extends StatelessWidget {
         );
       },
       pageBuilder: (context, _, _) => ChangeNotifierProvider(
-        create: (_) => BicaraViewModel(
-          speech: SpeechToText(),
-          draftRepository: context.read<DraftRepository>(),
-          currentDrafts: currentDrafts,
-        ),
+        create: (_) {
+          final draftRepository = context.read<DraftRepository>();
+          return BicaraViewModel(
+            speech: AssemblyAiSpeechSession(draftRepository: draftRepository),
+            draftRepository: draftRepository,
+            currentDrafts: currentDrafts,
+          );
+        },
         child: BicaraView(hasOtherModes: hasOtherModes),
       ),
     );
